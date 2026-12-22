@@ -20,12 +20,19 @@ adb reverse tcp:5197 tcp:5197
 adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
 node ../e2e/device.mjs $OUT; shot parti-native
 adb shell am force-stop $P
-sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $P/app.nodario.android.MainActivity; sleep 9
-adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
-node ../e2e/device-open.mjs $OUT "$T0"; adb shell am force-stop $P
+
+# Apertura con 5.000 note, nella versione compressa come quella definitiva ma con l'accesso per le prove.
+R=app.nodario.android
+collega() { adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $R | tr -d '\r'); }
+adb install app/build/prova-release.apk; adb shell cmd package compile -m speed-profile -f $R
+adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 4; collega; node ../e2e/device-open.mjs $OUT riempi
+for _ in 1 2 3; do
+  adb shell am force-stop $R; sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $R/app.nodario.android.MainActivity; sleep 7
+  collega; node ../e2e/device-open.mjs $OUT "$T0"
+done
+adb uninstall $R
 
 # La versione definitiva: compressa e firmata, come quella che si scarica.
-R=app.nodario.android
 adb install app/build/outputs/apk/release/app-release.apk
 vede() { for _ in 1 2 3 4 5 6 7 8 9 10; do adb shell uiautomator dump /sdcard/v.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/v.xml | grep -q "$1" && return 0; sleep 2; done; echo "Non si vede: $1"; return 1; }
 adb shell am start -W -n $R/app.nodario.android.MainActivity | tee $OUT/avvio-definitiva.txt; sleep 5

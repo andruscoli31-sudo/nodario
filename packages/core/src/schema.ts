@@ -58,6 +58,8 @@ export const MIGRATIONS: string[][] = [
     `CREATE VIRTUAL TABLE fts USING fts5(title, tags, body, extra, tokenize = 'unicode61', prefix = '2 3')`,
     `CREATE VIRTUAL TABLE fts_terms USING fts5vocab(fts, row)`,
   ],
+  // L'avvio cerca l'orologio più recente: senza indice leggerebbe tutta la cronologia.
+  [`CREATE INDEX events_hlc ON events(hlc)`],
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

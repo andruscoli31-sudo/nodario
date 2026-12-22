@@ -43,9 +43,10 @@ jobs:
         with: { name: nodario-prova, path: app/android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 14 }
       - name: Versione definitiva, con una chiave usa e getta
         run: |
-          (cd app && npx vite build && npx cap sync android)
           export NODARIO_KEYSTORE="$RUNNER_TEMP/prova.p12" NODARIO_KEYSTORE_PASSWORD=solo-per-la-prova
           keytool -genkeypair -keystore "$NODARIO_KEYSTORE" -storetype PKCS12 -storepass "$NODARIO_KEYSTORE_PASSWORD" -alias nodario -keyalg RSA -keysize 2048 -validity 30 -dname CN=prova
+          (cd app/android && ./gradlew :app:assembleRelease -PtutteAbi --console=plain && cp app/build/outputs/apk/release/app-release.apk app/build/prova-release.apk)
+          (cd app && npx vite build && npx cap sync android)
           cd app/android && ./gradlew :app:assembleRelease -PtutteAbi --console=plain
       - name: Accelerazione per l'emulatore
         run: |

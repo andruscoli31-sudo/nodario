@@ -28,14 +28,15 @@ async function boot() {
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   app.a.store.listeners.add(() => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 80); });
-  await refresh();
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, open, core: await import('@nodario/core'), local: await import('./local-model'), meaning: await import('./meaning') };
+  cats.set(await app.a.categories());
+  setTimeout(() => void refresh(), 500);
   if (import.meta.env.MODE !== 'production' && location.hash === '#componenti') { const { Kit } = await import('./dev/Kit'); root.render(<Kit />); return; }
   if (import.meta.env.MODE === 'test') { // Segna quando le prime note sono davvero sullo schermo.
     const look = () => (document.querySelector('.row') ? requestAnimationFrame(() => performance.mark('note-visibili')) : requestAnimationFrame(look));
     look();
   }
   root.render(<App />);
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, open, core: await import('@nodario/core'), local: await import('./local-model'), meaning: await import('./meaning') };
 
   const work = async () => {
     const n = await importInbox();
