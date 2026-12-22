@@ -31,6 +31,10 @@ async function boot() {
   await refresh();
   if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, open, core: await import('@nodario/core'), local: await import('./local-model'), meaning: await import('./meaning') };
   if (import.meta.env.MODE !== 'production' && location.hash === '#componenti') { const { Kit } = await import('./dev/Kit'); root.render(<Kit />); return; }
+  if (import.meta.env.MODE === 'test') { // Segna quando le prime note sono davvero sullo schermo.
+    const look = () => (document.querySelector('.row') ? requestAnimationFrame(() => performance.mark('note-visibili')) : requestAnimationFrame(look));
+    look();
+  }
   root.render(<App />);
 
   const work = async () => {
