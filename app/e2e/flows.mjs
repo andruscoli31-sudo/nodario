@@ -63,7 +63,7 @@ test('collega due note e accetta un suggerimento, poi annulla', async ({ p }) =>
   await p.click('[aria-label="Indietro"] >> nth=-1'); await p.waitForTimeout(200); await p.click('[aria-label="Indietro"] >> nth=-1');
   await db(p, async () => { const { app } = window.nodario; const id = (await app.a.list())[0].id; const c = await app.a.createCategory({ name: 'Greco', color: 'blue', icon: 'book' }); await app.a.suggest({ note_id: id, kind: 'category', payload: { category_id: c } }); });
   await p.click('.bar button:nth-child(4)'); await p.waitForSelector('.ticket:has-text("Greco")'); await p.click('.deck-btns >> text=Accetta'); await p.waitForSelector('text=Tutto in ordine');
-  const cat = () => db(p, () => window.nodario.app.a.list().then((l) => l[0].category_id)); assert.ok(await cat());
+  const cat = () => db(p, () => window.nodario.app.a.list().then((l) => l[0].category_id)); await p.waitForSelector('.toast >> text=Annulla'); assert.ok(await cat());
   await p.click('.toast >> text=Annulla'); await p.waitForSelector('.ticket:has-text("Greco")'); assert.equal(await cat(), null);
 });
 test('cestino e ripristino', async ({ p }) => {
@@ -89,7 +89,9 @@ const queue = [...tests];
 await Promise.all(Array.from({ length: 3 }, async () => {
   for (let x = queue.shift(); x; x = queue.shift()) {
     const [name, fn] = x, errors = [];
-    const c = await b.newContext(phone); const p = await c.newPage(); p.setDefaultTimeout(7000);
+    const c = await b.newContext(phone); // Le prove non toccano mai la rete vera.
+    await c.route((u) => u.origin !== new URL(BASE).origin && u.protocol.startsWith('http'), (r) => r.abort('internetdisconnected'));
+    const p = await c.newPage(); p.setDefaultTimeout(7000);
     p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errors.push(m.text()); });
     try { await p.goto(BASE); await p.waitForSelector('.plus'); await fn({ p, c }); assert.deepEqual(errors, []); console.log('✓', name); } catch (e) { bad++; console.log('✗', name, '\n  ', String(e.message).split('\n').slice(0, 6).join('\n   ')); await p.screenshot({ path: join(tmpdir(), `ko-${name.slice(0, 20).replace(/\W/g, '-')}.png`) }).catch(() => {}); }
     await c.close();
