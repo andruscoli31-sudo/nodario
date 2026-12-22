@@ -8,6 +8,6 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   // Le richieste di rete passano dal codice nativo solo dove serve (pagine salvate), non per ogni fetch.
   plugins: { CapacitorHttp: { enabled: false }, Keyboard: { resizeOnFullScreen: true } },
-  android: { allowMixedContent: false, webContentsDebuggingEnabled: false },
+  android: { allowMixedContent: false, webContentsDebuggingEnabled: process.env.NODARIO_PROVA === '1' },
 };
 export default config;

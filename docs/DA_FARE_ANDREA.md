@@ -20,3 +20,6 @@ In Nodario: **Impostazioni**, **Intelligenza artificiale**. La schermata spiega 
 
 ## 4. Facoltativo: più telefoni e assistenti esterni
 Segui <https://github.com/andruscoli31-sudo/nodario/blob/main/docs/SERVER.md> (circa 10 minuti, gratis).
+
+## 5. Facoltativo: Play Store
+Costa 25 dollari una volta sola e richiede 12 persone che provino l'app per 14 giorni. Non serve per usare Nodario. Testi, immagini e guida passo per passo: <https://github.com/andruscoli31-sudo/nodario/blob/main/docs/play/GUIDA.md>

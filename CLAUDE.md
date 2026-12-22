@@ -16,11 +16,13 @@ App Android (Capacitor + React + TypeScript) per raccogliere, collegare e ritrov
 - `packages/core`: logica pura, senza interfaccia. Schema, store con cronologia e unione, ricerca, coda, suggerimenti, mappa. Gira identica su telefono, browser, Node e server.
 - `app/src`: interfaccia. `platform/` isola il telefono (`native.ts`) dal browser di prova (`web.ts`). `screens/netdraw.ts` disegna la Rete.
 - `app/android`: `NodarioPlugin` (SQLite incluso, file, OCR, chiavi), `ShareActivity` (salva subito in `files/inbox`, l'app importa all'apertura), widget.
+- `server/`: server personale facoltativo (Cloudflare Worker, D1). Conserva le modifiche in ordine, API e MCP per gli agenti. Prove: `npm test -w server`, server locale `node server/test/local.mjs`.
 - `docs/`: anche sito GitHub Pages (privacy, creazione della chiave di firma).
 
 ## Comandi (Node 24)
 - `npm run typecheck && npm run lint && npm test`
 - `npm run dev` apre l'app nel browser su :5199
-- `cd app && npx vite build --mode test --outDir dist-test && npx vite preview --outDir dist-test --port 5198`, poi `node app/e2e/flows.mjs [filtro]` (percorsi), `node app/e2e/perf.mjs 5000 http://localhost:5198/` (misure), `node app/e2e/shots.mjs /tmp/shots` (schermate, con `npm run dev`)
+- `cd app && npx vite build --mode test --outDir dist-test && npx vite preview --outDir dist-test --port 5198`, poi `node app/e2e/flows.mjs [filtro]` (percorsi), `node app/e2e/perf.mjs 5000 http://localhost:5198/` (misure), `node app/e2e/shots.mjs /tmp/shots` (schermate, con `npm run dev`), `node app/e2e/a11y.mjs` (accessibilità), `node app/e2e/store.mjs` (grafica del Play Store in `docs/play`). Pagina dei componenti: `#componenti` nella versione di prova
 - APK: `npm run build && cd app && npx cap sync android && cd android && ./gradlew :app:assembleDebug`
+- Prove dentro Android: `app/e2e/device.sh` e `device.mjs`, solo in GitHub Actions. Schermate e misure finiscono nel ramo `prove-android`.
 - Nuova versione: aumentare `version` in `package.json` e aggiungere la voce in `CHANGELOG.md`; all'unione su `main` parte la release firmata.

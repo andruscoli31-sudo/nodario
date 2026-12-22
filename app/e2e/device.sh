@@ -5,7 +5,8 @@ OUT=app/build/device; mkdir -p $OUT
 P=app.nodario.android.prova
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 trap 'adb logcat -d -t 2000 > '$OUT'/logcat.txt; shot fine || true' EXIT
-./gradlew :app:connectedDebugAndroidTest --console=plain
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk && adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/strumentazione.txt; grep -q '^OK' $OUT/strumentazione.txt
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n $P/app.nodario.android.MainActivity | tee $OUT/avvio.txt
 sleep 8; shot avvio
@@ -14,4 +15,24 @@ sleep 2; shot condivisione
 sleep 5
 adb shell am start -W -n $P/app.nodario.android.MainActivity
 sleep 4; shot dopo-condivisione
+# Le parti native, usate dall'app vera.
+adb reverse tcp:5197 tcp:5197
+adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
+node ../e2e/device.mjs $OUT; shot parti-native
+adb shell am force-stop $P
+sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $P/app.nodario.android.MainActivity; sleep 9
+adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
+node ../e2e/device-open.mjs $OUT "$T0"; adb shell am force-stop $P
+
+# La versione definitiva: compressa e firmata, come quella che si scarica.
+R=app.nodario.android
+adb install app/build/outputs/apk/release/app-release.apk
+vede() { for _ in 1 2 3 4 5 6 7 8 9 10; do adb shell uiautomator dump /sdcard/v.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/v.xml | grep -q "$1" && return 0; sleep 2; done; echo "Non si vede: $1"; return 1; }
+adb shell am start -W -n $R/app.nodario.android.MainActivity | tee $OUT/avvio-definitiva.txt; sleep 5
+adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Nota-della-versione-definitiva" -n $R/app.nodario.android.ShareActivity; sleep 4
+adb shell am start -W -n $R/app.nodario.android.MainActivity; vede Nota-della-versione-definitiva; shot definitiva
+# Un aggiornamento installato sopra non perde nulla, nemmeno in modalità aereo.
+adb install -r app/build/outputs/apk/release/app-release.apk; adb shell cmd connectivity airplane-mode enable
+adb shell am start -W -n $R/app.nodario.android.MainActivity; vede Nota-della-versione-definitiva; shot aggiornata-senza-rete
+adb shell cmd connectivity airplane-mode disable
 adb logcat -d | grep -E 'FATAL EXCEPTION|ANR in app.nodario' && exit 1 || true

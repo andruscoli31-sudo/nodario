@@ -104,7 +104,7 @@ public class ShareActivity extends Activity {
             int n = item.optJSONArray("files") == null ? 0 : item.optJSONArray("files").length();
             String t = item.optString("subject").isEmpty() ? item.optString("text") : item.optString("subject");
             String what = n > 0 ? getResources().getQuantityString(R.plurals.share_files, n, n) : t;
-            if (item.optInt("failed") > 0) what += " · " + getString(R.string.share_partial, item.optInt("failed"));
+            if (item.optInt("failed") > 0) what += ", " + getString(R.string.share_partial, item.optInt("failed"));
             detail.setText(what);
             findViewById(R.id.share_note).setVisibility(View.VISIBLE);
             findViewById(R.id.share_actions).setVisibility(View.VISIBLE);

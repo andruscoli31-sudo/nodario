@@ -21,3 +21,6 @@
 - **Note rese private**: spariscono dal server, che ricorda solo il loro identificativo per non farsele rimandare da un altro telefono.
 - **Agenti**: il server guarda i permessi a ogni richiesta; il telefono scarta comunque ogni modifica di un agente che non sia una nota nuova, un tag o una proposta.
 - **Pubblicazione del server** con un'azione di GitHub avviata a mano: è l'unica strada percorribile da telefono senza un PC.
+- **Ricerca**: prima le parole intere, poi quelle che iniziano così; chi scrive un accento trova prima le parole accentate.
+- **APK solo per processori ARM** (tutti i telefoni in commercio): 29 MB. La versione per l'emulatore si compila a parte.
+- **Prove dentro Android** collegandosi alla pagina dell'app nella versione di prova; nella versione definitiva quell'accesso è chiuso.

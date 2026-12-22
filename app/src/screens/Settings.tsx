@@ -63,5 +63,5 @@ const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backu
 export function Settings({ page }: { page?: string }) {
   useLang();
   const P = page ? PAGES[page]! : Main;
-  return <main className="screen over"><Top title={t(page ?? 'settings')} onBack={close} /><div className="scroll"><P /></div></main>;
+  return <main className="screen over"><Top title={t(page ?? 'settings')} onBack={close} /><div className="scroll" tabIndex={page === 'licenses' ? 0 : undefined}><P /></div></main>;
 }
