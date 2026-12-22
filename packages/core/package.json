@@ -1,0 +1,18 @@
+{
+  "name": "@nodario/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./test/node-driver.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "zod": "^4.6.7"
+  }
+}

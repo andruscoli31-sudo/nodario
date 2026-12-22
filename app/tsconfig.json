@@ -1,0 +1,5 @@
+{
+  "extends": "../packages/core/tsconfig.json",
+  "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client", "node"], "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"] },
+  "include": ["src", "e2e", "test", "vite.config.ts", "capacitor.config.ts"]
+}

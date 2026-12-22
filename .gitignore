@@ -16,3 +16,4 @@ app/android/app/src/main/assets/capacitor.*.json
 app/android/capacitor-cordova-android-plugins/
 app/test-results/
 app/playwright-report/
+app/dist-test/

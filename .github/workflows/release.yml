@@ -1,0 +1,52 @@
+name: Release
+# A ogni nuova versione in package.json pubblica APK e AAB firmati, sempre con la stessa chiave.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        env:
+          KEY: ${{ secrets.FIRMA_CHIAVE }}
+        run: |
+          V=v$(node -p "require('./package.json').version")
+          echo "tag=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V esiste già"; 
+          elif [ -z "$KEY" ]; then echo "::warning::Manca la chiave di firma: vedi docs/DA_FARE_ANDREA.md"; 
+          else echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v5
+        if: steps.v.outputs.go
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        if: steps.v.outputs.go
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - if: steps.v.outputs.go
+        run: npm ci && npm test && npm run build && cd app && npx cap sync android
+      - if: steps.v.outputs.go
+        working-directory: app/android
+        env:
+          FIRMA_CHIAVE: ${{ secrets.FIRMA_CHIAVE }}
+          NODARIO_KEYSTORE_PASSWORD: ${{ secrets.FIRMA_PASSWORD }}
+          NODARIO_KEYSTORE: ${{ runner.temp }}/firma.p12
+        run: |
+          printf %s "$FIRMA_CHIAVE" | tr -d '[:space:]' | base64 -d > "$NODARIO_KEYSTORE"
+          ./gradlew :app:assembleRelease :app:bundleRelease --console=plain
+          rm -f "$NODARIO_KEYSTORE"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          mkdir out
+          cp app/build/outputs/apk/release/app-release.apk "out/nodario-${{ steps.v.outputs.tag }}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "out/nodario-${{ steps.v.outputs.tag }}.aab"
+      - if: steps.v.outputs.go
+        run: |
+          awk '/^## /{n++} n==1' CHANGELOG.md > note.md
+          gh release create "${{ steps.v.outputs.tag }}" app/android/out/* --title "Nodario ${{ steps.v.outputs.tag }}" --notes-file note.md
