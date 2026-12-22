@@ -13,15 +13,16 @@ export async function suggestionLabel(s: Suggestion): Promise<{ text: string; ve
   if (s.kind === 'link') { const c = await app.a.card(p.to!); return { verb: t('sug.link', { type: t(`link.${p.type ?? 'related'}`) }), text: c?.title || '?', cat: catOf(c?.category_id), detail: c?.excerpt }; }
   return { verb: t(`sug.${s.kind}`), text: p.value ?? '' };
 }
-type Item = { key: string; card: Card } & ({ s: Suggestion; l: Awaited<ReturnType<typeof suggestionLabel>> } | { s: null; l: null });
+type Item = { key: string; card: Card; by?: string } & ({ s: Suggestion; l: Awaited<ReturnType<typeof suggestionLabel>> } | { s: null; l: null });
 
 export function Review() {
   const list = cats.use();
   const items = useLive(async (): Promise<Item[]> => {
     const fresh = (await app.a.db.query<{ id: string }>(`SELECT id FROM notes WHERE pending = 1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20`)).map((r) => r.id);
+    const by = new Map((await app.a.db.query<{ id: string; actor_id: string }>(`SELECT entity_id AS id, actor_id FROM events WHERE entity = 'notes' AND op = 'create' AND actor_kind = 'agent' AND entity_id IN (SELECT value FROM json_each(?))`, [JSON.stringify(fresh)])).map((r) => [r.id, r.actor_id]));
     const sugg = await app.a.suggestions(undefined, 40);
     const cards = new Map((await app.a.cards([...new Set([...fresh, ...sugg.map((s) => s.note_id)])])).map((c) => [c.id, c]));
-    return [...fresh.map((id): Item => ({ key: id, card: cards.get(id)!, s: null, l: null })), ...(await Promise.all(sugg.filter((s) => !fresh.includes(s.note_id)).map(async (s): Promise<Item> => ({ key: s.id, card: cards.get(s.note_id)!, s, l: await suggestionLabel(s) }))))];
+    return [...fresh.map((id): Item => ({ key: id, card: cards.get(id)!, by: by.get(id), s: null, l: null })), ...(await Promise.all(sugg.filter((s) => !fresh.includes(s.note_id)).map(async (s): Promise<Item> => ({ key: s.id, card: cards.get(s.note_id)!, s, l: await suggestionLabel(s) }))))];
   }, [list]);
   const total = useLive(() => app.a.counts().then((c) => c.review), []);
   const [gone, setGone] = useState<string[]>([]);
@@ -73,7 +74,7 @@ function Ticket({ i, top, onDecide }: { i: Item; top: boolean; onDecide: (yes: b
     <article ref={el} className={`ticket${top ? '' : ' under'}`} style={lineStyle(color)} aria-hidden={!top}
       onPointerDown={(e) => { if (top) { x0.current = e.clientX; } }}
       onPointerMove={(e) => { if (x0.current === null) return; const x = e.clientX - x0.current; if (Math.abs(x) > 8 && !el.current!.hasPointerCapture(e.pointerId)) el.current!.setPointerCapture(e.pointerId); if (Math.abs(x) > 8) paint(x); }} onPointerUp={end} onPointerCancel={end}>
-      <header>{i.l?.cat && <Bullet cat={i.l.cat} size={40} />}<span>{i.s ? <><small style={{ display: 'block', fontWeight: 600 }}>{i.l.verb}</small>{i.l.text.slice(0, 160)}</> : t('sug.fromAgent', { name: actorName(i.card.id ? 'agent' : 'user', '', null) })}</span></header>
+      <header>{i.l?.cat && <Bullet cat={i.l.cat} size={40} />}<span>{i.s ? <><small style={{ display: 'block', fontWeight: 600 }}>{i.l.verb}</small>{i.l.text.slice(0, 160)}</> : t('sug.fromAgent', { name: actorName('agent', i.by ?? '', null) })}</span></header>
       <div>
         <h2>{i.card.title || t(`kind.${i.card.kind}`)}</h2>
         {i.card.excerpt && <p>{i.card.excerpt}</p>}

@@ -7,3 +7,4 @@
 - La Rete: la mappa della tua conoscenza, con percorsi tra le note.
 - AI facoltativa, spenta finché non la attivi: proposte, trascrizione degli audio, domande sulle tue note con le fonti.
 - Ricerca per significato, anche con un modello che gira sul telefono.
+- Sincronizzazione facoltativa tra più telefoni con un server tuo e gratuito, e accesso controllato per assistenti esterni.

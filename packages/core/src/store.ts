@@ -196,6 +196,63 @@ export class Store {
       return 'applied';
     });
   }
+  /**
+   * Come `applyRemote`, ma a blocchi: una prima sincronizzazione porta decine di migliaia di modifiche.
+   * Gli orologi si seguono in memoria; solo dove due versioni si scontrano si passa alla via normale.
+   */
+  async applyMany(events: ChangeEvent[]): Promise<ChangeEvent[]> {
+    const done: ChangeEvent[] = [];
+    for (let i = 0; i < events.length; i += 200) {
+      const part = events.slice(i, i + 200), json = (v: (string | null)[]) => [JSON.stringify(v)];
+      const col = async (sql: string, ids: (string | null)[]) => new Set((await this.db.query<{ id: string }>(sql, json(ids))).map((r) => r.id));
+      const known = await col(`SELECT id FROM events WHERE id IN (SELECT value FROM json_each(?))`, part.map((e) => e.id));
+      if (known.size) await this.exclusive(() => this.db.batch([{ sql: `UPDATE events SET synced = 1 WHERE synced = 0 AND id IN (SELECT value FROM json_each(?))`, params: json([...known]) }]));
+      const purged = await col(`SELECT entity_id AS id FROM events WHERE entity = 'notes' AND op = 'purge' AND entity_id IN (SELECT value FROM json_each(?))`, part.map((e) => e.note_id));
+      const here = new Set<string>();
+      for (const t of ENTITIES) { const ids = part.filter((e) => e.entity === t).map((e) => e.entity_id); if (ids.length) for (const id of await col(`SELECT id FROM ${t} WHERE id IN (SELECT value FROM json_each(?))`, ids)) here.add(id); }
+      const times = new Map([...here].map((id): [string, Record<string, string>] => [id, {}]));
+      const load = async (ids: string[]) => { for (const c of await this.db.query<{ entity_id: string; field: string; hlc: string }>(`SELECT entity_id, field, hlc FROM clocks WHERE entity_id IN (SELECT value FROM json_each(?))`, json(ids))) times.get(c.entity_id)![c.field] = c.hlc; };
+      await load([...here]);
+      let slow = false;
+      let run: ChangeEvent[] = [], stmts: Stmt[] = [];
+      const one = async (e: ChangeEvent) => {
+        try { if (await this.applyRemote(e) === 'applied') done.push(e); } catch (err) {
+          // Una modifica incoerente si salta: non deve bloccare per sempre tutte le altre.
+          if (!/constraint/i.test((err as Error).message)) throw err;
+        }
+      };
+      const flush = async () => {
+        const [es, st] = [run, stmts];
+        run = []; stmts = [];
+        if (!st.length) return;
+        try { await this.exclusive(() => this.db.batch(st)); done.push(...es); } catch { slow = true; for (const e of es) await one(e); }
+      };
+      for (const e of part) {
+        if (known.has(e.id) || (e.note_id && purged.has(e.note_id))) continue;
+        known.add(e.id);
+        if (slow) { await one(e); continue; }
+        const own = times.get(e.entity_id), patch = Object.fromEntries(Object.entries(e.patch).filter(([k]) => FIELDS[e.entity].includes(k) || k === 'deleted_at')) as Row, fields = Object.keys(patch);
+        if (e.op === 'create' && !own) { stmts.push(this.insert({ ...e, patch })); times.set(e.entity_id, Object.fromEntries(fields.map((f) => [f, e.hlc]))); }
+        else if (e.op !== 'purge' && own && fields.length && fields.every((f) => own[f] === undefined || e.base[f] === own[f])) {
+          stmts.push({ sql: `UPDATE ${e.entity} SET ${fields.map((f) => `${f} = ?`).join(', ')}, updated_at = MAX(updated_at, ?) WHERE id = ?`, params: [...fields.map((f) => patch[f]!), e.at, e.entity_id] });
+          for (const f of fields) { stmts.push({ sql: `UPDATE conflicts SET resolved = 1 WHERE entity = ? AND entity_id = ? AND field = ? AND at < ?`, params: [e.entity, e.entity_id, f, e.at] }); own[f] = e.hlc; }
+        } else { 
+          await flush();
+          await one(e);
+          if (e.op === 'purge') { purged.add(e.entity_id); times.delete(e.entity_id); } else if (own) await load([e.entity_id]);
+          continue;
+        }
+        for (const f of fields) stmts.push(clockStmt(e.entity, e.entity_id, f, e.hlc));
+        this.clock.observe(e.hlc);
+        stmts.push(eventStmt({ ...e, patch }, 1));
+        this.markDirty(stmts, e);
+        run.push(e);
+      }
+      await flush();
+    }
+    if (done.length) this.notify();
+    return done;
+  }
   private async lastWriter(entity: Entity, id: string, hlc: string): Promise<{ actor: string; device: string }> {
     const r = (await this.db.query<{ actor_id: string; device: string }>(`SELECT actor_id, device FROM events WHERE entity = ? AND entity_id = ? AND hlc = ?`, [entity, id, hlc]))[0];
     return { actor: r?.actor_id ?? 'me', device: r?.device ?? this.clock.device };

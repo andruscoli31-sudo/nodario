@@ -1,9 +1,8 @@
-import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
-import { readFileSync } from 'node:fs';
+import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Archive, Remote, sha256, Sync, type FileStore, type Http } from '@nodario/core';
 import { NodeDriver } from '../../packages/core/test/node-driver.ts';
+import { startServer } from './local.mjs';
 
 const KEY = 'prova-prova-prova-prova-prova-prova-1234', URL_ = 'http://server';
 let mf: Miniflare;
@@ -12,12 +11,7 @@ const http: Http = async (url, o) => {
   return { status: r.status, headers: Object.fromEntries(r.headers), bytes: new Uint8Array(await r.arrayBuffer()) } as never;
 };
 const sql = async <T>(q: string) => (await (await mf.getD1Database('DB')).prepare(q).all<T>()).results;
-beforeAll(async () => {
-  const out = await build({ entryPoints: [new URL('../src/index.ts', import.meta.url).pathname], bundle: true, format: 'esm', write: false, conditions: ['workerd', 'worker', 'import'], external: ['node:*', 'cloudflare:*'] });
-  mf = new Miniflare({ modules: true, script: out.outputFiles[0]!.text, compatibilityDate: '2026-07-01', d1Databases: ['DB'], bindings: { OWNER_KEY: KEY } });
-  const db = await mf.getD1Database('DB');
-  for (const s of readFileSync(new URL('../migrations/0001_inizio.sql', import.meta.url), 'utf8').split(';\n').filter((x) => x.trim())) await db.prepare(s).run();
-}, 60_000);
+beforeAll(async () => { mf = await startServer({ key: KEY }); }, 60_000);
 afterAll(() => mf.dispose());
 
 class Mem implements FileStore {

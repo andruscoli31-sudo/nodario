@@ -1,9 +1,9 @@
-import type { Ai, Archive, Category, Meaning, Queue } from '@nodario/core';
+import type { Ai, Archive, Category, Meaning, Queue, Sync } from '@nodario/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Platform } from './platform/types';
 
 /** Oggetti creati una sola volta all'avvio. */
-export const app = {} as { a: Archive; p: Platform; q: Queue; ai: Ai; mean: Meaning };
+export const app = {} as { a: Archive; p: Platform; q: Queue; ai: Ai; mean: Meaning; sync: Sync };
 
 /** Riesegue una lettura quando l'archivio cambia, raggruppando i cambiamenti ravvicinati. */
 export function useLive<T>(fn: () => Promise<T>, deps: unknown[]): T | undefined {

@@ -1,0 +1,37 @@
+name: Server personale
+# Pubblica o aggiorna il server sul proprio account Cloudflare. Parte solo a mano: vedi docs/SERVER.md
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: server
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NODARIO_CHIAVE: ${{ secrets.NODARIO_CHIAVE }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Controlla i due valori segreti
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Manca CLOUDFLARE_API_TOKEN: vedi docs/SERVER.md, passo 2"; exit 1; }
+          [ "${#NODARIO_CHIAVE}" -ge 32 ] || { echo "::error::Manca NODARIO_CHIAVE, o è troppo corta: vedi docs/SERVER.md, passo 3"; exit 1; }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm test -w server
+      - name: Database e pubblicazione
+        working-directory: server
+        run: |
+          set -o pipefail
+          id() { npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).find((d)=>d.name==="nodario")?.uuid??""))'; }
+          ID=$(id)
+          [ -n "$ID" ] || { npx wrangler d1 create nodario >/dev/null; ID=$(id); }
+          [ -n "$ID" ] || { echo "::error::Il database non è stato creato: controlla i permessi del token"; exit 1; }
+          sed -i "s/\"database_id\": \"local\"/\"database_id\": \"$ID\"/" wrangler.jsonc
+          npx wrangler d1 migrations apply nodario --remote
+          npx wrangler deploy | tee deploy.txt
+          printf %s "$NODARIO_CHIAVE" | tr -d '[:space:]' | npx wrangler secret put OWNER_KEY
+          { echo "## Server pronto"; echo "Copia questo indirizzo nell'app:"; echo; grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.txt | head -1; } >> "$GITHUB_STEP_SUMMARY"

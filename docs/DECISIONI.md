@@ -16,3 +16,8 @@
 - **Chiave AI** solo nell'archivio sicuro del telefono; i messaggi del ponte Capacitor non finiscono nei registri.
 - **Note già salvate**: attivando l'AI non partono da sole. Serve un tocco a parte.
 - **Ricerca per significato**: se il modello sul telefono è scaricato ha la precedenza, perché è gratuito e non invia nulla. È `multilingual-e5-small`, circa 135 MB, facoltativo.
+- **Server che non interpreta**: conserva le modifiche in ordine e le riconsegna; l'unione la fanno i telefoni, con le stesse regole di sempre.
+- **Allegati nel database** (330 MB) e non in R2: il piano gratuito dei Worker basta così, senza un altro servizio da attivare. Il codice usa R2 se viene collegato.
+- **Note rese private**: spariscono dal server, che ricorda solo il loro identificativo per non farsele rimandare da un altro telefono.
+- **Agenti**: il server guarda i permessi a ogni richiesta; il telefono scarta comunque ogni modifica di un agente che non sia una nota nuova, un tag o una proposta.
+- **Pubblicazione del server** con un'azione di GitHub avviata a mano: è l'unica strada percorribile da telefono senza un PC.

@@ -21,7 +21,7 @@ export interface Platform {
   open(a: { sha256: string; name: string; mime: string }, share?: boolean): Promise<void>;
   dictate: ((lang: string) => Promise<string>) | null;
   ocr: ((sha: string, mime: string) => Promise<string>) | null;
-  fetch(url: string, o?: { method?: string; headers?: Record<string, string>; body?: string; timeout?: number }): Promise<Fetched>;
+  fetch(url: string, o?: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array; timeout?: number }): Promise<Fetched>;
   inbox(): Promise<InboxItem[]>;
   inboxDone(box: string): Promise<void>;
   onInbox(fn: () => void): void;

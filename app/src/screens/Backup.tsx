@@ -42,7 +42,11 @@ export function Backup() {
       if (e instanceof BackupError && (e.code === 'NEEDS_PASSWORD' || e.code === 'WRONG_PASSWORD')) { setAsk(f); if (e.code === 'WRONG_PASSWORD') setError(backupError(e)); } else { setAsk(null); setError(backupError(e)); }
     } finally { setWork(null); }
   };
-  const apply = (mode: 'merge' | 'replace') => { const r = ready!; setReady(null); setSure(false); void run(t('backup.restoring'), async (p) => { await r.apply(mode, p); app.q.wake(); app.p.haptic('success'); say(t('backup.restored')); }); };
+  const apply = (mode: 'merge' | 'replace') => { const r = ready!; setReady(null); setSure(false); void run(t('backup.restoring'), async (p) => { await r.apply(mode, p);
+    // Dopo una sostituzione il server avrebbe un archivio diverso: si ricollega solo se lo si chiede.
+    const cut = mode === 'replace' && (await app.sync.config()).on;
+    if (cut) await app.sync.disable();
+    void app.q.wake(); app.p.haptic('success'); say(t(cut ? 'sync.cut' : 'backup.restored')); }); };
   const setAuto = async (v: AutoBackup | null) => { await app.a.setSetting('backup_auto', v); app.a.store.notify(); };
   const m = ready?.manifest;
   return <>

@@ -14,3 +14,9 @@ Serve per pubblicare l'APK installabile e i suoi aggiornamenti.
 3. Segui il punto 3 della pagina: copi due valori in GitHub con i nomi `FIRMA_CHIAVE` e `FIRMA_PASSWORD`.
 4. Apri <https://github.com/andruscoli31-sudo/nodario/actions/workflows/release.yml>, tocca **Run workflow** e conferma.
 5. Dopo circa 10 minuti trovi l'APK in <https://github.com/andruscoli31-sudo/nodario/releases/latest>
+
+## 3. Facoltativo: AI gratuita
+In Nodario: **Impostazioni**, **Intelligenza artificiale**. La schermata spiega come ottenere la chiave gratuita di Google. Non incollare mai la chiave altrove.
+
+## 4. Facoltativo: più telefoni e assistenti esterni
+Segui <https://github.com/andruscoli31-sudo/nodario/blob/main/docs/SERVER.md> (circa 10 minuti, gratis).
