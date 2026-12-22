@@ -1,1 +1,9 @@
-{ "name": "@nodario/server", "private": true, "version": "0.1.0", "type": "module" }
+{
+  "name": "@nodario/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run", "dev": "wrangler dev" },
+  "dependencies": { "@modelcontextprotocol/sdk": "^1.32.3", "@nodario/core": "^0.1.0", "zod": "^4.6.7" },
+  "devDependencies": { "@cloudflare/workers-types": "^4", "miniflare": "^4", "vitest": "^5.1.2", "wrangler": "^4.177.0" }
+}
