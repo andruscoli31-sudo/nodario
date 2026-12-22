@@ -14,12 +14,12 @@
 ## Misure con 5.000 note
 | | Browser, processore rallentato 4 volte | Emulatore Android (GitHub Actions) |
 | --- | --- | --- |
-| Apertura | 1,2 s | vedi `parti-native.json` nel ramo `prove-android` |
-| Ricerca nel testo | da 23 a 174 ms | da 21 a 98 ms |
-| Salvataggio | 20 ms | 6 ms |
+| Apertura | 1,2 s | 2,1 / 2,1 / 2,7 s dal tocco (obiettivo 2 s, superato di poco; circa 1,3 s sono l'avvio del processo) |
+| Ricerca nel testo | da 23 a 174 ms | da 21 a 168 ms |
+| Salvataggio | 20 ms | da 3 a 6 ms |
 | Apertura della Rete | 0,9 s | non misurata |
 | Fluidità della Rete | 16,7 ms per fotogramma, 33 nel caso peggiore | non misurata |
-| Ricerca per significato, sul telefono | non misurata | 93 ms, poche note |
+| Ricerca per significato, sul telefono | non misurata | da 43 a 168 ms, poche note |
 
 ## In corso
 - Niente. Manca solo ciò che dipende da Andrea: `docs/DA_FARE_ANDREA.md`.

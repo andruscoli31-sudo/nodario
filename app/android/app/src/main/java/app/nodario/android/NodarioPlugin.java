@@ -63,7 +63,10 @@ public class NodarioPlugin extends Plugin {
     }
     private static JSObject js(JSONObject o) throws Exception { return JSObject.fromJSONObject(o); }
 
-    @Override public void load() { secrets = new Secrets(getContext()); }
+    @Override public void load() {
+        secrets = new Secrets(getContext());
+        dbThread.execute(() -> { try { db(); } catch (RuntimeException e) { /* se non si apre, lo dice la prima richiesta */ } }); // intanto che la pagina si carica
+    }
     @Override protected void handleOnDestroy() { dbThread.execute(() -> { if (db != null) { db.close(); db = null; } }); dbThread.shutdown(); io.shutdown(); }
     @Override protected void handleOnResume() { notifyListeners("inbox", new JSObject()); }
 
