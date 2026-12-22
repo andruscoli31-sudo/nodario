@@ -210,4 +210,11 @@ describe('sincronizzazione delle modifiche', () => {
     const x = c.tick(); d.observe(x);
     expect(d.tick() > x).toBe(true);
   });
+  it('mette prima la parola intera e l’accento scritto', async () => {
+    const a = await Archive.open(new NodeDriver());
+    await a.createNote({ body: 'Temperatura temperatura temperatura' }); await a.createNote({ body: 'Te lo dico io, te lo ripeto' });
+    const tea = await a.createNote({ body: 'Appunti lunghi su molte cose diverse e alla fine anche il tè verde' });
+    expect((await a.search('tè'))[0]!.card.id).toBe(tea);
+    expect((await a.search('te')).length).toBe(3);
+  });
 });

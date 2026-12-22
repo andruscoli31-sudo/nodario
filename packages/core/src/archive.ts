@@ -400,13 +400,21 @@ export class Archive {
     const rows = await this.db.query<{ id: string; s: number }>(
       `SELECT n.id, bm25(fts, 8.0, 5.0, 3.0, 1.0) AS s FROM fts JOIN notes n ON n.rid = fts.rowid WHERE fts MATCH ? AND ${w.sql} ORDER BY s LIMIT ?`, [ftsQuery(parts), ...w.params, limit]);
     const score = new Map(rows.map((r) => [r.id, -r.s]));
+    // La parola intera viene prima di quella che ne contiene solo l'inizio: "tè" non deve cedere il posto a "temperatura".
+    const whole = await this.db.query<{ id: string; s: number }>(
+      `SELECT n.id, bm25(fts, 8.0, 5.0, 3.0, 1.0) AS s FROM fts JOIN notes n ON n.rid = fts.rowid WHERE fts MATCH ? AND ${w.sql} ORDER BY s LIMIT ?`, [ftsQuery(parts.map((p) => ({ ...p, phrase: true }))), ...w.params, limit]);
+    for (const r of whole) score.set(r.id, 1000 - r.s);
     // Parole parziali anche nel mezzo ("grafia" trova "calligrafia"): solo se i risultati sono pochi.
     if (score.size < 8 && parts.some((p) => p.text.length > 2)) {
       const like = parts.map(() => `(fts.title || ' ' || fts.tags || ' ' || fts.body || ' ' || fts.extra) LIKE ?`).join(' AND ');
       for (const r of await this.db.query<{ id: string }>(`SELECT n.id FROM fts JOIN notes n ON n.rid = fts.rowid WHERE ${like} AND ${w.sql} LIMIT ?`, [...parts.map((p) => `%${p.text}%`), ...w.params, limit]))
         if (!score.has(r.id)) score.set(r.id, 0);
     }
-    return this.hits(score, q);
+    const found = await this.hits(score, q), typed = q.trim().toLowerCase();
+    if (typed === fold(typed)) return found.slice(0, limit);
+    // Chi scrive un accento lo cerca: a parità di parola vince chi ce l'ha.
+    const has = (h: Hit) => h.score >= 900 && `${h.card.title} ${h.snippet?.text ?? ''}`.toLowerCase().normalize('NFC').includes(typed.normalize('NFC')) ? 0 : 1;
+    return found.map((h, i) => ({ h, i })).sort((x, y) => has(x.h) - has(y.h) || x.i - y.i).map((x) => x.h).slice(0, limit);
   }
   /** Tra gli identificatori dati, quelli che rispettano i filtri. */
   async matching(ids: string[], f: Filters = {}): Promise<Set<string>> {
@@ -420,7 +428,7 @@ export class Archive {
     const texts = await this.texts(ids);
     return cards.map((card) => {
       const t = texts.get(card.id)!;
-      const tag = snippet(card.tags.join(' · '), q);
+      const tag = snippet(card.tags.join(', '), q);
       const body = snippet(t.body, q);
       if (body.ranges.length) return { card, score: score.get(card.id)!, snippet: body, where: 'body' as const };
       const extra = t.extra.map((x) => snippet(x, q)).find((x) => x.ranges.length);

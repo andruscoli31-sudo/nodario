@@ -25,6 +25,8 @@ export function Network() {
 
 function NetMap({ m, onList }: { m: Metro; onList: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  // Va letto prima di disegnare: il disegno aggiorna `kept`.
+  const fresh = useRef(!kept);
   const cam = useRef<Cam>(kept ?? { x: 0, y: 0, k: 0.1 });
   const size = useRef([0, 0]);
   const labels = useRef<Label[]>([]);
@@ -102,7 +104,8 @@ function NetMap({ m, onList }: { m: Metro; onList: () => void }) {
         const n = focusNote.value ? m.byId.get(focusNote.value) : undefined;
         focusNote.set(null);
         // Arrivo dalle note: si parte vicino alla nota che si stava guardando e ci si allontana.
-        if (n) { cam.current = { x: n.x, y: n.y, k: 3.4 }; setChosen(n.id); setTimeout(() => fly({ x: n.x, y: n.y, k: 0.95 }, 650), 40); } else if (!kept) { cam.current = { x: 0, y: 0, k: 0.03 }; all(); }
+        if (n) { cam.current = { x: n.x, y: n.y, k: 3.4 }; setChosen(n.id); setTimeout(() => fly({ x: n.x, y: n.y, k: 0.95 }, 650), 40); } else if (fresh.current) { cam.current = { x: 0, y: 0, k: 0.03 }; all(); }
+        fresh.current = false;
       }
       paintRef.current();
     });
