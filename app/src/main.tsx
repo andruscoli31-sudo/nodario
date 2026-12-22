@@ -5,6 +5,7 @@ import { App } from './App';
 import { app, cats, goBack, open, say, stack, tab } from './app';
 import { applyLang, guessLang, t, type Lang } from './i18n';
 import { handlers, importInbox } from './services';
+import { autoBackup } from './backup';
 import './styles.css';
 import './theme';
 
@@ -31,6 +32,7 @@ async function boot() {
     if (n) say(t('shared', { n }));
     await app.a.flushIndex();
     await app.q.run();
+    await autoBackup();
   };
   app.p.onBack(goBack);
   window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape') goBack(); });

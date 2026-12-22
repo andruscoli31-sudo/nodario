@@ -155,7 +155,15 @@ public class NodarioPlugin extends Plugin {
             return new JSObject().put("removed", n);
         });
     }
-    @PluginMethod public void has(PluginCall c) { on(io, c, () -> new JSObject().put("has", Store.file(getContext(), c.getString("sha256", "")).exists())); }
+    @PluginMethod public void has(PluginCall c) { on(io, c, () -> { File f = Store.file(getContext(), c.getString("sha256", "")); return new JSObject().put("has", f.exists()).put("size", f.length()); }); }
+    /** Lettura di un tratto di file, per backup e ripristino di qualunque dimensione. */
+    @PluginMethod public void readAt(PluginCall c) {
+        on(io, c, () -> {
+            byte[] b = new byte[Math.min(c.getInt("length", 0), 1 << 20)];
+            try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(Store.file(getContext(), c.getString("sha256", "")), "r")) { f.seek(c.getData().getLong("offset")); f.readFully(b); }
+            return new JSObject().put("data", Base64.encodeToString(b, Base64.NO_WRAP));
+        });
+    }
 
     private Uri uri(File f) { return FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f); }
     @PluginMethod public void open(PluginCall c) {

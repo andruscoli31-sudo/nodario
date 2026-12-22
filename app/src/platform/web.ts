@@ -42,6 +42,12 @@ export async function webPlatform(): Promise<Platform> {
     fileUrl: (sha) => urls.get(sha) ?? '',
     readFile: async (sha) => { const r = await cache.match('/' + sha); if (!r) throw new Error('FILE_MISSING'); return new Uint8Array(await r.arrayBuffer()); },
     hasFile: async (sha) => urls.has(sha),
+    files: {
+      has: async (sha) => urls.has(sha),
+      size: async (sha) => (await (await cache.match('/' + sha))!.blob()).size,
+      read: async (sha, o, len) => new Uint8Array(await (await (await cache.match('/' + sha))!.blob()).slice(o, o + len).arrayBuffer()),
+      write: async (chunks, name, mime) => { const p: BlobPart[] = []; for await (const c of chunks) p.push(c.slice() as BlobPart); return (await storeFile(new Uint8Array(await new Blob(p).arrayBuffer()), name, mime)).sha256; },
+    },
     sweep: async (keep) => { for (const s of [...urls.keys()]) if (!keep.includes(s)) { urls.delete(s); await cache.delete('/' + s); } },
     pick: (types, multiple = true) => choose(types.join(','), multiple),
     camera: (video) => choose(video ? 'video/*' : 'image/*', false, true),
