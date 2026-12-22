@@ -5,6 +5,7 @@ export type Lang = 'it' | 'en' | 'zh';
 const current = new Observable<Lang>('it');
 const LOCALE: Record<Lang, string> = { it: 'it-IT', en: 'en-GB', zh: 'zh-CN' };
 export const lang = (): string => LOCALE[current.value];
+export const langCode = (): Lang => current.value;
 export const useLang = () => [current.use()] as const;
 export const guessLang = (): Lang => { const l = navigator.language.slice(0, 2); return l === 'it' || l === 'zh' ? l : 'en'; };
 export function applyLang(l: Lang): void { document.documentElement.lang = l === 'zh' ? 'zh-Hans' : l; current.set(l); }

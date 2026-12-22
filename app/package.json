@@ -17,6 +17,7 @@
     "@capacitor/keyboard": "^9.0.0",
     "@capacitor/share": "^9.0.3",
     "@fontsource-variable/overpass": "^5.3.1",
+    "@huggingface/transformers": "^4.3.2",
     "@mozilla/readability": "^0.6.0",
     "@nodario/core": "^0.1.0",
     "@phosphor-icons/react": "^2.1.10",

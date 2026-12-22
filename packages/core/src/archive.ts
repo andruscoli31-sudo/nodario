@@ -405,6 +405,11 @@ export class Archive {
     }
     return this.hits(score, q);
   }
+  /** Tra gli identificatori dati, quelli che rispettano i filtri. */
+  async matching(ids: string[], f: Filters = {}): Promise<Set<string>> {
+    const w = where(f);
+    return new Set((await this.db.query<{ id: string }>(`SELECT n.id FROM notes n WHERE ${w.sql} AND n.id IN (${ids.map(() => '?').join(',') || "''"})`, [...w.params, ...ids])).map((r) => r.id));
+  }
   /** Trasforma i punteggi in risultati con il passaggio che contiene le parole cercate. */
   async hits(score: Map<string, number>, q: string): Promise<Hit[]> {
     const ids = [...score.keys()].sort((a, b) => score.get(b)! - score.get(a)!);
@@ -439,10 +444,12 @@ export class Archive {
   }
 
   /** Note simili per parole rare in comune: funziona sul dispositivo, senza modelli. */
-  async similar(id: string, limit = 8): Promise<{ id: string; score: number; shared: string[] }[]> {
+  async similar(id: string, limit = 8): Promise<{ id: string; score: number; shared: string[] }[]> { return this.near(await this.fullText(id), limit, id); }
+  /** Note vicine a un testo qualsiasi. `loose` serve alle domande: basta una parola in comune. */
+  async near(raw: string, limit = 8, not = '', loose = false): Promise<{ id: string; score: number; shared: string[] }[]> {
     await this.flushIndex();
     const count = new Map<string, number>();
-    const text = (await this.fullText(id)).replace(/https?:\/\/\S+/g, ' ');
+    const text = raw.replace(/https?:\/\/\S+/g, ' ');
     const words = queryParts(text).flatMap((p) => p.phrase ? p.text.split(' ') : [p.text]);
     if (!words.length) return [];
     for (const t of terms(text)) count.set(t, (count.get(t) ?? 0) + 1);
@@ -453,17 +460,17 @@ export class Archive {
     const df = new Map<string, number>();
     if (single.length) for (const r of await this.db.query<{ term: string; doc: number }>(`SELECT term, doc FROM fts_terms WHERE term IN (${single.map(() => '?').join(',')})`, single)) df.set(r.term, r.doc);
     const weight = (t: string) => (t.includes(' ') ? Math.log(1 + total / 4) : Math.log(1 + total / Math.max(1, df.get(t) ?? 1))) * (1 + Math.log(count.get(t)!));
-    const best = top.filter((t) => t.includes(' ') || ((df.get(t) ?? 0) > 1 && (df.get(t) ?? 0) <= Math.max(6, total * 0.2))).sort((a, b) => weight(b) - weight(a)).slice(0, 14);
+    const best = top.filter((t) => t.includes(' ') || ((df.get(t) ?? 0) > (loose ? 0 : 1) && (df.get(t) ?? 0) <= Math.max(6, total * (loose ? 0.5 : 0.2)))).sort((a, b) => weight(b) - weight(a)).slice(0, 14);
     if (!best.length) return [];
     const rows = await this.db.query<{ id: string; t: string }>(
       `SELECT n.id, substr(fts.title || ' ' || fts.tags || ' ' || fts.body || ' ' || fts.extra, 1, 20000) AS t FROM fts JOIN notes n ON n.rid = fts.rowid WHERE fts MATCH ? AND n.id <> ? AND n.deleted_at IS NULL AND n.pending = 0 ORDER BY bm25(fts, 4.0, 4.0, 2.0, 1.0) LIMIT 40`,
-      [best.map((t) => `"${t}"`).join(' OR '), id]);
+      [best.map((t) => `"${t}"`).join(' OR '), not]);
     const max = best.reduce((s, t) => s + weight(t), 0);
     return rows.map((r) => {
       const hay = ` ${r.t.replace(/\s+/g, ' ')} `;
       const shared = best.filter((t) => hay.includes(` ${t} `));
       return { id: r.id, score: shared.reduce((s, t) => s + weight(t), 0) / max, shared: shared.map((t) => t.replaceAll(' ', '')) };
-    }).filter((r) => r.shared.length > 1).sort((a, b) => b.score - a.score).slice(0, limit);
+    }).filter((r) => r.shared.length > (loose ? 0 : 1)).sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
   /** Ogni giorno le stesse poche note vecchie, scelte tra quelle vicine a ciò che si è salvato di recente. */

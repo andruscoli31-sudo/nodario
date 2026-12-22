@@ -1,10 +1,11 @@
 import { Capacitor } from '@capacitor/core';
-import { Archive, Queue } from '@nodario/core';
+import { Ai, Archive, Meaning, Queue } from '@nodario/core';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { app, cats, goBack, open, say, stack, tab } from './app';
 import { applyLang, guessLang, t, type Lang } from './i18n';
 import { handlers, importInbox } from './services';
+import { connect } from './ai';
 import { autoBackup } from './backup';
 import './styles.css';
 import './theme';
@@ -14,6 +15,8 @@ async function boot() {
   applyLang(guessLang());
   app.p = Capacitor.isNativePlatform() ? await (await import('./platform/native')).nativePlatform() : await (await import('./platform/web')).webPlatform();
   app.a = await Archive.open(app.p.db);
+  app.ai = new Ai(app.a, connect);
+  app.mean = new Meaning(app.a);
   app.q = new Queue(app.a, handlers);
   applyLang(await app.a.setting<Lang>('lang', guessLang()));
   const refresh = async () => {

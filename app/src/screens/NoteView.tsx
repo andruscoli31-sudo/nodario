@@ -2,6 +2,7 @@ import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon, CheckIcon, FolderSimpleI
 import { resolveAnchor, type Anchor, type Attachment, type Block, type ChangeEvent, type Derived, type Range } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, cats, catOf, close, focusNote, open, say, stack, tab, useBack, useLive } from '../app';
+import { similarNotes } from '../meaning';
 import { actorName, bytes, dateTime, jobError, reasonText, t } from '../i18n';
 import { Bullet, Button, cx, IconButton, lineStyle, Top } from '../ui';
 import { trashNotes } from './Home';
@@ -51,9 +52,9 @@ export function NoteView({ id }: { id: string }) {
   const data = useLive(async () => {
     const n = await app.a.note(id);
     if (!n) return null;
-    const [card, files, der, tags, links, near, sugg, jobs, conflicts] = await Promise.all([app.a.card(id), app.a.attachments(id), app.a.derived(id), app.a.noteTags(id), app.a.linksOf(id), app.a.similar(id, 6), app.a.suggestions(id), app.a.jobs(id), app.a.conflicts(id)]);
+    const [card, files, der, tags, links, near, sugg, jobs, conflicts] = await Promise.all([app.a.card(id), app.a.attachments(id), app.a.derived(id), app.a.noteTags(id), app.a.linksOf(id), similarNotes(id), app.a.suggestions(id), app.a.jobs(id), app.a.conflicts(id)]);
     const linked = new Set(links.map((l) => l.other.id));
-    return { n, card: card!, files, der, tags, links, near: await app.a.cards(near.map((s) => s.id).filter((x) => !linked.has(x))), sugg, jobs, conflicts, priv: await app.a.isPrivate(id) };
+    return { n, card: card!, files, der, tags, links, near: await app.a.cards(near.filter((x) => !linked.has(x))), sugg, jobs, conflicts, priv: await app.a.isPrivate(id) };
   }, [id]);
   const [edit, setEdit] = useState<{ title: string; body: string } | null>(null);
   const [sheet, setSheet] = useState<'cat' | 'tags' | 'link' | null>(null);

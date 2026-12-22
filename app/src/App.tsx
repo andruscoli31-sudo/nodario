@@ -2,6 +2,7 @@ import { MagnifyingGlassIcon, PlusIcon, StackIcon, TrainSimpleIcon, TrayIcon, ty
 import { useEffect } from 'react';
 import { app, open, stack, tab, toast, useLive, type Tab, type View } from './app';
 import { t, useLang } from './i18n';
+import { Ask } from './screens/Ask';
 import { Capture } from './screens/Capture';
 import { Home } from './screens/Home';
 import { Network } from './screens/Network';
@@ -20,7 +21,7 @@ function Bar() {
   );
   return <nav className="bar">{TABS.slice(0, 2).map(b)}<button type="button" className="plus" aria-label={t('capture')} onClick={() => { app.p.haptic('light'); open({ name: 'capture' }); }}><PlusIcon size={32} weight="bold" /></button>{TABS.slice(2).map(b)}</nav>;
 }
-const Screen = ({ v }: { v: View }) => (v.name === 'capture' ? <Capture /> : v.name === 'note' ? <NoteView id={v.id} /> : v.name === 'settings' ? <Settings page={v.page} /> : null);
+const Screen = ({ v }: { v: View }) => (v.name === 'capture' ? <Capture /> : v.name === 'note' ? <NoteView id={v.id} /> : v.name === 'ask' ? <Ask first={v.q} /> : v.name === 'settings' ? <Settings page={v.page} /> : null);
 
 export function App() {
   useLang();

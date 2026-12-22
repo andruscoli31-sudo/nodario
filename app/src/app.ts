@@ -1,9 +1,9 @@
-import type { Archive, Category, Queue } from '@nodario/core';
+import type { Ai, Archive, Category, Meaning, Queue } from '@nodario/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Platform } from './platform/types';
 
 /** Oggetti creati una sola volta all'avvio. */
-export const app = {} as { a: Archive; p: Platform; q: Queue };
+export const app = {} as { a: Archive; p: Platform; q: Queue; ai: Ai; mean: Meaning };
 
 /** Riesegue una lettura quando l'archivio cambia, raggruppando i cambiamenti ravvicinati. */
 export function useLive<T>(fn: () => Promise<T>, deps: unknown[]): T | undefined {
@@ -36,7 +36,7 @@ export const catOf = (id: string | null | undefined): Cat | undefined => cats.va
 // ---------- navigazione
 export type Tab = 'home' | 'search' | 'review' | 'network';
 export type View =
-  | { name: 'capture' } | { name: 'note'; id: string; at?: string } | { name: 'settings'; page?: string } | { name: 'line'; id: string | 'none' } | { name: 'ask' };
+  | { name: 'capture' } | { name: 'note'; id: string; at?: string } | { name: 'settings'; page?: string } | { name: 'line'; id: string | 'none' } | { name: 'ask'; q?: string };
 export const tab = new Observable<Tab>('home');
 export const stack = new Observable<View[]>([]);
 export const open = (v: View): void => stack.set([...stack.value, v]);

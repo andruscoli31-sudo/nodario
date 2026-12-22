@@ -1,6 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
+  // I messaggi del ponte contengono note e chiavi: non devono finire nel registro di Android.
+  loggingBehavior: 'none',
   appId: 'app.nodario.android',
   appName: 'Nodario',
   webDir: 'dist',
