@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, CloudIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { app, cats, close, open, say, useLive, type Cat } from '../app';
 import { jobError, setLang, t, useLang, type Lang } from '../i18n';
@@ -7,6 +7,7 @@ import { theme, type Theme } from '../theme';
 import { Bullet, Button, Empty, NoteRow, Segmented, Top } from '../ui';
 import { AiPage } from './AiPage';
 import { Backup } from './Backup';
+import { SyncPage } from './SyncPage';
 import { CategoryEditor } from './Sheets';
 
 const Item = ({ icon: I, label, hint, onClick }: { icon: Icon; label: string; hint?: string; onClick: () => void }) => <button type="button" className="item" onClick={onClick}><I size={24} weight="bold" aria-hidden /><span>{label}{hint && <small>{hint}</small>}</span><CaretRightIcon weight="bold" aria-hidden /></button>;
@@ -17,11 +18,13 @@ function Main() {
   const c = useLive(() => app.a.counts(), []);
   const jobs = useLive(() => app.a.jobs().then((j) => j.filter((x) => x.kind !== 'embed' && x.kind !== 'ai_enrich')), []);
   const ai = useLive(() => app.ai.config(), []);
+  const sync = useLive(() => app.sync.config(), []);
   const go = (page: string) => open({ name: 'settings', page });
   return <>
     <Item icon={StackIcon} label={t('categories')} hint={t('n.categories', { n: cats.use().length })} onClick={() => go('categories')} />
     <Item icon={SparkleIcon} label={t('ai')} hint={ai?.on ? t('ai.onHint') : t('ai.offHint')} onClick={() => go('ai')} />
     <Item icon={ArchiveIcon} label={t('backup')} hint={t('backup.hint')} onClick={() => go('backup')} />
+    <Item icon={CloudIcon} label={t('sync')} hint={sync?.on ? t('ai.onHint') : t('sync.offHint')} onClick={() => go('sync')} />
     <Item icon={ArrowsClockwiseIcon} label={t('queue')} hint={jobs?.length ? t('queue.n', { n: jobs.length }) : t('queue.none')} onClick={() => go('queue')} />
     <Item icon={TrashIcon} label={t('trash')} hint={t('trash.hint', { n: c?.trashed ?? 0 })} onClick={() => go('trash')} />
     <h2 className="sec-h" style={{ marginTop: 20 }}><span><PaletteIcon size={0} aria-hidden />{t('look')}</span></h2>
@@ -56,7 +59,7 @@ function QueuePage() {
 }
 const Licenses = () => <><p className="p">{t('licenses.text')}</p>{licenses.map((l) => <div key={l.name} className="log"><span>{l.name}<small>{l.license}</small></span></div>)}</>;
 
-const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, licenses: Licenses };
+const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, sync: SyncPage, licenses: Licenses };
 export function Settings({ page }: { page?: string }) {
   useLang();
   const P = page ? PAGES[page]! : Main;

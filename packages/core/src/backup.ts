@@ -204,6 +204,11 @@ async function* readLines(src: Source, e: Entry | undefined): AsyncIterable<Reco
   if (rest) yield parse(rest);
 }
 
+/** Due categorie con lo stesso nome nate su telefoni diversi diventano una: resta la prima nell'ordine dato. */
+export async function joinCategories(a: Archive, order: (x: { id: string }, y: { id: string }) => number): Promise<void> {
+  const seen = new Map<string, string>();
+  for (const c of (await a.categories()).sort(order)) { const k = fold(c.name).trim(), to = seen.get(k); if (to) await a.removeCategory(c.id, to); else seen.set(k, c.id); }
+}
 export interface Prepared { manifest: Manifest; fresh: number; changed: number; same: number; apply(mode: 'merge' | 'replace', onProgress?: Progress): Promise<void>; cancel(): Promise<void> }
 export const isSealed = async (src: Source): Promise<boolean> => src.size > HEAD && dec.decode(await src.read(0, 8)) === MAGIC;
 const stage = (t: string) => `restore_${t}`;
@@ -294,10 +299,8 @@ export async function prepareRestore(a: Archive, files: FileStore, source: Sourc
       for (const r of rows) { const e = parseEvent(r) as ChangeEvent; if (e.op !== 'purge') await a.store.applyRemote(e, 0); last = e.hlc; }
     }
     await db.batch(drop());
-    // Due categorie con lo stesso nome nate su telefoni diversi diventano una.
-    const seen = new Map<string, string>();
     const isLocal = new Set((await db.query<{ entity_id: string }>(`SELECT DISTINCT entity_id FROM events WHERE entity = 'categories' AND device = ?`, [a.store.clock.device])).map((r) => r.entity_id));
-    for (const c of (await a.categories()).sort((x, y) => Number(isLocal.has(y.id)) - Number(isLocal.has(x.id)))) { const k = fold(c.name).trim(), to = seen.get(k); if (to) await a.removeCategory(c.id, to); else seen.set(k, c.id); }
+    await joinCategories(a, (x, y) => Number(isLocal.has(y.id)) - Number(isLocal.has(x.id)));
   };
   return {
     manifest, fresh: p.fresh ?? 0, changed: p.changed ?? 0, same: (p.total ?? 0) - (p.fresh ?? 0) - (p.changed ?? 0),

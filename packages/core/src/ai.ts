@@ -15,7 +15,7 @@ export interface AiProvider {
   generate(model: string, r: GenerateRequest): Promise<Generated>;
   embed(model: string, texts: string[], kind: 'query' | 'passage'): Promise<number[][]>;
 }
-export type Http = (url: string, o: { method: string; headers: Record<string, string>; body?: string; timeout?: number }) => Promise<{ status: number; bytes: Uint8Array }>;
+export type Http = (url: string, o: { method: string; headers: Record<string, string>; body?: string | Uint8Array; timeout?: number }) => Promise<{ status: number; bytes: Uint8Array }>;
 export interface AiConfig { on: boolean; provider: 'gemini' | 'openai'; baseUrl?: string; model: string; embedModel: string | null; consentAt: number; enrich: boolean; transcribe: boolean; meaning: boolean; limit: number }
 export const AI_OFF: AiConfig = { on: false, provider: 'gemini', model: '', embedModel: null, consentAt: 0, enrich: true, transcribe: true, meaning: true, limit: 2_000_000 };
 export class AiError extends Error { constructor(readonly code: 'BAD_KEY' | 'QUOTA' | 'REFUSED' | 'BAD_ANSWER' | 'UNAVAILABLE' | 'NO_MODEL', readonly retryMs = 0) { super(`AI_${code}`); this.name = 'AiError'; } }

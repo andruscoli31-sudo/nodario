@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-export function register({ test, save, db, assert }) {
+export function register({ test, save, db, assert, BASE }) {
   const toBackup = async (p) => { await p.click('[aria-label="Impostazioni"]'); await p.click('.item:has-text("Backup")'); };
   test('backup con password, poi ripristino su un telefono vuoto', async ({ p, c }) => {
     await save(p, 'Ricordo importante 重要\ncon seconda riga #vita');
@@ -54,5 +54,27 @@ export function register({ test, save, db, assert }) {
   test('chiedi all’archivio senza AI mostra le note vicine', async ({ p }) => {
     await save(p, 'La ricetta della focaccia di Marta'); await p.click('.bar button:nth-child(2)'); await p.fill('input[type=search]', 'dove ho scritto della focaccia?'); await p.click('.ask-row');
     await p.waitForSelector('.screen.over .row:has-text("focaccia")'); await p.waitForSelector('text=Attiva l’AI per avere una risposta');
+  });
+  test('due telefoni con il server, agente creato, usato e revocato', async ({ p, b }) => {
+    const { startServer } = await import('../../server/test/local.mjs'), port = 5197, url = `http://localhost:${port}`, key = 'chiave-del-server-per-le-prove-0123456789';
+    const mf = await startServer({ key, port }); await mf.ready;
+    const second = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, locale: 'it-IT', permissions: ['clipboard-read', 'clipboard-write'] });
+    const link = async (q, k = key) => { await q.click('[aria-label="Impostazioni"]'); await q.click('.item:has-text("Sincronizzazione")'); await q.fill('input[type=url]', url); await q.fill('.field input >> nth=0', k); await q.click('.over .primary'); };
+    const home = async (q) => { await q.click('[aria-label="Indietro"] >> nth=-1'); await q.waitForTimeout(150); await q.click('[aria-label="Indietro"] >> nth=-1'); };
+    try {
+      await save(p, 'Nota nata sul primo telefono'); await db(p, () => window.nodario.app.a.createNote({ body: 'resta qui', private: true }));
+      await link(p, 'chiave-sbagliata-chiave-sbagliata-chiave'); await p.waitForSelector('text=non riconosce la chiave');
+      await p.fill('.field input >> nth=0', key); await p.click('.over .primary'); await p.waitForSelector('text=Ultimo allineamento');
+      const q = await second.newPage(); await q.goto(BASE); await q.waitForSelector('.plus'); await link(q); await q.waitForSelector('text=Ultimo allineamento'); await home(q);
+      await q.waitForSelector('.row:has-text("primo telefono")'); assert.equal(await q.locator('.row:has-text("resta qui")').count(), 0);
+      await p.click('text=Nuovo agente'); await p.fill('.sheet .input', 'Assistente'); await p.click('.sheet .switch:has-text("Scrivere")'); await p.click('.sheet .primary'); await p.waitForSelector('.secret');
+      const k = await p.locator('.secret code').nth(1).textContent(); await p.click('.sheet [aria-label="Chiudi"]');
+      const call = (o) => fetch(`${url}/api/notes`, { headers: { authorization: `Bearer ${k}` }, ...o });
+      const seen = await (await call()).json(); assert.equal(seen.length, 1);
+      assert.equal((await call({ method: 'POST', body: JSON.stringify({ text: 'Scritta da un assistente' }) })).status, 201);
+      await p.click('text=Sincronizza ora'); await p.waitForTimeout(600); await p.click('.item:has-text("Assistente") >> text=Revoca'); await p.click('.item:has-text("Assistente") >> text=Conferma'); await p.waitForSelector('.item:has-text("Assistente")', { state: 'detached' });
+      assert.equal((await call()).status, 401);
+      await home(p); await p.click('.bar button:nth-child(4)'); await p.waitForSelector('.ticket:has-text("Agente Assistente")'); await p.click('.deck-btns >> text=Accetta'); await p.click('.bar button:nth-child(1)'); await p.waitForSelector('.row:has-text("Scritta da un assistente")');
+    } finally { await second.close(); await mf.dispose(); }
   });
 }

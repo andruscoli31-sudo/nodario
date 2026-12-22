@@ -77,9 +77,10 @@ export async function nativePlatform(): Promise<Platform> {
     dictate: async (lang) => (await N.dictate({ lang })).text,
     ocr: async (sha256, mime) => (await N.ocr({ sha256, mime })).text,
     fetch: async (url, o = {}) => {
-      const r = await CapacitorHttp.request({ url, method: o.method ?? 'GET', headers: o.headers, data: o.body, responseType: 'arraybuffer', connectTimeout: 15_000, readTimeout: o.timeout ?? 25_000 });
+      const r = await CapacitorHttp.request({ url, method: o.method ?? 'GET', headers: o.headers, ...(o.body instanceof Uint8Array ? { data: toBase64(o.body), dataType: 'file' as const } : { data: o.body }), responseType: 'arraybuffer', connectTimeout: 15_000, readTimeout: o.timeout ?? 25_000 });
       const h = Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k.toLowerCase(), v]));
-      return { status: r.status, url: r.url, type: h['content-type'] ?? '', bytes: typeof r.data === 'string' ? fromBase64(r.data) : new TextEncoder().encode(JSON.stringify(r.data)) };
+      return { status: r.status, url: r.url, type: h['content-type'] ?? '', // Solo le risposte riuscite arrivano codificate; quelle di errore sono testo semplice.
+        bytes: typeof r.data === 'string' ? (r.status < 400 ? fromBase64(r.data) : new TextEncoder().encode(r.data)) : new TextEncoder().encode(JSON.stringify(r.data)) };
     },
     inbox: async () => (await N.inbox()).items,
     inboxDone: (box) => N.inboxDone({ box }),

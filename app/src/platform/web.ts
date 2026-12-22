@@ -54,7 +54,7 @@ export async function webPlatform(): Promise<Platform> {
     open: async (a) => { window.open(urls.get(a.sha256)); },
     dictate: null, ocr: null,
     fetch: async (url, o = {}) => {
-      const r = await fetch(url, { method: o.method, headers: o.headers, body: o.body, signal: AbortSignal.timeout(o.timeout ?? 25_000) });
+      const r = await fetch(url, { method: o.method, headers: o.headers, body: o.body as BodyInit | undefined, signal: AbortSignal.timeout(o.timeout ?? 25_000) });
       return { status: r.status, url: r.url || url, type: r.headers.get('content-type') ?? '', bytes: new Uint8Array(await r.arrayBuffer()) };
     },
     inbox: async () => JSON.parse(localStorage.getItem('inbox') ?? '[]'),

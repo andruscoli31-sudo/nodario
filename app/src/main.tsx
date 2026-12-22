@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { Ai, Archive, Meaning, Queue } from '@nodario/core';
+import { Ai, Archive, Meaning, Queue, Sync } from '@nodario/core';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { app, cats, goBack, open, say, stack, tab } from './app';
@@ -7,6 +7,7 @@ import { applyLang, guessLang, t, type Lang } from './i18n';
 import { handlers, importInbox } from './services';
 import { connect } from './ai';
 import { autoBackup } from './backup';
+import { remote, syncNow, watchSync } from './sync';
 import './styles.css';
 import './theme';
 
@@ -17,6 +18,7 @@ async function boot() {
   app.a = await Archive.open(app.p.db);
   app.ai = new Ai(app.a, connect);
   app.mean = new Meaning(app.a);
+  app.sync = new Sync(app.a, app.p.files, remote);
   app.q = new Queue(app.a, handlers);
   applyLang(await app.a.setting<Lang>('lang', guessLang()));
   const refresh = async () => {
@@ -35,6 +37,7 @@ async function boot() {
     if (n) say(t('shared', { n }));
     await app.a.flushIndex();
     await app.q.run();
+    await syncNow();
     await autoBackup();
   };
   app.p.onBack(goBack);
@@ -44,6 +47,7 @@ async function boot() {
   app.p.onResume(() => void work());
   addEventListener('online', () => void app.q.wake());
   await work();
+  watchSync();
   setInterval(() => void app.q.run(), 60_000);
   // Pulizie rare e silenziose: note nel cestino da 30 giorni e file non più citati.
   await app.a.emptyTrash(30);

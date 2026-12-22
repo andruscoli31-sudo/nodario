@@ -347,13 +347,16 @@ export class Archive {
   enqueue(noteId: string, kind: JobKind, target = '') { return this.db.batch([this.jobStmt(noteId, kind, target)]).then(() => this.store.notify()); }
   jobs(noteId?: string): Promise<Job[]> { return this.db.query(`SELECT * FROM jobs WHERE ${noteId ? 'note_id = ? AND' : ''} status <> 'done' ORDER BY updated_at DESC LIMIT 200`, noteId ? [noteId] : []); }
   /** Dopo una sincronizzazione o un ripristino crea i lavori mancanti per le note arrivate da fuori. */
-  async ensureJobs(noteId: string): Promise<void> {
+  async ensureJobs(noteIds: string[]): Promise<void> {
+    for (let i = 0; i < noteIds.length; i += 100) await this.db.batch((await Promise.all(noteIds.slice(i, i + 100).map((id) => this.missingJobs(id)))).flat());
+  }
+  private async missingJobs(noteId: string): Promise<Stmt[]> {
     const [n, atts, der] = [await this.note(noteId), await this.attachments(noteId), await this.derived(noteId)];
-    if (!n || n.deleted_at) return;
+    if (!n || n.deleted_at) return [];
     const s: Stmt[] = [this.jobStmt(noteId, 'embed')];
     if (n.source_url && !der.some((d) => d.kind === 'page_text' || d.kind === 'page_title')) s.push(this.jobStmt(noteId, 'fetch_page'));
     for (const a of atts) { const k = jobFor(a.mime); if (k && !der.some((d) => d.attachment_id === a.id)) s.push(this.jobStmt(noteId, k, a.id)); }
-    await this.db.batch(s);
+    return s;
   }
 
   // ---------- indice e ricerca

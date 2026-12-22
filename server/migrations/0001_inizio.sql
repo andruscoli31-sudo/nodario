@@ -1,0 +1,11 @@
+CREATE TABLE log (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, note_id TEXT, op TEXT NOT NULL, json TEXT NOT NULL);
+CREATE INDEX log_note ON log(note_id);
+CREATE TABLE docs (rid INTEGER PRIMARY KEY, note_id TEXT NOT NULL UNIQUE, hlc TEXT NOT NULL, title TEXT NOT NULL, category_id TEXT, tags TEXT NOT NULL DEFAULT '', private INTEGER NOT NULL DEFAULT 0, pending_by TEXT, created_at INTEGER NOT NULL, text TEXT NOT NULL, json TEXT NOT NULL);
+CREATE INDEX docs_created ON docs(created_at DESC);
+CREATE VIRTUAL TABLE fts USING fts5(title, tags, body, tokenize = 'unicode61', prefix = '2 3');
+CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, perms TEXT NOT NULL, categories TEXT, direct INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, last_used INTEGER, day TEXT, calls INTEGER NOT NULL DEFAULT 0, revoked_at INTEGER);
+CREATE TABLE files (sha TEXT NOT NULL, part INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB, PRIMARY KEY (sha, part)) WITHOUT ROWID;
+CREATE TABLE file_refs (sha TEXT NOT NULL, note_id TEXT NOT NULL, PRIMARY KEY (sha, note_id)) WITHOUT ROWID;
+CREATE INDEX file_refs_note ON file_refs(note_id);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE withheld (note_id TEXT PRIMARY KEY) WITHOUT ROWID;
