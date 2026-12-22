@@ -1,4 +1,4 @@
-import type { NewAttachment, SqlDriver } from '@nodario/core';
+import type { FileStore, NewAttachment, SqlDriver } from '@nodario/core';
 
 export interface InboxItem { box: string; text: string; subject: string; note: string; app: string | null; at: number; failed: number; files: NewAttachment[] }
 export interface Fetched { status: number; url: string; type: string; bytes: Uint8Array }
@@ -13,6 +13,8 @@ export interface Platform {
   hasFile(sha: string): Promise<boolean>;
   /** Salva byte già in memoria (registrazioni, immagini scaricate, ripristino). */
   storeFile(bytes: Uint8Array, name: string, mime: string): Promise<NewAttachment>;
+  /** Accesso a pezzi agli allegati, per backup e ripristino. */
+  files: FileStore;
   sweep(keep: string[]): Promise<void>;
   pick(types: string[], multiple?: boolean): Promise<NewAttachment[]>;
   camera(video: boolean): Promise<NewAttachment[]>;

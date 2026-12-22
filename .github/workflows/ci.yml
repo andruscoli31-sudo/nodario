@@ -57,3 +57,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-prove, path: app/android/app/build/device, if-no-files-found: ignore, retention-days: 14 }
+  # Copia le schermate dell'emulatore sul ramo "prove-android", per poterle guardare anche dal telefono.
+  schermate:
+    needs: android
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: android-prove, path: prove }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd prove && rm -f logcat.txt && git init -qb prove-android && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Schermate della PR ${{ github.event.pull_request.number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" prove-android

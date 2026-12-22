@@ -18,7 +18,8 @@ interface NodarioPlugin {
   append(o: { name: string; data: string; reset: boolean }): Promise<void>;
   commit(o: { work: string; name: string; mime: string }): Promise<NewAttachment>;
   sweep(o: { keep: string[] }): Promise<{ removed: number }>;
-  has(o: { sha256: string }): Promise<{ has: boolean }>;
+  has(o: { sha256: string }): Promise<{ has: boolean; size: number }>;
+  readAt(o: { sha256: string; offset: number; length: number }): Promise<{ data: string }>;
   open(o: { sha256: string; name: string; mime: string; share: boolean }): Promise<void>;
   saveAs(o: { work: string; title: string; mime: string }): Promise<{ saved: boolean }>;
   pickFolder(): Promise<{ uri?: string; name?: string }>;
@@ -59,6 +60,16 @@ export async function nativePlatform(): Promise<Platform> {
     },
     hasFile: async (sha256) => (await N.has({ sha256 })).has,
     storeFile: async (bytes, name, mime) => { const work = `mem-${Date.now()}-${n++}`; await write(work, bytes, true); return N.commit({ work, name, mime }); },
+    files: {
+      has: async (sha256) => (await N.has({ sha256 })).has,
+      size: async (sha256) => (await N.has({ sha256 })).size,
+      read: async (sha256, offset, length) => {
+        const out = new Uint8Array(length);
+        for (let o = 0; o < length; o += CHUNK) out.set(fromBase64((await N.readAt({ sha256, offset: offset + o, length: Math.min(CHUNK, length - o) })).data), o);
+        return out;
+      },
+      write: async (chunks, name, mime) => { const work = `mem-${Date.now()}-${n++}`; await write(work, new Uint8Array(0), true); for await (const c of chunks) await write(work, c, false); return (await N.commit({ work, name, mime })).sha256; },
+    },
     sweep: async (keep) => { await N.sweep({ keep }); },
     pick: async (types, multiple = true) => (await N.pick({ types, multiple })).files,
     camera: async (video) => (await N.camera({ video })).files,
