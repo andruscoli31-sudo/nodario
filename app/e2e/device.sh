@@ -20,6 +20,9 @@ adb reverse tcp:5197 tcp:5197
 adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
 node ../e2e/device.mjs $OUT; shot parti-native
 adb shell am force-stop $P
+sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $P/app.nodario.android.MainActivity; sleep 9
+adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
+node ../e2e/device-open.mjs $OUT "$T0"; adb shell am force-stop $P
 
 # La versione definitiva: compressa e firmata, come quella che si scarica.
 R=app.nodario.android

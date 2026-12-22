@@ -8,15 +8,27 @@
 - AI facoltativa (Gemini o servizio compatibile OpenAI), "Chiedi all'archivio", ricerca per significato.
 - Server personale facoltativo (Cloudflare gratuito): sincronizzazione, API e MCP con una chiave per agente. Guida in `docs/SERVER.md`.
 - Controlli automatici, release firmata pronta (manca la chiave).
+- Rifinitura: pagina dei componenti, accessibilità su tutte le schermate, tre lingue riviste, prove dentro Android.
+- Materiali per il Play Store in `docs/play` e informativa sulla privacy in `docs/privacy.html`.
+
+## Misure con 5.000 note
+| | Browser, processore rallentato 4 volte | Emulatore Android (GitHub Actions) |
+| --- | --- | --- |
+| Apertura | 1,2 s | vedi `parti-native.json` nel ramo `prove-android` |
+| Ricerca nel testo | da 23 a 174 ms | da 21 a 98 ms |
+| Salvataggio | 20 ms | 6 ms |
+| Apertura della Rete | 0,9 s | non misurata |
+| Fluidità della Rete | 16,7 ms per fotogramma, 33 nel caso peggiore | non misurata |
+| Ricerca per significato, sul telefono | non misurata | 93 ms, poche note |
 
 ## In corso
-- Fase 10, rifinitura: ramo `claude/rifinitura`.
+- Niente. Manca solo ciò che dipende da Andrea: `docs/DA_FARE_ANDREA.md`.
 
-## Da verificare
+## Mai verificato
 - Chiamate vere a Gemini: provate solo con risposte simulate, manca una chiave.
-- Modello di significato sul telefono: mai scaricato, `huggingface.co` è bloccato nell'ambiente di sviluppo.
 - Pubblicazione del server su Cloudflare: provato solo in locale, con lo stesso motore.
-- Telefono Xiaomi vero, Gboard, release firmata.
+- Telefono Xiaomi vero, Gboard, dettatura, gesti con le dita, widget sulla schermata iniziale.
+- Release firmata: la compilazione è provata con una chiave usa e getta, manca quella vera.
 
 ## Prossimo passo
-- Pagina di prova dei componenti, accessibilità, revisione visiva completa, misure; poi materiali per il Play Store.
+- Appena esistono i Secrets della firma, avviare l'azione **Release** e controllare l'APK 0.1.0. Poi correggere ciò che Andrea nota provando l'app sul suo telefono.
