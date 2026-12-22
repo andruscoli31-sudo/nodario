@@ -12,6 +12,10 @@
   "license": "ML Kit Terms of Service"
  },
  {
+  "name": "multilingual-e5-small (scaricato su richiesta)",
+  "license": "MIT"
+ },
+ {
   "name": "@capacitor/android",
   "license": "MIT"
  },
@@ -40,6 +44,18 @@
   "license": "OFL-1.1"
  },
  {
+  "name": "@huggingface/jinja",
+  "license": "MIT"
+ },
+ {
+  "name": "@huggingface/tokenizers",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "@huggingface/transformers",
+  "license": "Apache-2.0"
+ },
+ {
   "name": "@mozilla/readability",
   "license": "Apache-2.0"
  },
@@ -60,16 +76,84 @@
   "license": "MIT"
  },
  {
+  "name": "@protobufjs/aspromise",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/base64",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/codegen",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/eventemitter",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/fetch",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/float",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/path",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/pool",
+  "license": "BSD-3-Clause"
+ },
+ {
+  "name": "@protobufjs/utf8",
+  "license": "BSD-3-Clause"
+ },
+ {
   "name": "@sqlite.org/sqlite-wasm",
   "license": "Apache-2.0"
+ },
+ {
+  "name": "@types/node",
+  "license": "MIT"
  },
  {
   "name": "fflate",
   "license": "MIT"
  },
  {
+  "name": "flatbuffers",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "guid-typescript",
+  "license": "ISC"
+ },
+ {
+  "name": "long",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "onnxruntime-common",
+  "license": "MIT"
+ },
+ {
+  "name": "onnxruntime-web",
+  "license": "MIT"
+ },
+ {
   "name": "pdfjs-dist",
   "license": "Apache-2.0"
+ },
+ {
+  "name": "platform",
+  "license": "MIT"
+ },
+ {
+  "name": "protobufjs",
+  "license": "BSD-3-Clause"
  },
  {
   "name": "react",
@@ -86,6 +170,10 @@
  {
   "name": "tslib",
   "license": "0BSD"
+ },
+ {
+  "name": "undici-types",
+  "license": "MIT"
  },
  {
   "name": "zod",

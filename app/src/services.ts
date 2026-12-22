@@ -1,4 +1,7 @@
-import { GiveUp, ME, NotNow, suggestLocally, type Handler, type JobKind, type NewAttachment } from '@nodario/core';
+import { Ai, AiError, GiveUp, ME, NotNow, suggestLocally, type Handler, type JobKind, type NewAttachment } from '@nodario/core';
+import { langCode } from './i18n';
+import { embedder } from './meaning';
+import { toBase64 } from './platform/base64';
 import { app } from './app';
 import { decode, readDocument, readPage } from './extract';
 
@@ -8,6 +11,16 @@ const target = async (noteId: string, id: string) => {
   if (!x) throw new GiveUp('FILE_MISSING');
   if (!(await app.p.hasFile(x.sha256))) throw new NotNow('FILE_NOT_HERE_YET');
   return x;
+};
+
+/** Testo nuovo da una pagina, un'immagine o un documento: le proposte si rifanno con ciò che ora si sa. */
+const more = async (id: string) => { for (const k of ['suggest', 'ai_enrich', 'embed'] as const) await app.a.enqueue(id, k); };
+/** Dopo un "troppe richieste" si aspetta tutti insieme, senza riprovare nota per nota. */
+let quiet = 0;
+const viaAi = async (fn: () => Promise<void>) => {
+  online();
+  if (Date.now() < quiet) throw new NotNow('AI_QUOTA', quiet - Date.now());
+  await Ai.queued(async () => { try { await fn(); } catch (e) { if (e instanceof AiError && e.code === 'QUOTA') quiet = Date.now() + e.retryMs; throw e; } });
 };
 
 export const handlers: Partial<Record<JobKind, Handler>> = {
@@ -36,23 +49,36 @@ export const handlers: Partial<Record<JobKind, Handler>> = {
         if (i.status === 200 && type.startsWith('image/') && i.bytes.length < 8_000_000) await a.setDerived(n.id, 'page_image', (await app.p.storeFile(i.bytes, 'anteprima', type)).sha256);
       } catch { /* l'immagine è un di più: il testo della pagina è già al sicuro */ }
     }
-    await a.enqueue(n.id, 'suggest');
-    await a.enqueue(n.id, 'embed');
+    await more(n.id);
   },
   async ocr(job, a) {
     const x = await target(job.note_id, job.target);
     if (!app.p.ocr) throw new GiveUp('NO_OCR');
     const text = (await app.p.ocr(x.sha256, x.mime)).trim();
-    if (text) { await a.setDerived(job.note_id, 'ocr', text, undefined, x.id); await a.enqueue(job.note_id, 'suggest'); await a.enqueue(job.note_id, 'embed'); }
+    if (text) { await a.setDerived(job.note_id, 'ocr', text, undefined, x.id); await more(job.note_id); }
   },
   async doc_text(job, a) {
     const x = await target(job.note_id, job.target);
     if (x.size > 80_000_000) throw new GiveUp('TOO_BIG');
     let text = await readDocument(await app.p.readFile(x.sha256), x.mime, x.name);
     if (!text && x.mime === 'application/pdf' && app.p.ocr) text = (await app.p.ocr(x.sha256, x.mime)).trim();
-    if (text) { await a.setDerived(job.note_id, 'doc_text', text, undefined, x.id); await a.enqueue(job.note_id, 'suggest'); await a.enqueue(job.note_id, 'embed'); }
+    if (text) { await a.setDerived(job.note_id, 'doc_text', text, undefined, x.id); await more(job.note_id); }
   },
   suggest: (job, a) => suggestLocally(a, job.note_id),
+  ai_enrich: async (job) => { const c = await app.ai.config(); if (!c.on || !c.enrich) throw new NotNow('AI_OFF', 365 * 86_400_000); await viaAi(() => app.ai.enrich(job, langCode())); },
+  async transcribe(job) {
+    const c = await app.ai.config();
+    if (!c.on || !c.transcribe) throw new NotNow('AI_OFF', 365 * 86_400_000);
+    const x = await target(job.note_id, job.target);
+    if (x.size > 14_000_000) throw new GiveUp('TOO_BIG');
+    await viaAi(async () => app.ai.transcribe(job.note_id, x.id, x.mime === 'audio/x-m4a' ? 'audio/mp4' : x.mime, toBase64(await app.p.readFile(x.sha256))));
+    await more(job.note_id);
+  },
+  async embed(job) {
+    const e = await embedder();
+    if (!e) throw new NotNow('AI_OFF', 365 * 86_400_000);
+    if (e.local) await app.mean.index(job.note_id, e); else await viaAi(() => app.mean.index(job.note_id, e));
+  },
 };
 
 /** Porta nell'archivio ciò che è arrivato dal menu Condividi. L'originale in attesa si toglie solo dopo. */

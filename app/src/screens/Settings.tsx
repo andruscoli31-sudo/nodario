@@ -1,10 +1,11 @@
-import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, PaletteIcon, PlusIcon, ScrollIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { app, cats, close, open, say, useLive, type Cat } from '../app';
 import { jobError, setLang, t, useLang, type Lang } from '../i18n';
 import licenses from '../licenses.json';
 import { theme, type Theme } from '../theme';
 import { Bullet, Button, Empty, NoteRow, Segmented, Top } from '../ui';
+import { AiPage } from './AiPage';
 import { Backup } from './Backup';
 import { CategoryEditor } from './Sheets';
 
@@ -15,9 +16,11 @@ function Main() {
   const mode = theme.use();
   const c = useLive(() => app.a.counts(), []);
   const jobs = useLive(() => app.a.jobs().then((j) => j.filter((x) => x.kind !== 'embed' && x.kind !== 'ai_enrich')), []);
+  const ai = useLive(() => app.ai.config(), []);
   const go = (page: string) => open({ name: 'settings', page });
   return <>
     <Item icon={StackIcon} label={t('categories')} hint={t('n.categories', { n: cats.use().length })} onClick={() => go('categories')} />
+    <Item icon={SparkleIcon} label={t('ai')} hint={ai?.on ? t('ai.onHint') : t('ai.offHint')} onClick={() => go('ai')} />
     <Item icon={ArchiveIcon} label={t('backup')} hint={t('backup.hint')} onClick={() => go('backup')} />
     <Item icon={ArrowsClockwiseIcon} label={t('queue')} hint={jobs?.length ? t('queue.n', { n: jobs.length }) : t('queue.none')} onClick={() => go('queue')} />
     <Item icon={TrashIcon} label={t('trash')} hint={t('trash.hint', { n: c?.trashed ?? 0 })} onClick={() => go('trash')} />
@@ -53,7 +56,7 @@ function QueuePage() {
 }
 const Licenses = () => <><p className="p">{t('licenses.text')}</p>{licenses.map((l) => <div key={l.name} className="log"><span>{l.name}<small>{l.license}</small></span></div>)}</>;
 
-const PAGES: Record<string, () => React.ReactNode> = { backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, licenses: Licenses };
+const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, licenses: Licenses };
 export function Settings({ page }: { page?: string }) {
   useLang();
   const P = page ? PAGES[page]! : Main;

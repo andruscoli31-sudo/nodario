@@ -1,4 +1,4 @@
-import { MagnifyingGlassIcon, SlidersHorizontalIcon, XIcon } from '@phosphor-icons/react';
+import { ChatCircleDotsIcon, MagnifyingGlassIcon, SlidersHorizontalIcon, XIcon } from '@phosphor-icons/react';
 import type { Filters, Hit, NoteKind } from '@nodario/core';
 import { highlight } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
@@ -32,7 +32,7 @@ export function Search() {
   useEffect(() => {
     let live = true;
     if (!s.q.trim()) { setHits(null); return; }
-    const id = setTimeout(() => { void find(s.q, f, (h) => { if (live) setHits(h); }); }, 60);
+    const id = setTimeout(() => { void find(s.q, f, (h) => { if (live) setHits(h); }, () => live); }, 60);
     return () => { live = false; clearTimeout(id); };
   }, [s.q, key, rev]);
   const set = (p: Partial<Filters>) => setS({ ...s, f: Object.fromEntries(Object.entries({ ...s.f, ...p }).filter(([, v]) => v !== undefined && v !== '')) });
@@ -42,7 +42,7 @@ export function Search() {
   const row = (h: Hit) => <NoteRow key={h.card.id} card={h.card} onOpen={() => go(h.card.id)} title={h.card.title ? <Marked text={h.card.title} ranges={highlight(h.card.title, s.q)} /> : undefined} body={h.snippet && h.where !== 'title' && !h.snippet.text.startsWith(h.card.title.slice(0, 24)) ? <Marked {...h.snippet} /> : h.card.excerpt ? <Marked text={h.card.excerpt} ranges={highlight(h.card.excerpt, s.q)} /> : undefined} />;
   return (
     <main className="screen tabbed">
-      <header className="head"><h1>{t('search')}</h1></header>
+      <header className="head"><h1>{t('search')}</h1><IconButton icon={ChatCircleDotsIcon} label={t('ask')} onClick={() => open({ name: 'ask' })} /></header>
       <div className="searchbox"><MagnifyingGlassIcon size={22} weight="bold" aria-hidden /><input ref={input} type="search" value={s.q} placeholder={t('search.ph')} aria-label={t('search.ph')} enterKeyHint="search" autoCapitalize="none" onChange={(e) => setS({ ...s, q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { remember(); e.currentTarget.blur(); } }} />
         {s.q && <IconButton icon={XIcon} label={t('clear')} onClick={() => { setS({ ...s, q: '' }); input.current?.focus(); }} />}<IconButton icon={SlidersHorizontalIcon} label={t('filters')} on={filters > 0} onClick={() => setMore(true)} /></div>
       <div className="scroll">
@@ -53,6 +53,7 @@ export function Search() {
           {!recent.length && !tags.length && <p className="p">{t('search.hint')}</p>}
         </>}
         {!s.q.trim() && filters > 0 && <Filtered f={f} k={key} />}
+        {s.q.trim().length > 3 && <button type="button" className="ask-row" onClick={() => { remember(); open({ name: 'ask', q: s.q.trim() }); }}><ChatCircleDotsIcon size={24} weight="bold" aria-hidden /><span>{t('ask')}<small>«{s.q.trim()}»</small></span></button>}
         {hits && <p className="p" role="status">{hits.length ? t('results', { n: hits.length }) : ''}</p>}
         {hits && !hits.length && <Empty title={t('search.none')} text={t('search.noneText')}>{filters > 0 && <Button onClick={() => setS({ q: s.q, f: {}, when: 'any' })}>{t('clearFilters')}</Button>}</Empty>}
         <div>{exact.map(row)}</div>

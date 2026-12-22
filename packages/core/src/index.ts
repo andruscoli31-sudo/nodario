@@ -8,5 +8,7 @@ export * from './archive.ts';
 export * from './jobs.ts';
 export * from './organize.ts';
 export * from './metro.ts';
+export * from './ai.ts';
+export * from './vectors.ts';
 export * from './backup.ts';
 export * from './demo.ts';
