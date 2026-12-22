@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nodario</string>
+    <string name="title_activity_main">Nodario</string>
+    <string name="package_name">app.nodario.android</string>
+    <string name="custom_url_scheme">nodario</string>
+    <string name="share_saving">正在保存…</string>
+    <string name="share_saved">已保存</string>
+    <string name="share_failed">未保存</string>
+    <string name="share_failed_detail">无法读取内容，请从原应用重试。</string>
+    <string name="share_partial">%1$d 个无法读取</string>
+    <string name="share_note">添加备注（可选）</string>
+    <string name="share_note_added">备注已添加</string>
+    <string name="share_done">完成</string>
+    <string name="share_open">打开 Nodario</string>
+    <string name="widget_hint">想记住什么？</string>
+    <string name="widget_name">添加与搜索</string>
+    <string name="add">新笔记</string>
+    <string name="search">搜索</string>
+    <plurals name="share_files"><item quantity="other">%1$d 个文件</item></plurals>
+</resources>

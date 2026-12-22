@@ -1,0 +1,94 @@
+[
+ {
+  "name": "SQLite",
+  "license": "Pubblico dominio"
+ },
+ {
+  "name": "AndroidX, SQLite Bundled",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "ML Kit Text Recognition (Google)",
+  "license": "ML Kit Terms of Service"
+ },
+ {
+  "name": "@capacitor/android",
+  "license": "MIT"
+ },
+ {
+  "name": "@capacitor/app",
+  "license": "MIT"
+ },
+ {
+  "name": "@capacitor/core",
+  "license": "MIT"
+ },
+ {
+  "name": "@capacitor/haptics",
+  "license": "MIT"
+ },
+ {
+  "name": "@capacitor/keyboard",
+  "license": "MIT"
+ },
+ {
+  "name": "@capacitor/share",
+  "license": "MIT"
+ },
+ {
+  "name": "@fontsource-variable/overpass",
+  "license": "OFL-1.1"
+ },
+ {
+  "name": "@mozilla/readability",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "@napi-rs/canvas",
+  "license": "MIT"
+ },
+ {
+  "name": "@napi-rs/canvas-linux-x64-gnu",
+  "license": "MIT"
+ },
+ {
+  "name": "@napi-rs/canvas-linux-x64-musl",
+  "license": "MIT"
+ },
+ {
+  "name": "@phosphor-icons/react",
+  "license": "MIT"
+ },
+ {
+  "name": "@sqlite.org/sqlite-wasm",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "fflate",
+  "license": "MIT"
+ },
+ {
+  "name": "pdfjs-dist",
+  "license": "Apache-2.0"
+ },
+ {
+  "name": "react",
+  "license": "MIT"
+ },
+ {
+  "name": "react-dom",
+  "license": "MIT"
+ },
+ {
+  "name": "scheduler",
+  "license": "MIT"
+ },
+ {
+  "name": "tslib",
+  "license": "0BSD"
+ },
+ {
+  "name": "zod",
+  "license": "MIT"
+ }
+]

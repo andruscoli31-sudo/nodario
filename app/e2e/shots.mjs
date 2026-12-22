@@ -1,0 +1,47 @@
+// Fotografa le schermate in formato telefono: node e2e/shots.mjs [cartella] [filtro]
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const OUT = process.argv[2] ?? '/tmp/shots', only = process.argv[3];
+mkdirSync(OUT, { recursive: true });
+const b = await chromium.launch();
+const errors = [];
+export const seed = async (p, n) => p.evaluate(async (k) => { const { app, core } = window.nodario; await core.seedDemo(app.a, k); await app.a.flushIndex(); }, n);
+const run = async (theme) => {
+  const c = await b.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, colorScheme: theme, locale: 'it-IT' });
+  const p = await c.newPage();
+  p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const shot = async (n) => { if (!only || n.includes(only)) { await p.waitForTimeout(450); await p.screenshot({ path: `${OUT}/${n}-${theme}.png` }); } };
+  await p.goto('http://localhost:5199/');
+  await p.waitForSelector('.empty h2');
+  await shot('01-vuoto');
+  await seed(p, 160);
+  await p.evaluate(async () => {
+    const { app, core } = window.nodario;
+    const id = await app.a.createNote({ body: 'Come funziona la memoria a lungo termine: appunti dalla lezione di neuroscienze cognitive, con schema dei passaggi principali e riferimenti\nIl consolidamento avviene soprattutto durante il sonno profondo. L’ippocampo “riproduce” le esperienze e le trasferisce alla corteccia.\n\nRipassare a intervalli crescenti funziona meglio che rileggere: 间隔重复 (jiàngé chóngfù).\n\nhttps://example.com/un-indirizzo-molto-lungo/che-potrebbe-andare-a-capo', category_id: (await app.a.categories()).find((c) => c.name === 'Scienza').id, tags: ['memoria', 'sonno'] });
+    await app.a.setDerived(id, 'summary', 'Il sonno profondo trasferisce i ricordi dall’ippocampo alla corteccia; il ripasso distanziato li rinforza.', { kind: 'ai', id: 'gemini', model: 'gemini-flash' });
+    const o = await app.a.list({}, 8);
+    await app.a.link(id, o[2].id, { type: 'deepens', fromRange: [150, 200] }); await app.a.link(o[3].id, id, { type: 'source' });
+    await app.a.createNote({ body: 'Grissini: farina, lievito, forno, impasto' }); await app.a.createNote({ body: 'Appunti su 汉字 e 书法: pennello, inchiostro, 声调' });
+    for (const n of await app.a.list({}, 12)) await core.suggestLocally(app.a, n.id);
+    window.demoId = id;
+  });
+  await shot('02-note');
+  await p.click('.chip:nth-child(3)'); await shot('03-linea'); await p.click('.chip:nth-child(1)');
+  await p.click('.plus'); await shot('04-cattura-vuota');
+  await p.fill('.capture textarea', 'Idea: usare le mappe della metropolitana per ricordare i percorsi di studio. https://example.com/0/1'); await shot('05-cattura');
+  await p.click('.capture [aria-label="Chiudi"]'); await p.waitForTimeout(300);
+  await p.click('.row:has-text("Come funziona la memoria")'); await shot('06-nota');
+  await p.evaluate(() => { document.querySelectorAll('.scroll')[1].scrollTop = 620; }); await shot('07-nota-giu');
+  await p.click('[aria-label="Indietro"]');
+  await p.click('.bar button:nth-child(2)'); await shot('08-cerca'); await p.fill('input[type=search]', 'memoria'); await shot('09-risultati');
+  await p.click('[aria-label="Filtri"]'); await shot('10-filtri'); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  await p.click('.bar button:nth-child(4)'); await shot('11-rivedi');
+  await p.click('.bar button:nth-child(5)'); await p.waitForTimeout(700); await shot('12-rete');
+  await p.click('.bar button:nth-child(1)'); await p.click('[aria-label="Impostazioni"]'); await shot('13-impostazioni');
+  await p.click('.item:nth-child(1)'); await shot('14-categorie'); await p.click('.btn.wide'); await shot('15-nuova-categoria');
+  await c.close();
+};
+await Promise.all([run('light'), run('dark')]);
+await b.close();
+console.log(errors.length ? [...new Set(errors)].slice(0, 12) : 'nessun errore');

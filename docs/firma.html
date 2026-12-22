@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>Chiave di firma di Nodario</title>
+<style>
+:root{--ink:#0e1b3d;--bg:#f3f6fa;--card:#fff;--muted:#566380;--red:#c92621}
+@media(prefers-color-scheme:dark){:root{--ink:#edf2ff;--bg:#0a1229;--card:#16224a;--muted:#a3b0d3}}
+body{font:17px/1.55 system-ui;color:var(--ink);background:var(--bg);max-width:34rem;margin:0 auto;padding:2rem 1.1rem 5rem}
+h1{font-size:1.9rem;line-height:1.15}h2{font-size:1.15rem;margin:0 0 .3rem}section{background:var(--card);border-radius:18px;padding:1.1rem;margin:1rem 0}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:.85rem 1.1rem;background:var(--red);color:#fff;width:100%;margin-top:.7rem}
+button:disabled{opacity:.45}code{background:var(--bg);padding:.1rem .35rem;border-radius:6px}p{margin:.4rem 0}.m{color:var(--muted)}
+</style>
+<h1>Crea la chiave di firma</h1>
+<p>Dimostra ad Android che gli aggiornamenti di Nodario vengono davvero da te. Si crea una volta sola. Resta nel tuo telefono: questa pagina non può inviare nulla in rete.</p>
+<section><h2>1. Crea</h2><p class="m">Può servire fino a un minuto. Tieni aperta la pagina.</p><button id="go">Crea la chiave</button><p id="st" role="status"></p></section>
+<section><h2>2. Conserva la copia</h2><p>Scarica il file e mettilo al sicuro, per esempio su Google Drive in una cartella solo tua. <b>Se lo perdi non potrai più aggiornare l’app.</b> Non mandarlo a nessuno.</p><button id="dl" disabled>Scarica la copia</button></section>
+<section><h2>3. Incolla su GitHub</h2>
+<p>Apri <a href="https://github.com/andruscoli31-sudo/nodario/settings/secrets/actions/new" target="_blank" rel="noopener">questa pagina di GitHub</a>. In <b>Name</b> scrivi <code>FIRMA_CHIAVE</code>, in <b>Secret</b> incolla il valore copiato qui sotto, poi tocca <b>Add secret</b>.</p><button id="c1" disabled>Copia il valore di FIRMA_CHIAVE</button>
+<p style="margin-top:1.2rem">Riapri la stessa pagina e ripeti con il nome <code>FIRMA_PASSWORD</code>.</p><button id="c2" disabled>Copia il valore di FIRMA_PASSWORD</button></section>
+<script src="forge.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);let key,pass;
+function make(bits,cb){forge.pki.rsa.generateKeyPair({bits,workers:0},(e,k)=>{if(e)return cb(e);const c=forge.pki.createCertificate();c.publicKey=k.publicKey;c.serialNumber='01'+forge.util.bytesToHex(forge.random.getBytesSync(8));c.validity.notBefore=new Date();c.validity.notAfter=new Date();c.validity.notAfter.setFullYear(c.validity.notBefore.getFullYear()+40);const a=[{name:'commonName',value:'Nodario'}];c.setSubject(a);c.setIssuer(a);c.sign(k.privateKey,forge.md.sha256.create());pass=forge.util.bytesToHex(forge.random.getBytesSync(20));const p=forge.pkcs12.toPkcs12Asn1(k.privateKey,[c],pass,{algorithm:'aes256',friendlyName:'nodario'});key=forge.util.encode64(forge.asn1.toDer(p).getBytes());cb()})}
+$('go').onclick=()=>{$('go').disabled=true;$('st').textContent='Sto creando la chiave…';make(3072,e=>{if(e){$('st').textContent='Non riuscito: '+e.message;$('go').disabled=false;return}$('st').textContent='Fatto. Ora scarica la copia.';$('dl').disabled=false})};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['NODARIO: CHIAVE DI FIRMA. SEGRETA, NON CONDIVIDERE.\n\nFIRMA_PASSWORD\n'+pass+'\n\nFIRMA_CHIAVE\n'+key+'\n'],{type:'text/plain'}));a.download='nodario-chiave-di-firma.txt';a.click();$('c1').disabled=$('c2').disabled=false};
+const cp=(b,f)=>$(b).onclick=async()=>{await navigator.clipboard.writeText(f());const t=$(b).textContent;$(b).textContent='Copiato';setTimeout(()=>$(b).textContent=t,1800)};cp('c1',()=>key);cp('c2',()=>pass);
+</script>
+</html>

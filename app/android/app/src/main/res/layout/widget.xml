@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/card" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="8dp">
+    <TextView android:id="@+id/widget_last" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:ellipsize="end" android:gravity="center_vertical" android:maxLines="2" android:textColor="@color/ink" android:textSize="15sp" />
+    <ImageView android:id="@+id/widget_search" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/search" android:padding="12dp" android:src="@drawable/ic_search" />
+    <ImageView android:id="@+id/widget_add" android:layout_width="52dp" android:layout_height="52dp" android:contentDescription="@string/add" android:padding="4dp" android:src="@drawable/ic_add" />
+</LinearLayout>

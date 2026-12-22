@@ -1,0 +1,17 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [,, OUT = '/tmp/shots', N = '160', theme = 'light'] = process.argv;
+const b = await chromium.launch();
+const p = await (await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, colorScheme: theme, locale: 'it-IT' })).newPage();
+p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('ERR', m.text()); });
+await p.goto('http://localhost:5199/'); await p.waitForSelector('.head');
+await p.evaluate(async (n) => { const { app, core } = window.nodario; const ids = await core.seedDemo(app.a, n); await app.a.flushIndex(); for (const i of ids.slice(-6)) await core.suggestLocally(app.a, i); window.last = ids; }, +N);
+await p.waitForTimeout(500);
+const shot = async (n) => { await p.waitForTimeout(750); await p.screenshot({ path: `${OUT}/net-${N}-${n}-${theme}.png` }); };
+await p.click('.bar button:nth-child(5)'); await p.waitForSelector('canvas'); await shot('1');
+const z = async (k, times) => { for (let i = 0; i < times; i++) { await p.mouse.move(196, 420); await p.mouse.wheel(0, -k); } };
+await z(400, 2); await shot('2'); await z(400, 2); await shot('3'); await z(400, 1); await shot('4');
+await p.fill('input[type=search]', 'neuroni'); await p.waitForTimeout(400); await shot('5-cerca'); await p.click('.net-hits .item'); await shot('6-nota');
+await p.click('.net-card footer button:nth-child(1)'); await shot('7-vicine');
+await p.click('.net-card footer button:nth-child(3)'); await p.waitForTimeout(300);
+await b.close();

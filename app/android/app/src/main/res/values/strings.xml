@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nodario</string>
+    <string name="title_activity_main">Nodario</string>
+    <string name="package_name">app.nodario.android</string>
+    <string name="custom_url_scheme">nodario</string>
+    <string name="share_saving">Salvo…</string>
+    <string name="share_saved">Salvato</string>
+    <string name="share_failed">Non salvato</string>
+    <string name="share_failed_detail">Non sono riuscito a leggere il contenuto. Riprova dall’altra app.</string>
+    <string name="share_partial">%1$d non letti</string>
+    <string name="share_note">Aggiungi una nota (facoltativo)</string>
+    <string name="share_note_added">Nota aggiunta</string>
+    <string name="share_done">Fatto</string>
+    <string name="share_open">Apri Nodario</string>
+    <string name="widget_hint">Che cosa vuoi ricordare?</string>
+    <string name="widget_name">Aggiungi e cerca</string>
+    <string name="add">Nuova nota</string>
+    <string name="search">Cerca</string>
+    <plurals name="share_files"><item quantity="one">%1$d file</item><item quantity="other">%1$d file</item></plurals>
+</resources>

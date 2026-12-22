@@ -1,0 +1,26 @@
+// Misura avvio, ricerca e fluidità della rete con un archivio grande. Processore rallentato 4 volte per avvicinarsi a un telefono medio.
+import { createRequire } from 'node:module';
+import { mkdtempSync } from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const N = +(process.argv[2] ?? 5000), URL_ = process.argv[3] ?? 'http://localhost:5199/';
+const c = await chromium.launchPersistentContext(mkdtempSync('/tmp/perf-'), { viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, locale: 'it-IT' });
+let p = await c.newPage();
+await p.goto(URL_); await p.waitForSelector('.head');
+const t0 = Date.now();
+await p.evaluate(async (n) => { const { app, core } = window.nodario; await core.seedDemo(app.a, n); await app.a.flushIndex(); }, N);
+const out = { note: N, preparazione_ms: Date.now() - t0 };
+await p.close(); p = await c.newPage();
+const cdp = await c.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+let s = Date.now(); await p.goto(URL_); await p.waitForSelector('.row'); out.avvio_ms = Date.now() - s;
+out.ricerca_ms = await p.evaluate(async () => { const r = {}; for (const q of ['farina', 'perch', '汉字', 'grafia', 'neuroni sonno']) { const t = performance.now(); await window.nodario.app.a.search(q); r[q] = Math.round(performance.now() - t); } return r; });
+out.salvataggio_ms = await p.evaluate(async () => { const t = performance.now(); await window.nodario.app.a.createNote({ body: 'misura' }); return Math.round(performance.now() - t); });
+s = Date.now(); await p.click('.bar button:nth-child(5)'); await p.waitForSelector('canvas'); out.rete_ms = Date.now() - s; await p.waitForTimeout(1200);
+const fps = async (f) => { await p.evaluate(() => { window.fr = []; let l = performance.now(); const g = (n) => { window.fr.push(n - l); l = n; window.rq = requestAnimationFrame(g); }; window.rq = requestAnimationFrame(g); }); await f(); return p.evaluate(() => { cancelAnimationFrame(window.rq); const a = window.fr.slice(1).sort((x, y) => x - y); return { mediana: +a[a.length >> 1].toFixed(1), p95: +a[Math.floor(a.length * 0.95)].toFixed(1) }; }); };
+out.rete_zoom_ms_per_fotogramma = await fps(async () => { await p.mouse.move(196, 430); for (let i = 0; i < 40; i++) await p.mouse.wheel(0, -60); });
+out.rete_trascina_ms_per_fotogramma = await fps(async () => { await p.mouse.down(); for (let i = 0; i < 40; i++) await p.mouse.move(196 + i * 3, 430 + i * 4); await p.mouse.up(); });
+await p.screenshot({ path: '/tmp/shots/perf.png' });
+await p.evaluate(() => window.nodario && 0);
+await p.click('.bar button:nth-child(1)'); await p.waitForSelector('.row');
+out.elenco_ms_per_fotogramma = await fps(async () => { await p.mouse.move(196, 430); for (let i = 0; i < 40; i++) await p.mouse.wheel(0, 180); });
+console.log(JSON.stringify(out, null, 1));
+await c.close();
