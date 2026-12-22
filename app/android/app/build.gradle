@@ -46,6 +46,8 @@ android {
         }
         release {
             if (System.getenv('NODARIO_KEYSTORE')) signingConfig signingConfigs.release
+            // Solo i processori dei telefoni veri; -PtutteAbi serve a provare questa versione nell'emulatore.
+            if (!project.hasProperty('tutteAbi')) ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

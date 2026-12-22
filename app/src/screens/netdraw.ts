@@ -128,7 +128,7 @@ export function draw(c: CanvasRenderingContext2D, s: Scene): Label[] {
   // scritte: si posano solo dove c'è posto, dalle più importanti alle meno importanti
   const taken: [number, number, number, number][] = [];
   const free = (x: number, y: number, bw: number, bh: number) => { for (const t of taken) if (x < t[2] && x + bw > t[0] && y < t[3] && y + bh > t[1]) return false; taken.push([x, y, x + bw, y + bh]); return true; };
-  const labels: Label[] = [];
+  const labels: Label[] = [], plates: (() => void)[] = [];
   c.textBaseline = 'middle';
   for (const l of [...lines].sort((a, b) => b.count - a.count)) {
     const [bg, on] = lineOf(l.color);
@@ -145,17 +145,25 @@ export function draw(c: CanvasRenderingContext2D, s: Scene): Label[] {
     const spots: [number, number][] = far
       ? [[X(ex) + ux * (bw / 2 + 12), Y(ey) + uy * (bh / 2 + 12)], [X(ex) + ux * 14, Y(ey) + uy * 34], ...[0.8, 0.6, 0.4, 1].flatMap((f): [number, number][] => { const [a, b] = p[Math.round((p.length - 1) * f)]!; return [[X(a), Y(b)], [X(a) - uy * (bw / 2 + 14), Y(b) + ux * (bh / 2 + 14)], [X(a) + uy * (bw / 2 + 14), Y(b) - ux * (bh / 2 + 14)]]; })]
       : [p.at(-1)!, p[0]!, ...p.filter((_, i) => i % 6 === 3)].map(([a, b]) => [X(a), Y(b) - 30]);
-    for (const [px, py] of spots) {
+    // Se è tutto occupato la targa si allontana e un tratto sottile la lega al suo capolinea: nessuna linea resta senza nome.
+    const near = spots.length;
+    if (far) for (const d of [30, 60, 95, 130]) for (const a of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) { const vx = ux * Math.cos(a) - uy * Math.sin(a), vy = ux * Math.sin(a) + uy * Math.cos(a); spots.push([X(ex) + vx * (bw / 2 + d), Y(ey) + vy * (bh / 2 + d)]); }
+    for (const [i, [px, py]] of spots.entries()) {
       const x = Math.round(px - bw / 2), y = Math.round(py - bh / 2);
       if (x < 6 || x + bw > w - 6 || y < s.top || y + bh > h - 6 || !free(x - 5, y - 5, bw + 10, bh + 10)) continue;
       c.globalAlpha = s.lit ? 0.35 : 1;
+      if (i >= near) { c.beginPath(); c.moveTo(X(ex), Y(ey)); c.lineTo(px, py); c.lineWidth = 2; c.strokeStyle = bg; c.stroke(); }
+      plates.push(() => {
       c.beginPath(); c.roundRect(x, y, bw, bh, 8); c.fillStyle = bg; c.fill(); c.lineWidth = 2.5; c.strokeStyle = ground; c.stroke();
       c.fillStyle = on; c.font = `800 ${size}px ${FONT}`; c.fillText(text, x + 10, y + bh / 2 + 1.5);
       c.font = `600 ${size - 2.5}px ${FONT}`; c.fillText(num, x + 17 + tw, y + bh / 2 + 1.5);
+      });
       labels.push({ x, y, w: bw, h: bh, line: l.id });
       break;
     }
   }
+  // Le targhe sopra a tutto, anche ai tratti di richiamo.
+  for (const f of plates) f();
   c.globalAlpha = 1;
   const text = (rows: string[], x: number, y: number, lh: number, color: string) => { c.lineWidth = 4; c.strokeStyle = ground; c.fillStyle = color; rows.forEach((r, i) => { c.strokeText(r, x, y + i * lh); c.fillText(r, x, y + i * lh); }); };
   if (k > 0.16 && k < 0.95 && !s.lit) {

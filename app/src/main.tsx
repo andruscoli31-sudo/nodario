@@ -29,7 +29,8 @@ async function boot() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   app.a.store.listeners.add(() => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 80); });
   await refresh();
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, core: await import('@nodario/core') };
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, open, core: await import('@nodario/core'), local: await import('./local-model'), meaning: await import('./meaning') };
+  if (import.meta.env.MODE !== 'production' && location.hash === '#componenti') { const { Kit } = await import('./dev/Kit'); root.render(<Kit />); return; }
   root.render(<App />);
 
   const work = async () => {
