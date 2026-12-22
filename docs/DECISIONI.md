@@ -13,3 +13,6 @@
 - **Fornitore AI**: Gemini per primo, perché ha una fascia gratuita. OpenAI, che Andrea riteneva equivalente, è solo a pagamento.
 - **Backup automatico di Android disattivato**: le note non vanno nel cloud di Google senza una scelta esplicita.
 - **Avviso di sicurezza noto**: `npm audit` segnala `plist`, usato solo dallo strumento Capacitor per iOS. Non entra nell'app.
+- **Chiave AI** solo nell'archivio sicuro del telefono; i messaggi del ponte Capacitor non finiscono nei registri.
+- **Note già salvate**: attivando l'AI non partono da sole. Serve un tocco a parte.
+- **Ricerca per significato**: se il modello sul telefono è scaricato ha la precedenza, perché è gratuito e non invia nulla. È `multilingual-e5-small`, circa 135 MB, facoltativo.
