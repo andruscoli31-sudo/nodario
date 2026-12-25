@@ -1,0 +1,21 @@
+.lock-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--s-5);
+  background: var(--paper);
+}
+.lock-card {
+  width: min(360px, 100%);
+  align-items: stretch;
+  text-align: center;
+}
+.lock-card > svg {
+  align-self: center;
+  color: var(--accent);
+}
+.lock-input {
+  text-align: center;
+  font-size: 1.5rem;
+  letter-spacing: 0.3em;
+}

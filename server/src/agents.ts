@@ -1,23 +1,27 @@
 import { Clock, cleanTags, dedupeKey, ftsQuery, indexable, queryParts, reblock, canonicalUrl, uuid, type SuggestionKind } from '@nodario/core';
-import type { Env } from './index.ts';
+import type { Env } from './http.ts';
 
-export type Perm = 'read' | 'propose' | 'write';
-export interface Agent { id: string; name: string; perms: Perm[]; categories: string[] | null; direct: boolean }
+/** I permessi sul Diario sono separati: una chiave creata per le note non ci arriva da sola. */
+export type Perm = 'read' | 'propose' | 'write' | 'diary_read' | 'diary_propose';
+export const NOTE_PERMS: Perm[] = ['read', 'propose', 'write'];
+export interface Agent { id: string; name: string; perms: Perm[]; categories: string[] | null; direct: boolean; diaryDirect: boolean }
 export class Denied extends Error { constructor(readonly status: number, m: string) { super(m); } }
 export interface CategoryInfo { id: string; name: string; private: boolean }
 export const DAILY = 3000;
 
 export const hash = async (s: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), (x) => x.toString(16).padStart(2, '0')).join('');
 
+export const newAgentKey = (): string => `nda_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!)}`;
+
 /** Riconosce l'agente e conta l'uso in una sola scrittura. Una chiave revocata smette subito di funzionare. */
 export async function agentFor(env: Env, key: string): Promise<Agent> {
   if (!/^nda_[\w-]{40,}$/.test(key)) throw new Denied(401, 'Chiave non valida');
   const day = new Date().toISOString().slice(0, 10);
-  const r = await env.DB.prepare(`UPDATE agents SET calls = CASE WHEN day = ?1 THEN calls + 1 ELSE 1 END, day = ?1, last_used = ?2 WHERE hash = ?3 AND revoked_at IS NULL RETURNING id, name, perms, categories, direct, calls`)
-    .bind(day, Date.now(), await hash(key)).first<{ id: string; name: string; perms: string; categories: string | null; direct: number; calls: number }>();
+  const r = await env.DB.prepare(`UPDATE agents SET calls = CASE WHEN day = ?1 THEN calls + 1 ELSE 1 END, day = ?1, last_used = ?2 WHERE hash = ?3 AND revoked_at IS NULL RETURNING id, name, perms, categories, direct, diary_direct, calls`)
+    .bind(day, Date.now(), await hash(key)).first<{ id: string; name: string; perms: string; categories: string | null; direct: number; diary_direct: number; calls: number }>();
   if (!r) throw new Denied(401, 'Chiave non valida');
   if (r.calls > DAILY) throw new Denied(429, 'Troppe richieste per oggi');
-  return { id: r.id, name: r.name, perms: JSON.parse(r.perms) as Perm[], categories: r.categories ? JSON.parse(r.categories) as string[] : null, direct: !!r.direct };
+  return { id: r.id, name: r.name, perms: JSON.parse(r.perms) as Perm[], categories: r.categories ? JSON.parse(r.categories) as string[] : null, direct: !!r.direct, diaryDirect: !!r.diary_direct };
 }
 const need = (a: Agent, p: Perm) => { if (!a.perms.includes(p)) throw new Denied(403, `Questo agente non ha il permesso "${p}"`); };
 async function categories(env: Env): Promise<CategoryInfo[]> {
@@ -59,7 +63,11 @@ export async function get(env: Env, a: Agent, id: string) {
   const ok = new Set(ids.length ? (await env.DB.prepare(`SELECT d.note_id AS id FROM docs d WHERE d.note_id IN (SELECT value FROM json_each(?)) AND ${v.sql}`).bind(JSON.stringify(ids), ...v.params).all<{ id: string }>()).results.map((x) => x.id) : []);
   return { id, ...d, links: d.links.filter((l) => ok.has(l.id)) };
 }
-export const listCategories = async (env: Env, a: Agent) => (await allowed(env, a)).map(({ id, name }) => ({ id, name }));
+export const seesNotes = (a: Agent) => a.perms.some((p) => NOTE_PERMS.includes(p));
+export async function listCategories(env: Env, a: Agent) {
+  if (!seesNotes(a)) need(a, 'read');
+  return (await allowed(env, a)).map(({ id, name }) => ({ id, name }));
+}
 
 // Creato alla prima richiesta: Cloudflare non permette numeri casuali durante l'avvio.
 let made: Clock | null = null;

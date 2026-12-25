@@ -1,0 +1,11 @@
+{
+ "format": "diario-v4-export",
+ "version": "4.1.0",
+ "exportedAt": "2026-12-05T10:00:00.000Z",
+ "diario.v1": "{\"v\": 4, \"saved\": 1764936000000, \"days\": {\"2025-01-01\": {\"t\": \"Capodanno\", \"ph\": [\"p1\"]}}}",
+ "diario.pref": "{\"theme\": \"dark\", \"wLavoro\": \"lavoro\", \"wCorsa\": \"corsa\", \"notif\": true}",
+ "diario.conti": "[{\"id\": \"c1\", \"name\": \"Natale\", \"date\": \"2026-12-25\"}]",
+ "photos": {
+  "p1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+ }
+}

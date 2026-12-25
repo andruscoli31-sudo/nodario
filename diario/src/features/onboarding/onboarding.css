@@ -1,0 +1,25 @@
+.onboarding {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+  padding: var(--s-5);
+  overflow-y: auto;
+}
+.ob-card {
+  width: min(460px, 100%);
+}
+.ob-card h1 {
+  font-size: 2rem;
+}
+.ob-mark {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+}

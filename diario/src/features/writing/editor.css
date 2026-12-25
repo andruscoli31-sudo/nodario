@@ -1,0 +1,102 @@
+.editor-body {
+  background: var(--paper);
+}
+.ed-block {
+  margin-bottom: var(--s-4);
+}
+.note-head {
+  margin: var(--s-5) var(--s-1) var(--s-2);
+}
+.fmt-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.fmt-bar .listening {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ta-wrap {
+  position: relative;
+}
+/* Pagina di quaderno con righe leggere facoltative */
+.paper {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: var(--note-size);
+  line-height: 1.6;
+  padding: 0.8em 1em;
+}
+.paper.ruled {
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(1.6em - 1px),
+    color-mix(in srgb, var(--line) 75%, transparent) calc(1.6em - 1px),
+    color-mix(in srgb, var(--line) 75%, transparent) 1.6em
+  );
+  background-size: 100% 1.6em;
+  background-position: 0 0.8em;
+  background-attachment: local;
+}
+.note-input {
+  min-height: calc(1.6em * 5 + 1.6em);
+  resize: vertical;
+  display: block;
+}
+.note-input.big {
+  min-height: calc(1.6em * 10 + 1.6em);
+}
+.note-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.note-preview {
+  min-height: 120px;
+}
+.note-preview p,
+.note-preview ul,
+.note-preview ol,
+.note-preview blockquote {
+  margin: 0;
+}
+.note-preview ul,
+.note-preview ol {
+  padding-left: 1.4em;
+}
+.note-preview blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.8em;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+.tag-suggest {
+  position: absolute;
+  left: 8px;
+  top: 100%;
+  z-index: 5;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
+  min-width: 180px;
+}
+.tag-suggest li {
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--blue);
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+}
+.tag-suggest li[aria-selected='true'] {
+  background: var(--blue-soft);
+}

@@ -1,0 +1,188 @@
+.today .page-head {
+  min-height: 52px;
+}
+.pinned {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+}
+.stage {
+  position: relative;
+  width: min(100%, 420px);
+  margin: var(--s-2) auto 0;
+}
+.under {
+  position: absolute;
+  inset: 0 0 52px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.under.u1 {
+  transform: translate(5px, 6px) rotate(1deg);
+}
+.under.u2 {
+  transform: translate(10px, 12px) rotate(2deg);
+  opacity: 0.6;
+}
+.sheet {
+  --lift: 0;
+  position: relative;
+  min-height: clamp(380px, 58vh, 520px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 2px 6px rgba(var(--shadow-rgb), 0.06),
+    0 calc(14px + var(--lift) * 30px) calc(34px + var(--lift) * 40px)
+      rgba(var(--shadow-rgb), calc(0.12 + var(--lift) * 0.08));
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  transform-origin: 50% 0;
+  transition:
+    transform var(--t-slow) var(--ease),
+    opacity var(--t-slow) var(--ease),
+    box-shadow var(--t-slow) var(--ease);
+}
+.sheet.dragging {
+  transition: none;
+}
+/* Strappo: leggero angolo e ombra che si allunga */
+.sheet.tear-next {
+  transform: translateY(-115%) rotate(-7deg);
+  opacity: 0;
+  box-shadow: 0 60px 80px rgba(var(--shadow-rgb), 0.25);
+}
+.sheet.tear-prev {
+  transform: translateY(115%) rotate(6deg);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet.tear-next,
+  .sheet.tear-prev {
+    transform: none;
+    transition: opacity 150ms linear;
+  }
+}
+.spiral {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 26px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.spiral b {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: inset 0 1px 2px rgba(var(--shadow-rgb), 0.35);
+}
+.sheet-date {
+  text-align: center;
+  padding: var(--s-4) var(--s-4) var(--s-2);
+}
+.s-weekday {
+  font-size: 0.875rem;
+  text-transform: capitalize;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.s-num {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: 'opsz' 144;
+  font-weight: 500;
+  font-size: clamp(6rem, 30vw, 8.5rem);
+  line-height: 0.95;
+  color: var(--accent);
+  letter-spacing: -0.03em;
+}
+.s-month {
+  font-family: var(--font-serif);
+  font-size: 1.375rem;
+  text-transform: capitalize;
+}
+.sheet-body {
+  flex: 1;
+  padding: var(--s-3) var(--s-5) var(--s-5);
+  border-top: 1px dashed var(--line);
+  margin-top: var(--s-2);
+}
+.s-preview {
+  font-size: var(--note-size);
+  line-height: 1.6;
+  margin: 0 0 var(--s-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.s-preview.empty-preview {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+.s-chips {
+  gap: 6px;
+}
+.dog {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 52px;
+  height: 52px;
+  touch-action: none;
+  cursor: grab;
+  background: linear-gradient(225deg, var(--paper) 50%, var(--line) 50%);
+  border-top-left-radius: 14px;
+  box-shadow: -2px -2px 5px rgba(var(--shadow-rgb), 0.08);
+}
+.sheet-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--s-2);
+}
+.sheet-nav .hint {
+  flex: 1;
+  text-align: center;
+}
+.today-section {
+  margin-top: var(--s-4);
+}
+.memory-card {
+  width: min(78vw, 300px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 0 0 var(--s-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.memory-img {
+  width: 100%;
+  height: 170px;
+  object-fit: cover;
+  background: var(--line);
+}
+.memory-when {
+  padding: var(--s-3) var(--s-3) 0;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+.memory-when b {
+  color: var(--accent);
+}
+.memory-text {
+  padding: 0 var(--s-3);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}

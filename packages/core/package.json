@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./driver": "./src/driver.ts",
+    "./ids": "./src/ids.ts",
     "./node": "./test/node-driver.ts"
   },
   "scripts": {

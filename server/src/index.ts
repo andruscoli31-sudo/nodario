@@ -1,11 +1,11 @@
 import { uuid } from '@nodario/core';
-import { agentFor, createNote, Denied, get, hash, listCategories, propose, PROPOSALS, recent, search, type Perm } from './agents.ts';
+import { agentFor, createNote, Denied, get, hash, listCategories, newAgentKey, NOTE_PERMS, propose, PROPOSALS, recent, search, type Perm } from './agents.ts';
+import { agenda, diary, dropPerms, proposals, proposeEvents } from './diario.ts';
+import { CORS, DB_LIMIT, json, PART, readBody, type Env } from './http.ts';
 import { mcp } from './mcp.ts';
 
-export interface Env { DB: D1Database; FILES?: R2Bucket; OWNER_KEY: string }
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PUT,DELETE' };
-const json = (v: unknown, status = 200) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { status, headers: { ...CORS, 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const PART = 1 << 20, DB_LIMIT = 330 * PART;
+/** Una richiesta di un agente non ha motivo di superare un megabyte. */
+const AGENT_MAX = 1 << 20;
 
 /** Confronto a tempo costante sulle impronte: la durata non rivela nulla della chiave. */
 async function owner(req: Request, env: Env): Promise<void> {
@@ -15,7 +15,6 @@ async function owner(req: Request, env: Env): Promise<void> {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   if (d || (env.OWNER_KEY ?? '').length < 32) throw new Denied(401, 'Chiave non valida');
 }
-const body = async <T>(r: Request): Promise<T> => { try { return await r.json() as T; } catch { throw new Denied(400, 'Richiesta non leggibile'); } };
 
 /** Toglie dal server tutto ciò che riguarda alcune note. Con `keep` resta la lapide per gli altri telefoni. */
 async function erase(env: Env, ids: string, keep: boolean): Promise<void> {
@@ -68,7 +67,9 @@ async function sync(req: Request, env: Env, path: string, url: URL): Promise<Res
   if (path === '/sync/wipe' && req.method === 'POST') {
     const f = (await env.DB.prepare(`SELECT sha, part FROM files LIMIT 1000`).all<{ sha: string; part: number }>()).results;
     if (env.FILES && f.length) { await env.FILES.delete(f.map((x) => `${x.sha}/${x.part}`)); }
-    await env.DB.batch([`DELETE FROM files WHERE (sha, part) IN (SELECT sha, part FROM files LIMIT 1000)`, ...(f.length < 1000 ? ['log', 'docs', 'fts', 'file_refs', 'meta', 'withheld', 'agents'].map((t) => `DELETE FROM ${t}`) : [])].map((q) => env.DB.prepare(q)));
+    await env.DB.batch([`DELETE FROM files WHERE (sha, part) IN (SELECT sha, part FROM files LIMIT 1000)`, ...(f.length < 1000 ? ['log', 'docs', 'fts', 'file_refs', 'meta', 'withheld'].map((t) => `DELETE FROM ${t}`) : [])].map((q) => env.DB.prepare(q)));
+    // Le chiavi che servono anche al Diario restano, senza più accesso alle note.
+    if (f.length < 1000) await env.DB.batch(dropPerms(env, (p) => `${p} LIKE 'diary%'`));
     return json({ more: f.length === 1000 });
   }
   const m = /^\/sync\/files\/([0-9a-f]{64})\/(\d{1,4})$/.exec(path);
@@ -87,15 +88,17 @@ async function sync(req: Request, env: Env, path: string, url: URL): Promise<Res
   }
   if (path === '/sync/agents') {
     if (req.method === 'POST') {
-      const o = await body<{ name?: string; perms?: Perm[]; categories?: string[] | null; direct?: boolean }>(req);
-      const name = String(o.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40), perms = (o.perms ?? []).filter((p) => ['read', 'propose', 'write'].includes(p));
+      const o = await readBody<{ name?: string; perms?: Perm[]; categories?: string[] | null; direct?: boolean }>(req);
+      const name = String(o.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40), perms = (o.perms ?? []).filter((p) => NOTE_PERMS.includes(p));
       if (!name || !perms.length) throw new Denied(400, 'Servono un nome e almeno un permesso');
-      const key = `nda_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!)}`, id = uuid();
+      const key = newAgentKey(), id = uuid();
       await env.DB.prepare(`INSERT INTO agents(id, name, hash, perms, categories, direct, created_at) VALUES (?,?,?,?,?,?,?)`).bind(id, name, await hash(key), JSON.stringify(perms), Array.isArray(o.categories) ? JSON.stringify(o.categories.map(String)) : null, o.direct ? 1 : 0, Date.now()).run();
       // La chiave si vede solo adesso: sul server resta l'impronta.
       return json({ id, key });
     }
-    return json((await env.DB.prepare(`SELECT id, name, perms, categories, direct, created_at, last_used, calls, day FROM agents WHERE revoked_at IS NULL ORDER BY created_at`).all<{ perms: string; categories: string | null }>()).results.map((r) => ({ ...r, perms: JSON.parse(r.perms), categories: r.categories ? JSON.parse(r.categories) : null })));
+    return json((await env.DB.prepare(`SELECT id, name, perms, categories, direct, created_at, last_used, calls, day FROM agents WHERE revoked_at IS NULL ORDER BY created_at`).all<{ perms: string; categories: string | null }>()).results
+      // Nodario vede solo i permessi sulle note: quelli sul Diario si gestiscono nel Diario.
+      .map((r) => ({ ...r, perms: (JSON.parse(r.perms) as Perm[]).filter((p) => NOTE_PERMS.includes(p)), categories: r.categories ? JSON.parse(r.categories) : null })).filter((r) => r.perms.length));
   }
   const ag = /^\/sync\/agents\/([\w-]+)$/.exec(path);
   if (ag && req.method === 'DELETE') { await env.DB.prepare(`UPDATE agents SET revoked_at = ? WHERE id = ?`).bind(Date.now(), ag[1]!).run(); return json({ ok: true }); }
@@ -108,16 +111,27 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
   if (req.method === 'GET') {
     if (path === '/api/search') return json(await search(env, a, url.searchParams.get('q') ?? '', n));
     if (path === '/api/notes') return json(await recent(env, a, n));
+    if (path === '/api/diary/agenda') return json(await agenda(env, a, { from: url.searchParams.get('from') ?? undefined, to: url.searchParams.get('to') ?? undefined }));
+    if (path === '/api/diary/proposals') return json(await proposals(env, a, Number(url.searchParams.get('limit') ?? 50) || 50));
     if (path === '/api/categories') return json(await listCategories(env, a));
     const m = /^\/api\/notes\/([\w-]{1,64})$/.exec(path);
     if (m) return json(await get(env, a, m[1]!));
   }
   if (req.method === 'POST') {
-    const o = await body<Record<string, unknown>>(req), str = (k: string) => (typeof o[k] === 'string' ? o[k] : undefined);
+    const o = await readBody<Record<string, unknown>>(req), str = (k: string) => (typeof o[k] === 'string' ? o[k] : undefined);
+    if (path === '/api/diary/proposals') return json(await proposeEvents(env, a, Array.isArray(o) ? o : (o.events ?? [o])), 201);
     if (path === '/api/notes') return json(await createNote(env, a, { text: str('text') ?? '', title: str('title'), category_id: str('category_id'), url: str('url'), tags: Array.isArray(o.tags) ? o.tags.filter((x) => typeof x === 'string') : [] }), 201);
     if (path === '/api/proposals') { const kind = PROPOSALS.find((k) => k === o.kind); if (!kind) throw new Denied(400, `kind: ${PROPOSALS.join(', ')}`); return json(await propose(env, a, { note_id: str('note_id') ?? '', kind, value: str('value') ?? '', link_type: str('link_type'), reason: str('reason') }), 201); }
   }
   throw new Denied(404, 'Non trovato');
+}
+
+async function small(req: Request): Promise<Request> {
+  if (req.method !== 'POST') return req;
+  if (Number(req.headers.get('content-length') ?? 0) > AGENT_MAX) throw new Denied(413, 'Richiesta troppo grande');
+  const b = await req.arrayBuffer();
+  if (b.byteLength > AGENT_MAX) throw new Denied(413, 'Richiesta troppo grande');
+  return new Request(req, { body: b });
 }
 
 export default {
@@ -127,6 +141,8 @@ export default {
     try {
       if (path === '/') return json({ nodario: true });
       if (path.startsWith('/sync/')) { await owner(req, env); return await sync(req, env, path, url); }
+      if (path.startsWith('/diary/')) { await owner(req, env); return await diary(req, env, path, url); }
+      if (path.startsWith('/api/') || path.startsWith('/mcp')) req = await small(req);
       if (path.startsWith('/api/')) return await api(req, env, path, url);
       // Alcuni assistenti accettano solo un indirizzo, senza intestazioni: la chiave può stare anche lì.
       const m = /^\/mcp(?:\/(nda_[\w-]+))?$/.exec(path);

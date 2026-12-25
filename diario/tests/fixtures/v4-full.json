@@ -1,0 +1,159 @@
+{
+ "v": 4,
+ "saved": 1764936000000,
+ "days": {
+  "2023-12-05": {
+   "t": "Primo anno con il diario.\nOggi #neve in città!",
+   "m": 4,
+   "w": {
+    "c": "neve",
+    "temp": -2,
+    "note": "strade bianche"
+   },
+   "so": "Volavo sopra Milano",
+   "ri": "Devo dormire di più",
+   "im": "Il cinese ha 4 toni",
+   "ph": [
+    "ph2023a"
+   ]
+  },
+  "2024-01-08": {
+   "t": "Inizio lezioni #cinese",
+   "m": 5,
+   "w": {
+    "c": "sole",
+    "temp": "7"
+   },
+   "ev": [
+    {
+     "id": "ev-cinese",
+     "s": 600,
+     "e": 720,
+     "t": "Lezione di cinese",
+     "n": "Aula 3",
+     "c": "#3d6fb0",
+     "rr": "w"
+    },
+    {
+     "id": "ev-lavoro1",
+     "s": 540,
+     "e": 1020,
+     "t": "lavoro",
+     "n": "",
+     "c": "#c4704f",
+     "rr": ""
+    }
+   ]
+  },
+  "2024-01-31": {
+   "ev": [
+    {
+     "id": "ev-affitto",
+     "s": 480,
+     "e": 495,
+     "t": "Pagare affitto",
+     "n": "",
+     "c": "#2f9e6e",
+     "rr": "m"
+    }
+   ]
+  },
+  "2024-02-29": {
+   "t": "Giorno bisestile",
+   "ev": [
+    {
+     "id": "ev-bis",
+     "s": 1200,
+     "e": 1440,
+     "t": "Festa",
+     "n": "fino a mezzanotte",
+     "c": "#b05bb8",
+     "rr": "y"
+    }
+   ]
+  },
+  "2024-03-03": {
+   "m": 2,
+   "w": {
+    "c": "pioggia"
+   },
+   "ev": [
+    {
+     "id": "ev-corsa",
+     "s": 420,
+     "e": 480,
+     "t": "corsa",
+     "n": "",
+     "c": "#7aa55a",
+     "rr": "d"
+    },
+    {
+     "id": "ev-percorsa",
+     "s": 900,
+     "e": 960,
+     "t": "Strada percorsa in bici",
+     "n": "",
+     "c": "#7aa55a",
+     "rr": ""
+    }
+   ]
+  },
+  "2024-03-04": {
+   "t": "Lavoro intenso",
+   "m": 3,
+   "ev": [
+    {
+     "id": "ev-lavoro2",
+     "s": 540,
+     "e": 1080,
+     "t": "Lavoro",
+     "n": "progetto X",
+     "c": "#c4704f",
+     "rr": ""
+    }
+   ]
+  },
+  "2024-12-05": {
+   "t": "Un anno dopo. #neve di nuovo?",
+   "m": 3,
+   "w": {
+    "c": "nuv",
+    "temp": 4
+   },
+   "ph": [
+    "ph2024a",
+    "ph2024b"
+   ]
+  },
+  "2025-06-21": {
+   "im": "Solstizio d'estate",
+   "w": {
+    "c": "parz",
+    "note": "afa"
+   }
+  },
+  "2025-06-22": {
+   "ri": "Pensieri sparsi\n\nsu due paragrafi"
+  },
+  "2025-09-10": {
+   "m": 1,
+   "w": {
+    "c": "temp"
+   },
+   "t": "Temporale fortissimo"
+  },
+  "2025-10-01": {
+   "w": {
+    "c": "nebb"
+   },
+   "t": "Nebbia #autunno"
+  },
+  "2025-11-11": {
+   "w": {
+    "c": "vento",
+    "temp": 12
+   },
+   "m": 4
+  }
+ }
+}

@@ -1,0 +1,27 @@
+/* Calendari esterni (seconda mandata, punto 3) */
+.extcal-colors {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+}
+.ext-title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.ext-from {
+  gap: 8px;
+  align-items: center;
+  color: var(--ink-soft);
+}
+.ext-note {
+  white-space: pre-wrap;
+}
+/* Marcatore degli eventi importati nelle viste */
+.ext-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  opacity: 0.9;
+}

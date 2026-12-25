@@ -1,0 +1,30 @@
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+.kv dt {
+  color: var(--ink-soft);
+}
+.kv dd {
+  margin: 0;
+}
+.mono {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+.danger-zone {
+  border-color: var(--danger);
+}
+details > summary {
+  cursor: pointer;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+}
+.error {
+  color: var(--danger);
+  margin: 0;
+}

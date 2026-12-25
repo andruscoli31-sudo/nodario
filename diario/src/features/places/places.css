@@ -1,0 +1,18 @@
+.places-map {
+  height: 320px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: var(--line);
+}
+.place-row {
+  padding: 6px 0;
+}
+.place-days {
+  padding: 4px 0 8px 28px;
+}
+.place-row .list-btn {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}

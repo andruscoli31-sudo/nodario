@@ -1,0 +1,143 @@
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--s-3);
+}
+.mood-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+.mood-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mood-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+table.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+table.compare th,
+table.compare td {
+  text-align: left;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+table.compare thead th {
+  color: var(--ink-soft);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+.summary-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font-size: var(--note-size);
+  line-height: 1.6;
+}
+.cd-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cd-n {
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  min-width: 3.2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.big-num {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  margin: 0;
+}
+.tag-cloud {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dot.big {
+  width: 18px;
+  height: 18px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.swatch[aria-checked='true'] {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.center {
+  text-align: center;
+}
+.year-slides {
+  position: relative;
+}
+.year-slide {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--r-lg);
+  padding: 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+.year-slide h3 {
+  font-family: var(--font-serif);
+  font-size: 2.25rem;
+  line-height: 1.1;
+  margin: 0;
+}
+.year-slide p {
+  font-size: 1.125rem;
+  margin: 0;
+}
+.mood-strip {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.mood-strip i {
+  display: block;
+}
