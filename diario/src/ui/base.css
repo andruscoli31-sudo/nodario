@@ -535,6 +535,7 @@ textarea.input {
   align-items: center;
   gap: var(--s-2);
   min-height: 56px;
+  margin-bottom: 2px;
 }
 .page-head h1 {
   flex: 1 1 auto;

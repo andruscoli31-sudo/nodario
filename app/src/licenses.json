@@ -52,10 +52,6 @@
   "license": "ISC"
  },
  {
-  "name": "@emnapi/runtime",
-  "license": "MIT"
- },
- {
   "name": "@fontsource-variable/fraunces",
   "license": "OFL-1.1"
  },

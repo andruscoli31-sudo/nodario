@@ -69,6 +69,16 @@ public class DiarioPlugin extends Plugin {
         });
     }
 
+    /** Le foto scattate vengono copiate nel Diario: gli scatti temporanei si tolgono dopo un giorno. */
+    @Override
+    public void load() {
+        io.execute(() -> {
+            File[] old = getContext().getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) == null ? null
+                : getContext().getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES).listFiles((d, n) -> n.startsWith("JPEG_"));
+            if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - 86_400_000L) f.delete();
+        });
+    }
+
     @Override
     protected void handleOnDestroy() {
         dbThread.execute(() -> { if (db != null) { db.close(); db = null; } });

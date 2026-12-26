@@ -779,8 +779,8 @@ export const it = {
     intro:
       'MIUI e HyperOS chiudono le app in background per risparmiare batteria, e così i promemoria possono non arrivare. Controlla questi quattro punti:',
     steps: [
-      'Avvio automatico: consentito per Diario.',
-      'Risparmio batteria: «Nessuna restrizione».',
+      'Avvio automatico: consentito per «Nodario». Nelle impostazioni del telefono il Diario compare con quel nome, perché le due app si installano insieme.',
+      'Risparmio batteria di Nodario: «Nessuna restrizione».',
       'Notifiche: consentite, comprese quelle sulla schermata di blocco.',
       'App recenti: tieni premuta la scheda del Diario e tocca il lucchetto per bloccarla.',
     ] as string[],

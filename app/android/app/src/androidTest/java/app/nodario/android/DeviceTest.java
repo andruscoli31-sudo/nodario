@@ -58,6 +58,12 @@ public class DeviceTest {
         assertEquals(1, o.getInt("failed"));
     }
 
+    @Test public void diaryPhotosAndBackupsCanBeHandedOver() {
+        String a = c.getPackageName() + ".fileprovider";
+        FileProvider.getUriForFile(c, a, new File(c.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "JPEG_1.jpg"));
+        FileProvider.getUriForFile(c, a, new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS), "Diario 6/diario.zip"));
+    }
+
     @Test public void sameFileStoredOnce() throws Exception {
         JSONObject a = Store.put(c, new ByteArrayInputStream("ciao".getBytes()), "a.txt", "text/plain");
         JSONObject b = Store.put(c, new ByteArrayInputStream("ciao".getBytes()), "b.txt", "text/plain");

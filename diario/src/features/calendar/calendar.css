@@ -8,12 +8,16 @@
   border-radius: var(--r-pill);
   color: var(--ink-soft);
 }
+.search-bar > :not(input) {
+  flex: none;
+}
 .search-bar:focus-within {
   outline: 2px solid var(--accent);
   border-color: var(--accent);
 }
 .search-input {
   flex: 1;
+  min-width: 0;
   min-height: 48px;
   border: 0;
   background: transparent;

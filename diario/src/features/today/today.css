@@ -10,6 +10,17 @@
   padding: 0;
   gap: 6px;
 }
+.pinned + .spacer {
+  flex: 0;
+}
+.pinned li {
+  max-width: 100%;
+}
+.pinned .chip {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+}
 .stage {
   position: relative;
   width: min(100%, 460px);

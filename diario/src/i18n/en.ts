@@ -755,8 +755,8 @@ export const en: Dict = {
     intro:
       'MIUI and HyperOS close background apps to save battery, so reminders may not arrive. Check these four points:',
     steps: [
-      'Autostart: allowed for Diary.',
-      'Battery saver: “No restrictions”.',
+      'Autostart: allowed for “Nodario”. The phone settings list the Diary under that name, because the two apps are installed together.',
+      'Battery saver for Nodario: “No restrictions”.',
       'Notifications: allowed, including on the lock screen.',
       'Recent apps: long-press the Diary card and tap the lock icon.',
     ],
