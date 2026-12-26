@@ -18,11 +18,20 @@ test.beforeAll(async () => {
   mf = await startServer({ key: KEY });
   base = (await mf.ready).href.replace(/\/$/, '');
 });
-test.afterAll(() => mf.dispose());
+const phones: Page[] = [];
+// prima si chiudono i telefoni, poi il server: una richiesta ancora in viaggio non deve finire nella prova dopo
+test.afterAll(async () => {
+  for (const p of phones) {
+    await p.context().unrouteAll({ behavior: 'wait' });
+    await p.context().close();
+  }
+  await mf.dispose();
+});
 
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
+  phones.push(page);
   await ctx.route(URL_ + '/**', async (r) => {
     const q = r.request();
     const res = await fetch(q.url().replace(URL_, base), { method: q.method(), headers: q.headers(), body: q.postDataBuffer() as BodyInit | null });

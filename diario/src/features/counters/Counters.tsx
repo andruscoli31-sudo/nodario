@@ -167,7 +167,7 @@ export function CounterStepper({ c, date, compact }: { c: Counter; date: ISODate
         aria-label={t.counters.minus(c.name, stepTxt)}
         disabled={v <= 0}
         {...press}
-        onClick={click(() => setCounterValue(date, c.id, stepValue(v, c.step, -1)))}
+        onClick={click(() => setCounterValue(date, c.id, stepValue(counterValueOn(c.id, date), c.step, -1)))}
       >
         <Icon name="minus" size={18} />
       </button>
@@ -188,7 +188,7 @@ export function CounterStepper({ c, date, compact }: { c: Counter; date: ISODate
         aria-label={t.counters.plus(c.name, stepTxt)}
         data-testid="counter-plus"
         {...press}
-        onClick={click(() => setCounterValue(date, c.id, stepValue(v, c.step, 1)))}
+        onClick={click(() => setCounterValue(date, c.id, stepValue(counterValueOn(c.id, date), c.step, 1)))}
       >
         <Icon name="plus" size={18} />
       </button>

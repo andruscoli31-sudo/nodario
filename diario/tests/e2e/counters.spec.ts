@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { snapshot } from './helpers';
 
 /** Seconda mandata, punto 4: Diario counter. */
 
@@ -69,7 +70,10 @@ test('contatore: esempio, + e −, valore esatto, totali, riga in Oggi, disattiv
   await row.getByRole('button', { name: 'Aggiungi 1 a cacche' }).click();
   await expect(row.locator('.ct-row-item').nth(1).getByTestId('counter-value')).toHaveText('5');
 
-  // persistenza
+  // persistenza: la scrittura parte col tocco, si ricarica appena è arrivata nell'archivio
+  await expect
+    .poll(async () => JSON.stringify((await snapshot<{ days: { counters?: object }[] }>(page)).days.map((d) => d.counters)))
+    .toMatch(/:5[,}]/);
   await page.reload();
   await expect(page.locator('.ct-row .ct-row-item').nth(1).getByTestId('counter-value')).toHaveText('5');
 
