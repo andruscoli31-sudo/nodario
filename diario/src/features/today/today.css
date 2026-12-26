@@ -1,0 +1,222 @@
+.today .page-head {
+  flex-wrap: nowrap;
+  min-height: 52px;
+}
+.pinned {
+  flex: 1;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+}
+.pinned + .spacer {
+  flex: 0;
+}
+.pinned li {
+  max-width: 100%;
+}
+.pinned .chip {
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+.stage {
+  position: relative;
+  width: min(100%, 460px);
+  margin: var(--s-1) auto 0;
+}
+.pile {
+  position: relative;
+}
+/* I fogli che restano sotto */
+.under {
+  position: absolute;
+  inset: auto 10px -7px;
+  height: 40px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.under.u2 {
+  inset-inline: 20px;
+  bottom: -13px;
+}
+.sheet {
+  --lift: 0;
+  position: relative;
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow:
+    0 1px 0 var(--line),
+    0 calc(16px + var(--lift) * 30px) calc(28px + var(--lift) * 40px) -14px
+      rgba(var(--shadow-rgb), calc(0.28 + var(--lift) * 0.12));
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  transform-origin: 50% 0;
+  transition:
+    transform var(--t-slow) var(--ease),
+    opacity var(--t-slow) var(--ease),
+    box-shadow var(--t-slow) var(--ease);
+}
+.sheet.dragging {
+  transition: none;
+}
+/* Strappo: leggero angolo e ombra che si allunga */
+.sheet.tear-next {
+  transform: translateY(-115%) rotate(-7deg);
+  opacity: 0;
+}
+.sheet.tear-prev {
+  transform: translateY(115%) rotate(6deg);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet.tear-next,
+  .sheet.tear-prev {
+    transform: none;
+    transition: opacity 150ms linear;
+  }
+}
+/* Banda del mese, con la perforazione da cui si strappa */
+.band {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 12px 20px 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+.band > span::first-letter {
+  text-transform: uppercase;
+}
+.band > span {
+  display: inline-block;
+}
+.band::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -5px;
+  height: 10px;
+  background: radial-gradient(circle, var(--paper) 3.5px, transparent 4px) 0 0 / 18px 10px;
+}
+.sheet-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  padding: 20px 20px 0;
+}
+.s-num {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: 'opsz' 144;
+  font-weight: 600;
+  font-size: clamp(6.25rem, 32vw, 8rem);
+  line-height: 0.88;
+  color: var(--accent);
+  letter-spacing: -0.04em;
+}
+.s-chips {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.sheet .chip {
+  border-color: transparent;
+  background: var(--paper);
+  font-weight: 600;
+}
+.sheet .chip-tag {
+  background: var(--blue-soft);
+}
+.sheet-body {
+  flex: 1;
+  padding: var(--s-3) var(--s-6) 30px 20px;
+}
+.s-preview {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  margin: 0 0 var(--s-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.s-preview.empty-preview {
+  color: var(--ink-soft);
+}
+.s-tags {
+  gap: 6px;
+}
+.dog {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 48px;
+  height: 48px;
+  touch-action: none;
+  cursor: grab;
+  background: linear-gradient(315deg, var(--paper) 50%, var(--line) 50%);
+  border-top-left-radius: 14px;
+}
+.sheet-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 18px;
+}
+.sheet-nav .hint {
+  flex: 1;
+  text-align: center;
+}
+.today-section {
+  margin-top: var(--s-4);
+}
+.section-head {
+  align-items: baseline;
+}
+.section-head .section-title {
+  margin-top: 0;
+}
+.memory-card {
+  width: min(78vw, 300px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 0 0 var(--s-3);
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.memory-img {
+  width: 100%;
+  height: 170px;
+  object-fit: cover;
+  background: var(--line);
+}
+.memory-when {
+  padding: var(--s-3) var(--s-3) 0;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+.memory-when b {
+  color: var(--accent);
+}
+.memory-text {
+  padding: 0 var(--s-3);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}

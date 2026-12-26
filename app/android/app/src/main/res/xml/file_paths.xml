@@ -1,2 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths><cache-path name="work" path="work/" /></paths>
+<paths>
+    <cache-path name="work" path="work/" />
+    <!-- Diario: foto appena scattate e file salvati in Documenti, da condividere. -->
+    <external-files-path name="foto" path="Pictures/" />
+    <external-path name="diario" path="Documents/Diario 6/" />
+</paths>

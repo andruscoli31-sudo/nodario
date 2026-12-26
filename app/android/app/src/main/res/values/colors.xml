@@ -9,4 +9,14 @@
     <color name="surface">#FFFFFF</color>
     <color name="ink">#0E1B3D</color>
     <color name="muted">#566380</color>
+    <!-- Diario -->
+    <color name="diario_icon">#F5B700</color>
+    <color name="diario_ground">#F1F6F4</color>
+    <color name="diario_surface">#FFFFFF</color>
+    <color name="diario_sheet">#EDF1F0</color>
+    <color name="diario_ink">#1B2422</color>
+    <color name="diario_ink_soft">#52605C</color>
+    <color name="diario_write">#BF4326</color>
+    <color name="diario_wait">#FFE9B8</color>
+    <color name="diario_wait_ink">#4A3200</color>
 </resources>

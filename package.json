@@ -1,7 +1,7 @@
 {
   "name": "nodario",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -9,14 +9,15 @@
   "workspaces": [
     "packages/*",
     "app",
+    "diario",
     "server"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "oxlint --deny-warnings packages app/src app/e2e server/src server/test",
+    "lint": "oxlint --deny-warnings packages app/src app/e2e server/src server/test diario/src diario/tests",
     "test": "npm run test --workspaces --if-present",
     "dev": "npm run dev -w app",
-    "build": "npm run build -w app"
+    "build": "npm run build -w app && npm run build -w diario"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

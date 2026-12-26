@@ -18,4 +18,17 @@
     <string name="add">Nuova nota</string>
     <string name="search">Cerca</string>
     <plurals name="share_files"><item quantity="one">%1$d file</item><item quantity="other">%1$d file</item></plurals>
+    <string name="diario_name">Diario</string>
+    <string name="diario_write">Scrivi</string>
+    <string name="diario_event">Nuovo impegno</string>
+    <string name="diario_proposals">Proposte</string>
+    <string name="diario_agenda">Agenda</string>
+    <string name="diario_counters">Contatori</string>
+    <string name="diario_share">Aggiungi al Diario</string>
+    <string name="diario_open_once">Apri il Diario una volta per riempire questo riquadro.</string>
+    <string name="diario_proposals_none">Niente da decidere</string>
+    <string name="diario_agenda_text">Il foglio di oggi con gli impegni e la matita per scrivere</string>
+    <string name="diario_write_text">Un tocco per scrivere la giornata di oggi</string>
+    <string name="diario_counters_text">I tuoi contatori con − e +, anche ad app chiusa</string>
+    <string name="diario_proposals_text">Quante proposte aspettano una decisione</string>
 </resources>

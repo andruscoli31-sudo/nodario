@@ -1,0 +1,103 @@
+.card h3 {
+  font-size: 1.0625rem;
+}
+.privacy {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 16px 12px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  font-size: 0.9375rem;
+}
+.privacy svg {
+  color: var(--accent);
+}
+.sync-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.sync-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.sync-dot.bad {
+  background: var(--wait);
+  color: var(--wait-ink);
+}
+.secret {
+  display: block;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.secret-row {
+  gap: 6px;
+  justify-items: start;
+}
+.secret-row .btn {
+  align-self: flex-start;
+}
+.howto summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+.howto summary::after {
+  content: '';
+  margin-left: auto;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.howto[open] summary::after {
+  transform: rotate(225deg);
+}
+.howto ol {
+  margin: 4px 0 14px;
+  padding-left: 22px;
+}
+.howto li {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.howto .hint {
+  margin-top: 10px;
+}
+.say {
+  margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 4px solid var(--accent);
+  font-size: 1.0625rem;
+}
+.log li {
+  display: grid;
+  padding: 10px 4px;
+}
+.versus {
+  display: grid;
+  gap: 4px;
+}
+.versus p {
+  margin: 0;
+  display: grid;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

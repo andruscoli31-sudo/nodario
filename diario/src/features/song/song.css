@@ -1,0 +1,58 @@
+/* Canzone del giorno (seconda mandata, punto 7) */
+.song-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.song-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.song-head > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.song-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 600;
+}
+.song-link,
+.song-text {
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.song-service {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.song-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.song-frame {
+  width: 100%;
+  border: 0;
+  border-radius: var(--r-md, 12px);
+  background: var(--line);
+}
+.song-frame.spotify {
+  height: 152px;
+}
+.song-frame.youtube {
+  aspect-ratio: 16 / 9;
+  height: auto;
+}
+.song-input {
+  align-items: center;
+  gap: var(--s-2);
+}

@@ -89,9 +89,10 @@ final class Store {
         for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
     }
 
-    static void writeAtomic(File f, String text) throws IOException {
+    static void writeAtomic(File f, String text) throws IOException { writeAtomic(f, text.getBytes(StandardCharsets.UTF_8)); }
+    static void writeAtomic(File f, byte[] data) throws IOException {
         File tmp = new File(f.getPath() + ".tmp");
-        try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(text.getBytes(StandardCharsets.UTF_8)); o.getFD().sync(); }
+        try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(data); o.getFD().sync(); }
         if (!tmp.renameTo(f)) throw new IOException("rename");
     }
     static void delete(File f) {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/diario_write_bg" android:gravity="center" android:orientation="vertical" android:padding="6dp">
+    <ImageView android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no" android:src="@drawable/diario_pen" />
+    <TextView android:id="@+id/write_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:text="@string/diario_write" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+</LinearLayout>

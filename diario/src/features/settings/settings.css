@@ -1,0 +1,88 @@
+.prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--blue-soft);
+  margin: 0;
+}
+.banner.warn {
+  background: var(--accent-soft);
+  border-left: 4px solid var(--accent);
+}
+.steps {
+  padding-left: 1.4em;
+  line-height: 1.6;
+}
+.steps li + li {
+  margin-top: 6px;
+}
+.strength-weak {
+  color: var(--danger);
+}
+
+/* Ordine delle sezioni (seconda mandata, punto 8) */
+.sec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.sec-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 4px 4px 4px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sec-row.off .check span {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+.sec-row.dragging {
+  box-shadow: var(--shadow-2);
+  border-color: var(--ink);
+  position: relative;
+  z-index: 2;
+}
+.sec-handle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  color: var(--ink-soft);
+  cursor: grab;
+  touch-action: none;
+}
+.sec-row.dragging .sec-handle {
+  cursor: grabbing;
+}
+
+/* Notifiche (seconda mandata, punto 5): le opzioni di un tipo stanno sotto il suo interruttore */
+.indent,
+fieldset.plain.indent {
+  margin-inline-start: 2.25rem;
+}
+.notif-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.reminder-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  column-gap: 0.75rem;
+}
+.reminder-choices > legend {
+  grid-column: 1 / -1;
+}

@@ -18,4 +18,17 @@
     <string name="add">新笔记</string>
     <string name="search">搜索</string>
     <plurals name="share_files"><item quantity="other">%1$d 个文件</item></plurals>
+    <string name="diario_name">日记</string>
+    <string name="diario_write">书写</string>
+    <string name="diario_event">新建日程</string>
+    <string name="diario_proposals">提议</string>
+    <string name="diario_agenda">日程</string>
+    <string name="diario_counters">计数器</string>
+    <string name="diario_share">添加到日记</string>
+    <string name="diario_open_once">请先打开一次日记，以填充此小组件。</string>
+    <string name="diario_proposals_none">没有待处理的提议</string>
+    <string name="diario_agenda_text">今天的日历页、日程和书写按钮</string>
+    <string name="diario_write_text">轻点一下，写下今天</string>
+    <string name="diario_counters_text">带 − 和 + 的计数器，应用关闭时也可用</string>
+    <string name="diario_proposals_text">有多少提议等待你决定</string>
 </resources>

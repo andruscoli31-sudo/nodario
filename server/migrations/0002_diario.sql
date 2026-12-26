@@ -1,0 +1,11 @@
+CREATE TABLE diary (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, kind TEXT NOT NULL, day TEXT, last TEXT, body TEXT NOT NULL) WITHOUT ROWID;
+CREATE INDEX diary_rev ON diary(rev);
+CREATE INDEX diary_agenda ON diary(last, day) WHERE day IS NOT NULL;
+CREATE TABLE diary_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+INSERT INTO diary_meta(key, value) VALUES ('seq', 0);
+CREATE TABLE diary_proposals (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, agent_id TEXT NOT NULL, agent TEXT NOT NULL, state TEXT NOT NULL, direct INTEGER NOT NULL DEFAULT 0, event_id TEXT, updates TEXT, body TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER) WITHOUT ROWID;
+CREATE INDEX diary_proposals_rev ON diary_proposals(rev);
+CREATE INDEX diary_proposals_at ON diary_proposals(created_at);
+CREATE TABLE diary_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, agent_id TEXT NOT NULL, agent TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, detail TEXT);
+CREATE TABLE diary_files (id TEXT NOT NULL, part INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB, PRIMARY KEY (id, part)) WITHOUT ROWID;
+ALTER TABLE agents ADD COLUMN diary_direct INTEGER NOT NULL DEFAULT 0;

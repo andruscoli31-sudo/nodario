@@ -17,3 +17,5 @@ app/android/capacitor-cordova-android-plugins/
 app/test-results/
 app/playwright-report/
 app/dist-test/
+diario/test-results/
+app/android/.kotlin/
