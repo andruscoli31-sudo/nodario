@@ -39,7 +39,7 @@ export function PhotoViewer({ date, index }: { date: string; index: number }) {
   };
   return (
     <Layer
-      title={`${fmtMedium(date)} · ${t.photos.of(i + 1, photos.length)}`}
+      title={`${fmtMedium(date)}, ${t.photos.of(i + 1, photos.length)}`}
       onClose={saveCaption}
       actions={
         <button

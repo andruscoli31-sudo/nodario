@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 
 /**
  * Flussi principali della v5 su un telefono emulato (Pixel 7, it-IT, Europe/Rome).
@@ -132,28 +131,22 @@ test('ricorrenza: «solo questa» elimina un’occorrenza e lascia le altre (A5)
   expect(await count()).toBe(4);
 });
 
-test('migrazione dalla v4 sulla stessa origine: conteggi prima/dopo e originale intatto (B1)', async ({
-  page,
-}) => {
-  const raw = readFileSync('tests/fixtures/v4-full.json', 'utf8');
-  await page.addInitScript((r) => {
-    if (!sessionStorage.getItem('seeded')) {
-      localStorage.setItem('diario.v1', r);
-      sessionStorage.setItem('seeded', '1');
-    }
-  }, raw);
+test('primo avvio con il file della v4: conteggi prima e dopo (B1)', async ({ page }) => {
   await start(page, { skipOnboarding: false });
   await page.getByTestId('ob-start').click();
-  await page.getByTestId('migrate-run').click();
-  const table = page.getByTestId('counts-table');
-  await expect(table).toBeVisible();
-  const rows = await table.locator('tbody tr').allInnerTexts();
-  const days = rows.find((r) => r.startsWith('Giorni'))!.split(/\s+/);
-  expect(days[1]).toBe(days[2]);
-  const notes = rows.find((r) => r.startsWith('Note'))!.split(/\s+/);
-  expect(notes[1]).toBe(notes[2]);
-  expect(await page.evaluate(() => localStorage.getItem('diario.v1'))).toBe(raw);
-  await page.getByTestId('ob-skip').click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('import-file').click();
+  await (await chooser).setFiles('tests/fixtures/v4-full.json');
+  await page.getByTestId('import-apply').click();
+  // questo file cita tre foto senza contenerle: il controllo lo dice, invece di dare tutto per buono
+  await expect(page.getByText('Qualche numero non torna')).toBeVisible();
+  const rows = await page.getByTestId('counts-table').locator('tbody tr').allInnerTexts();
+  expect(rows.find((x) => x.startsWith('Foto'))!.split(/\s+/)).toEqual(['Foto', '3', '0']);
+  for (const k of ['Note', 'Parole', 'Impegni', 'Ricorrenti', 'Categorie']) {
+    const r = rows.find((x) => x.startsWith(k))!.split(/\s+/);
+    expect(r[1]).toBe(r[2]);
+  }
+  await page.getByTestId('ob-open').click();
   await page.getByTestId('tab-calendar').click();
   await page.locator('#search-input').fill('#neve');
   await expect(page.locator('.hit').first()).toContainText('neve');
@@ -174,19 +167,11 @@ test('PIN: il diario cifrato si apre solo con il PIN giusto (B4)', async ({ page
   await page.getByTestId('pin-ok').click();
   await expect(page.getByText('PIN attivo, diario cifrato').first()).toBeVisible({ timeout: 60_000 });
   // nel database non resta testo in chiaro
-  const plain = await page.evaluate(
-    () =>
-      new Promise<string>((res) => {
-        const r = indexedDB.open('diario5');
-        r.onsuccess = () => {
-          const q = r.result
-            .transaction('notes' in {} ? 'days' : 'days')
-            .objectStore('days')
-            .getAll();
-          q.onsuccess = () => res(JSON.stringify(q.result));
-        };
-      }),
-  );
+  const plain = await page.evaluate(async () => {
+    const { repo } = (window as unknown as { __diario: { repo: { db: { query(q: string): Promise<unknown[]> } } } }).__diario;
+    return JSON.stringify(await repo.db.query('SELECT * FROM recs'));
+  });
+  expect(plain.length).toBeGreaterThan(100);
   expect(plain).not.toContain('Segreto');
   await page.reload();
   await page.getByTestId('lock-pin').fill('sbagliato');

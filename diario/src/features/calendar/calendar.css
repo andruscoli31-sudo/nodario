@@ -87,14 +87,30 @@ fieldset.plain {
   outline-offset: 1px;
   font-weight: 700;
 }
-.day-cell .mark {
+.day-cell .marks {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 5px;
-  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+.day-cell .mark {
   width: 5px;
   height: 5px;
   border-radius: 50%;
+  background: var(--ink);
+}
+/* Impegni: un trattino. Note: un punto. */
+.day-cell .mark.ev {
+  width: 9px;
+  height: 3px;
+  margin-top: 1px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.day-cell.has-mood .mark.ev {
   background: var(--ink);
 }
 .day-cell .mark.photo {

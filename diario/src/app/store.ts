@@ -9,6 +9,7 @@ import {
   type EditScope,
   type EventPatch,
 } from '../model/recurrence';
+import type { Proposal } from '../model/proposals';
 import { SearchIndex } from '../model/search';
 import { wordCount } from '../model/text';
 import { todayISO } from '../model/dates';
@@ -16,10 +17,12 @@ import {
   SCHEMA_VERSION,
   type CalEvent,
   type Category,
+  type Conflict,
   type Countdown,
   type Counter,
   type Day,
   type ISODate,
+  type Link,
   type Note,
   type Occurrence,
   type NoteKind,
@@ -30,6 +33,7 @@ import {
 import { defaultSettings } from '../model/settings';
 import { counterValue, withCounterValue } from '../model/counters';
 import { extOccurrences, type ExtCalendar } from '../model/extcal';
+import { same, split } from '../storage/fields';
 import { Repo, isEmptyBundle, type DayBundle } from '../storage/repo';
 
 /**
@@ -43,9 +47,13 @@ export function setRepo(r: Repo) {
 }
 
 export const ready = signal(false);
+/** Tutto l'archivio è in memoria: da qui si può aprire un impegno o una proposta precisa. */
+export const loaded = signal(false);
 export const settings = signal<Settings>(defaultSettings());
 export const today = signal<ISODate>(todayISO());
 export const selected = signal<ISODate>(todayISO());
+/** Mese che dà la tinta all'app: quello del giorno scelto, o quello sfogliato nel Calendario. */
+export const shownMonth = signal<number>(Number(todayISO().slice(5, 7)));
 export const saveState = signal<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
 const daySignals = new Map<ISODate, Signal<DayBundle | null>>();
@@ -61,6 +69,12 @@ export const countdowns = signal<Countdown[]>([]);
 export const extCalendars = signal<ExtCalendar[]>([]);
 /** Contatori del diario, in ordine (punto 4 della seconda mandata). */
 export const counters = signal<Counter[]>([]);
+/** Proposte degli agenti, in ogni stato. */
+export const proposals = signal<Proposal[]>([]);
+/** Collegamenti alle note di Nodario. */
+export const links = signal<Link[]>([]);
+/** Modifiche fatte su due telefoni alla stessa cosa. */
+export const conflicts = signal<Conflict[]>([]);
 export const searchIndex = new SearchIndex();
 export const searchRev = signal(0);
 /** Parole per giorno (C3). */
@@ -93,9 +107,13 @@ export function photoById(id: string) {
 /* ---------------- Caricamento ---------------- */
 
 /** Carica subito il giorno di oggi (avvio veloce), poi tutto il resto. */
+/** Ultima versione letta o scritta di ogni giorno: serve a salvare solo ciò che è cambiato davvero. */
+const onDisk = new Map<ISODate, DayBundle | null>();
+
 export async function loadInitial() {
   const t = today.peek();
   const b = await repo.loadDay(t);
+  onDisk.set(t, b);
   if (b) daySignal(t).value = b;
   const ph = await repo.photosOn(t);
   photosSignal(t).value = ph;
@@ -109,7 +127,8 @@ export async function loadInitial() {
 const editedWhileLoading = new Set<ISODate>();
 let loadingAll = false;
 
-export async function loadAllData() {
+/** Rilegge tutto. Dopo una sincronizzazione (`fresh`) toglie anche ciò che è sparito altrove. */
+export async function loadAllData(fresh = false) {
   loadingAll = true;
   editedWhileLoading.clear();
   let all: Awaited<ReturnType<typeof repo.loadAll>>;
@@ -120,10 +139,30 @@ export async function loadAllData() {
   }
   batch(() => {
     const dates = new Set<ISODate>();
+    if (fresh) {
+      searchIndex.clear();
+      wordsByDay.clear();
+      photosById.clear();
+      for (const e of eventIndex.all()) eventIndex.remove(e.id);
+      const there = new Set(all.days.map((d) => d.date));
+      const pics = new Set(all.photos.map((p) => p.date));
+      for (const [d, s] of daySignals) {
+        if (there.has(d) || !s.peek()) continue;
+        if (editedWhileLoading.has(d) || pendingDays.has(d) || savingDays.has(d)) {
+          if (!isEmptyBundle(s.peek()!)) dates.add(d);
+          indexBundle(s.peek()!);
+        } else {
+          s.value = null;
+          onDisk.set(d, null);
+        }
+      }
+      for (const [d, s] of photoSignals) if (!pics.has(d) && s.peek().length) s.value = [];
+    }
     for (const disk of all.days) {
       const keep =
         editedWhileLoading.has(disk.date) || pendingDays.has(disk.date) || savingDays.has(disk.date);
       const b = keep ? (daySignal(disk.date).peek() ?? disk) : disk;
+      if (!keep) onDisk.set(disk.date, disk);
       daySignal(b.date).value = b;
       if (!isEmptyBundle(b)) dates.add(b.date);
       indexBundle(b);
@@ -147,7 +186,11 @@ export async function loadAllData() {
     countdowns.value = all.countdowns.sort((a, b) => a.date.localeCompare(b.date));
     counters.value = all.counters.sort((a, b) => a.order - b.order);
     extCalendars.value = all.calendars.sort((a, b) => a.createdAt - b.createdAt);
+    proposals.value = all.proposals;
+    links.value = all.links;
+    conflicts.value = all.conflicts.sort((a, b) => b.createdAt - a.createdAt);
     contentDates.value = dates;
+    loaded.value = true;
     eventsRev.value++;
     searchRev.value++;
     wordsRev.value++;
@@ -157,6 +200,7 @@ export async function loadAllData() {
 /** Svuota lo stato in memoria (dopo reset o importazione con sostituzione). */
 export function resetMemory() {
   batch(() => {
+    loaded.value = false;
     for (const s of daySignals.values()) s.value = null;
     for (const s of photoSignals.values()) s.value = [];
     photosById.clear();
@@ -167,6 +211,10 @@ export function resetMemory() {
     countdowns.value = [];
     counters.value = [];
     extCalendars.value = [];
+    proposals.value = [];
+    links.value = [];
+    conflicts.value = [];
+    onDisk.clear();
     contentDates.value = new Set();
     wordsByDay.clear();
     eventsRev.value++;
@@ -211,7 +259,13 @@ async function persistDay(date: ISODate) {
   if (!b) return;
   savingDays.add(date);
   try {
-    await repo.putDay(b);
+    const saved = await repo.putDay(b, onDisk.get(date) ?? null);
+    onDisk.set(date, saved);
+    // Se intanto era arrivato qualcosa da un altro telefono, si mostra il risultato dell'unione.
+    if (daySignal(date).peek() === b && !same(split('days', saved), split('days', b))) {
+      daySignal(date).value = saved;
+      indexBundle(saved);
+    }
     if (!pendingDays.size) saveState.value = 'saved';
   } catch (e) {
     saveState.value = 'error';
@@ -269,15 +323,21 @@ export function patchDayMeta(
   });
 }
 
+const isSection = (n: Note, kind: NoteKind, promptId?: string) => n.kind === kind && (kind !== 'answer' || n.promptId === promptId);
+const noteId = (date: ISODate, kind: NoteKind, promptId?: string) => ['n', date, kind, promptId].filter(Boolean).join(':');
+
 /** Testo di una sezione (libera, sogno, …, o risposta a una domanda guida). Crea la nota se manca. */
 export function setNoteText(date: ISODate, kind: NoteKind, text: string, promptId?: string) {
   updateDay(date, (b) => {
     const now = Date.now();
-    const idx = b.notes.findIndex((n) => n.kind === kind && (kind !== 'answer' || n.promptId === promptId));
-    const notes = [...b.notes];
-    if (idx >= 0) notes[idx] = { ...notes[idx]!, text, updatedAt: now };
+    // Due telefoni possono aver aperto la stessa sezione con due note diverse: si vedono insieme e, scrivendo, diventano una.
+    const idx = b.notes.findIndex((n) => isSection(n, kind, promptId));
+    const notes = b.notes.filter((n, i) => i === idx || !isSection(n, kind, promptId));
+    const at = idx < 0 ? -1 : notes.indexOf(b.notes[idx]!);
+    if (at >= 0) notes[at] = { ...notes[at]!, text, updatedAt: now };
     else {
-      const n: Note = { id: newId('n'), date, kind, text, createdAt: now, updatedAt: now };
+      // Identificativo sempre uguale: la stessa sezione scritta su due telefoni è una nota sola.
+      const n: Note = { id: noteId(date, kind, promptId), date, kind, text, createdAt: now, updatedAt: now };
       if (promptId) n.promptId = promptId;
       notes.push(n);
     }
@@ -286,7 +346,8 @@ export function setNoteText(date: ISODate, kind: NoteKind, text: string, promptI
 }
 
 export function noteText(b: DayBundle | null, kind: NoteKind, promptId?: string) {
-  return b?.notes.find((n) => n.kind === kind && (kind !== 'answer' || n.promptId === promptId))?.text ?? '';
+  const l = b?.notes.filter((n) => isSection(n, kind, promptId)) ?? [];
+  return l.length > 1 ? l.map((n) => n.text).filter((x) => x.trim()).join('\n\n') : (l[0]?.text ?? '');
 }
 
 /* ---------------- Impegni ---------------- */
@@ -313,9 +374,9 @@ async function persistEventChanges(res: EditResult) {
   }
 }
 
-export async function createEvent(e: Omit<CalEvent, 'id' | 'createdAt' | 'updatedAt'>): Promise<CalEvent> {
+export async function createEvent(e: Omit<CalEvent, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<CalEvent> {
   const now = Date.now();
-  const ev: CalEvent = { ...e, id: newId('e'), createdAt: now, updatedAt: now };
+  const ev: CalEvent = { ...e, id: e.id ?? newId('e'), createdAt: now, updatedAt: now };
   const res = { put: [ev], remove: [] };
   applyEventChanges(res);
   await persistEventChanges(res);
@@ -411,8 +472,8 @@ function markContent(date: ISODate, has: boolean) {
 
 /* ---------------- Entità semplici ---------------- */
 
-type Simple = 'categories' | 'places' | 'countdowns' | 'counters';
-const simpleSignals = { categories, places, countdowns, counters } as const;
+type Simple = 'categories' | 'places' | 'countdowns' | 'counters' | 'links' | 'proposals' | 'conflicts';
+const simpleSignals = { categories, places, countdowns, counters, links, proposals, conflicts } as const;
 
 export async function saveSimple<S extends Simple>(
   store: S,
@@ -420,7 +481,7 @@ export async function saveSimple<S extends Simple>(
 ) {
   const sig = simpleSignals[store] as Signal<{ id: string }[]>;
   const now = Date.now();
-  const v = { ...item, updatedAt: now };
+  const v = { ...item, updatedAt: now } as (typeof simpleSignals)[S]['value'][number] & { id: string };
   const list = sig.peek();
   sig.value = list.some((x) => x.id === v.id) ? list.map((x) => (x.id === v.id ? v : x)) : [...list, v];
   await repo.put(store, v as never);

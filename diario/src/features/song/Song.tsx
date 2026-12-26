@@ -60,7 +60,7 @@ export function SongCard({ date, song }: { date: ISODate; song: Song }) {
         </div>
       </div>
     );
-  const name = song.title ? (song.author ? `${song.title} · ${song.author}` : song.title) : null;
+  const name = song.title ? (song.author ? `${song.title}, ${song.author}` : song.title) : null;
   const service = t.song.providers[p.provider];
   return (
     <div class="song-card" data-testid="song-card" data-kind={p.provider}>

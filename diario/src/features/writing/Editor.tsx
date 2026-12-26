@@ -34,6 +34,7 @@ import { addPhotoFiles } from '../../app/services';
 import { pickFiles } from '../../platform/files';
 import { DiarioNative, isNative } from '../../platform/native';
 import { BlobImage, Layer, MoodMeter, WeatherPicker } from '../../ui/components';
+import { NoteLinks } from '../links/Links';
 import { CounterRow } from '../counters/Counters';
 import { sectionHasData, visibleSections, type SectionId } from '../../model/sections';
 
@@ -75,7 +76,6 @@ export function EditorLayer({ date }: { date: string }) {
       footer={
         <>
           <span>{t.editor.wordsToday(words.day)}</span>
-          <span aria-hidden="true">·</span>
           <span>{t.editor.wordsMonth(words.month)}</span>
           <span class="spacer" />
           <span role="status" class={state === 'error' ? 'error-text' : ''}>
@@ -201,6 +201,9 @@ export function EditorLayer({ date }: { date: string }) {
             return <DayPlaces key={id} date={date} />;
         }
       })}
+      <div class="ed-block">
+        <NoteLinks date={date} />
+      </div>
       {hiddenWithData.length > 0 && (
         <div class="ed-hidden row wrap" data-testid="hidden-sections">
           <span class="hint">{t.sections.hiddenWithData}</span>

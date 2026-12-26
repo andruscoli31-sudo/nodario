@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { fmtLong, useT } from '../../i18n';
-import { addDays, dateOf, hhmm, makeDT, minutesBetween, minutesOf, todayISO } from '../../model/dates';
+import { addDays, dateOf, daysBetween, hhmm, makeDT, minutesBetween, minutesOf, todayISO } from '../../model/dates';
 import { occurrenceAt } from '../../model/recurrence';
 import type { CalEvent, Frequency, RecurrenceRule } from '../../model/types';
 import { closeLayer, type Layer as L } from '../../app/nav';
@@ -9,6 +9,7 @@ import {
   createEvent,
   editEvent,
   eventIndex,
+  proposals,
   removeEvent,
   selected,
   settings,
@@ -22,6 +23,10 @@ import { REMINDER_CHOICES } from '../../platform/reminders';
 import { ensureNotifications } from '../../app/services';
 import { StylePicker } from '../../ui/ColorPicker';
 import type { EventStyle } from '../../model/colors';
+import type { Proposal } from '../../model/proposals';
+import { accept, asEvent } from '../../app/proposals';
+import { addLink } from '../../app/links';
+import { NoteLinks } from '../links/Links';
 
 type Props = Extract<L, { type: 'event' }>;
 
@@ -34,12 +39,18 @@ export function EventForm(p: Props) {
   const t = useT();
   const existing = p.eventId ? eventIndex.get(p.eventId) : undefined;
   const occ = existing && p.originalDate ? occurrenceAt(existing, p.originalDate) : null;
-  const init = useMemo(() => initial(p, existing, occ), []);
+  const proposal = p.proposal ? proposals.value.find((x) => x.id === p.proposal) : undefined;
+  const init = useMemo(() => initial(p, existing, occ, proposal), []);
   const [title, setTitle] = useState(init.title);
   const [date, setDate] = useState(init.date);
   const [start, setStart] = useState(init.start);
   const [end, setEnd] = useState(init.end);
-  const [nextDay, setNextDay] = useState(init.nextDay);
+  // Giorni tra inizio e fine: 0 finisce lo stesso giorno, 1 il giorno dopo…
+  const [days, setDays] = useState(init.days);
+  const [allDay, setAllDay] = useState(init.allDay);
+  const [place, setPlace] = useState(init.place);
+  const nextDay = days > 0;
+  const setNextDay = (v: boolean) => setDays(v ? Math.max(1, days) : 0);
   const [categoryId, setCategoryId] = useState<string | null>(init.categoryId);
   const [freq, setFreq] = useState<Frequency | 'none'>(init.rule?.freq ?? 'none');
   const [interval, setInterval_] = useState(init.rule?.interval ?? 1);
@@ -49,13 +60,13 @@ export function EventForm(p: Props) {
   const [style, setStyle] = useState<EventStyle | null>(init.style ?? null);
   const [error, setError] = useState('');
 
-  const startDT = makeDT(date, toMin(start));
-  const endDT = makeDT(nextDay ? addDays(date, 1) : date, toMin(end));
+  const startDT = makeDT(date, allDay ? 0 : toMin(start));
+  const endDT = allDay ? makeDT(addDays(date, days + 1), 0) : makeDT(addDays(date, days), toMin(end));
   const dur = minutesBetween(startDT, endDT);
 
   const save = async () => {
     if (dur <= 0) return setError(t.event.invalidEnd);
-    if (dur > 7 * 1440) return setError(t.event.tooLong);
+    if (dur > (allDay ? 60 : 7) * 1440) return setError(t.event.tooLong);
     const rule: RecurrenceRule | undefined =
       freq === 'none'
         ? undefined
@@ -67,12 +78,37 @@ export function EventForm(p: Props) {
       end: endDT,
       categoryId,
       reminders: [...reminders].sort((a, b) => a - b),
+      allDay,
+      place: place.trim(),
     };
     // primo impegno con un promemoria: è la prima funzione che ha bisogno delle notifiche
     if (data.reminders.length && !settings.peek().notifAsked)
       void ensureNotifications({ remindersEnabled: true });
+    if (proposal) {
+      const { allDay: _a, place: _p, ...rest } = data;
+      const base = asEvent(proposal);
+      closeLayer();
+      await accept([proposal], {
+        ...base,
+        ...rest,
+        allDay: allDay || undefined,
+        place: data.place || undefined,
+        rule,
+        ...(style ? { style } : {}),
+      });
+      selected.value = date;
+      return;
+    }
     if (!existing) {
-      await createEvent({ ...data, ...(rule ? { rule } : {}), ...(style ? { style } : {}) });
+      const { allDay: _a, place: _p, ...rest } = data;
+      const ev = await createEvent({
+        ...rest,
+        ...(allDay ? { allDay } : {}),
+        ...(data.place ? { place: data.place } : {}),
+        ...(rule ? { rule } : {}),
+        ...(style ? { style } : {}),
+      });
+      if (p.note) await addLink(p.note, { eventId: ev.id });
       selected.value = date;
       toast(t.event.saved, 'ok');
       closeLayer();
@@ -118,11 +154,11 @@ export function EventForm(p: Props) {
 
   return (
     <Layer
-      title={existing ? t.event.edit : t.event.new}
+      title={existing ? t.event.edit : proposal ? t.proposals.editTitle : t.event.new}
       closeIcon="x"
       actions={
         <button type="button" class="btn btn-primary" onClick={() => void save()} data-testid="event-save">
-          {t.common.save}
+          {proposal ? t.proposals.accept : t.common.save}
         </button>
       }
       footer={
@@ -153,6 +189,27 @@ export function EventForm(p: Props) {
             data-testid="event-title"
           />
         </label>
+        {existing?.origin && (
+          <p class="origin">
+            <Icon name="bot" size={18} />
+            <span>
+              {existing.origin.direct ? t.event.addedBy(existing.origin.agent) : t.event.fromAgent(existing.origin.agent)}
+              {existing.origin.source && `. ${existing.origin.source}`}
+            </span>
+          </p>
+        )}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={allDay}
+            onChange={(e) => {
+              setAllDay((e.target as HTMLInputElement).checked);
+              setDays(0);
+            }}
+            data-testid="event-allday"
+          />
+          <span>{t.event.allDay}</span>
+        </label>
         <label class="field">
           <span>{t.event.date}</span>
           <input
@@ -163,6 +220,23 @@ export function EventForm(p: Props) {
             onInput={(e) => setDate((e.target as HTMLInputElement).value || date)}
           />
         </label>
+        {(allDay || days > 1) && (
+          <label class="field">
+            <span>{t.event.lastDay}</span>
+            <input
+              class="input"
+              type="date"
+              min={date}
+              value={addDays(date, days)}
+              data-testid="event-lastday"
+              onInput={(e) => {
+                const v = (e.target as HTMLInputElement).value;
+                if (v) setDays(Math.max(0, daysBetween(date, v)));
+              }}
+            />
+          </label>
+        )}
+        {!allDay && (<>
         <div class="row">
           <label class="field" style={{ flex: 1 }}>
             <span>{t.event.start}</span>
@@ -177,11 +251,11 @@ export function EventForm(p: Props) {
                 const v = (e.target as HTMLInputElement).value;
                 if (!v) return;
                 // mantiene la durata spostando la fine
-                const d = toMin(end) + (nextDay ? 1440 : 0) - toMin(start);
+                const d = toMin(end) + days * 1440 - toMin(start);
                 const ne = toMin(v) + (d > 0 ? d : 60);
                 setStart(v);
                 setEnd(hhmm(ne % 1440));
-                setNextDay(ne >= 1440);
+                setDays(Math.floor(ne / 1440));
               }}
             />
           </label>
@@ -213,14 +287,26 @@ export function EventForm(p: Props) {
           />
           <span>
             {t.event.endsNextDay}
-            {nextDay && <span class="hint"> · {fmtLong(addDays(date, 1))}</span>}
+            {nextDay && <span class="hint">, {fmtLong(addDays(date, days))}</span>}
           </span>
         </label>
+        </>)}
         {error && (
-          <p class="error" role="alert">
+          <p class="error-text" role="alert">
             {error}
           </p>
         )}
+        <label class="field">
+          <span>{t.event.place}</span>
+          <input
+            {...PROSE}
+            class="input"
+            value={place}
+            placeholder={t.event.placePlaceholder}
+            onInput={(e) => setPlace((e.target as HTMLInputElement).value)}
+            data-testid="event-place"
+          />
+        </label>
         <fieldset class="plain">
           <legend class="label">{t.event.category}</legend>
           <div class="row wrap">
@@ -322,22 +408,35 @@ export function EventForm(p: Props) {
             onInput={(e) => setNote((e.target as HTMLTextAreaElement).value)}
           />
         </label>
+        {existing && <NoteLinks eventId={existing.id} />}
+        {p.note && (
+          <p class="origin">
+            <Icon name="note" size={18} />
+            <span>{t.links.willLink(p.note.title)}</span>
+          </p>
+        )}
         <button type="submit" hidden />
       </form>
     </Layer>
   );
 }
 
-function initial(p: Props, ev: CalEvent | undefined, occ: ReturnType<typeof occurrenceAt>) {
+/** Giorni tra inizio e fine; per gli impegni di un giorno intero la fine è la mezzanotte dopo. */
+const spanOf = (s: string, e: string, allDay?: boolean) => Math.max(0, daysBetween(dateOf(s), dateOf(e)) - (allDay ? 1 : 0));
+
+function initial(p: Props, own: CalEvent | undefined, occ: ReturnType<typeof occurrenceAt>, proposal?: Proposal) {
+  const ev = own ?? (proposal ? asEvent(proposal) : undefined);
   if (ev) {
     const s = occ?.start ?? ev.start;
     const e = occ?.end ?? ev.end;
     return {
       title: occ?.title ?? ev.title,
       date: dateOf(s),
-      start: hhmm(minutesOf(s)),
-      end: hhmm(minutesOf(e)),
-      nextDay: dateOf(e) > dateOf(s),
+      start: ev.allDay ? '09:00' : hhmm(minutesOf(s)),
+      end: ev.allDay ? '10:00' : hhmm(minutesOf(e)),
+      days: spanOf(s, e, occ?.allDay ?? ev.allDay),
+      allDay: !!(occ?.allDay ?? ev.allDay),
+      place: occ?.place ?? ev.place ?? '',
       categoryId: occ?.categoryId ?? ev.categoryId,
       style: occ ? occ.style : ev.style,
       rule: ev.rule,
@@ -351,7 +450,9 @@ function initial(p: Props, ev: CalEvent | undefined, occ: ReturnType<typeof occu
       date: dateOf(p.prefill.start),
       start: hhmm(minutesOf(p.prefill.start)),
       end: hhmm(minutesOf(p.prefill.end)),
-      nextDay: dateOf(p.prefill.end) > dateOf(p.prefill.start),
+      days: spanOf(p.prefill.start, p.prefill.end),
+      allDay: false,
+      place: '',
       categoryId: null,
       style: undefined as EventStyle | undefined,
       rule: p.prefill.rule,
@@ -364,11 +465,13 @@ function initial(p: Props, ev: CalEvent | undefined, occ: ReturnType<typeof occu
   const sm = p.startMin ?? Math.min(22 * 60, (now.getHours() + 1) * 60);
   const em = sm + 60;
   return {
-    title: p.prefill?.title ?? '',
+    title: p.prefill?.title ?? p.note?.title ?? '',
     date,
     start: hhmm(sm),
     end: hhmm(em % 1440),
-    nextDay: em >= 1440,
+    days: em >= 1440 ? 1 : 0,
+    allDay: false,
+    place: '',
     categoryId: null as string | null,
     style: undefined as EventStyle | undefined,
     rule: undefined as RecurrenceRule | undefined,

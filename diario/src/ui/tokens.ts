@@ -1,48 +1,67 @@
 /**
- * Token di design «Carta e inchiostro» — unica fonte dei colori (DESIGN-SYSTEM.md).
+ * Token di design «Almanacco» — unica fonte dei colori (docs/diario/DESIGN.md).
+ * Ogni mese ha la sua tinta, come nei calendari da parete: da quella nascono sfondo, linee e testi.
  * Le variabili CSS vengono generate da qui (applyTokens) e il test tests/unit/contrast.test.ts
- * verifica il contrasto WCAG AA su questi stessi valori.
+ * verifica il contrasto WCAG AA su tutti i dodici mesi, in chiaro e in scuro.
  */
 
 export interface Palette {
-  paper: string; // carta: sfondo
-  surface: string; // superficie: fogli, schede, editor
-  ink: string; // inchiostro: testo principale
-  inkSoft: string; // inchiostro-tenue: testo secondario
-  line: string; // linea: divisori
-  accent: string; // accento: azione principale, data, selezione
-  onAccent: string; // testo sopra l'accento
-  blue: string; // blu-inchiostro: link, impegni, informazioni
+  dark: boolean;
+  paper: string; // sfondo, della stessa famiglia della tinta
+  surface: string; // fogli, schede, editor
+  ink: string; // testo principale
+  inkSoft: string; // testo secondario
+  line: string; // divisori e fondini
+  accent: string; // tinta del mese: banda del foglio, numero, selezione, azione principale
+  onAccent: string; // testo sopra la tinta
+  blue: string; // link e informazioni
   danger: string;
   shadow: string;
 }
 
-export const LIGHT: Palette = {
-  paper: '#F7F2E9',
-  surface: '#FFFDF8',
-  ink: '#23212B',
-  inkSoft: '#6E6A60',
-  line: '#E4DCCB',
-  // Specifica: #C8553D (3,9:1 sulla carta, sotto AA). Scurito per AA sul testo piccolo: vedi DECISIONS D18.
-  accent: '#B04832',
-  onAccent: '#FFFFFF',
-  blue: '#3D5A80',
-  danger: '#A63A2B',
-  shadow: '35, 33, 43',
-};
+/** Da gennaio a dicembre: ghiaccio, viola di carnevale, prato, ciliegio, bosco, albicocca, mare, grano, uva, zucca, nebbia, abete. */
+export const MONTHS = [
+  '#2B5C9E', '#7C3F8C', '#4A7318', '#B03A6B', '#1F7A3A', '#A65300',
+  '#0B6A94', '#806200', '#8C3B4A', '#A8470F', '#5B4B8A', '#12694F',
+] as const;
 
-export const DARK: Palette = {
-  paper: '#1B1A17',
-  surface: '#252420',
-  ink: '#EDE7DC',
-  inkSoft: '#A8A196',
-  line: '#3A372F',
-  accent: '#E07A5F',
-  onAccent: '#1B1A17',
-  blue: '#8AA4C8',
-  danger: '#F08A78',
-  shadow: '0, 0, 0',
-};
+/** Colore riservato a «Scrivi»: resta uguale tutto l'anno. */
+export const WRITE = '#BF4326';
+/** Ciò che attende una decisione. */
+export const WAIT = { light: { bg: '#FFE9B8', ink: '#4A3200' }, dark: { bg: '#4D3A10', ink: '#FFE3A3' } } as const;
+
+export function palette(month: number, dark: boolean): Palette {
+  const m = MONTHS[(((month - 1) % 12) + 12) % 12]!;
+  if (dark) {
+    const accent = mix(m, '#FFFFFF', 0.42);
+    return {
+      dark,
+      paper: mix(m, '#121314', 0.13),
+      surface: mix(m, '#1D1F21', 0.17),
+      ink: mix(m, '#F4F4F2', 0.06),
+      inkSoft: mix(m, '#BDC2C0', 0.12),
+      line: mix(m, '#34383A', 0.3),
+      accent,
+      onAccent: '#121314',
+      blue: '#9DBCEB',
+      danger: '#FF9C8A',
+      shadow: '0, 0, 0',
+    };
+  }
+  return {
+    dark,
+    paper: mix(m, '#FFFFFF', 0.095),
+    surface: '#FFFFFF',
+    ink: mix(m, '#17191C', 0.16),
+    inkSoft: mix(m, '#50555A', 0.22),
+    line: mix(m, '#FFFFFF', 0.21),
+    accent: m,
+    onAccent: '#FFFFFF',
+    blue: '#2A549C',
+    danger: '#A6291B',
+    shadow: hex(mix(m, '#1A1C20', 0.4)).join(', '),
+  };
+}
 
 /**
  * Umore (1 = pessimo … 5 = ottimo): nero, rosso, grigio neutro, verde chiaro, verde (D32).
@@ -57,7 +76,7 @@ export const MOOD_COLORS = MOOD_LIGHT;
 /** Simboli dei livelli, leggibili senza colore. */
 export const MOOD_SYMBOLS = ['−−', '−', '=', '+', '++'] as const;
 
-export const moodPalette = (p: Palette): readonly string[] => (p === DARK ? MOOD_DARK : MOOD_LIGHT);
+export const moodPalette = (p: Palette): readonly string[] => (p.dark ? MOOD_DARK : MOOD_LIGHT);
 
 /** Bordo che rende visibile il pallino quando il colore si confonde con la superficie (< 3:1). */
 export function moodRing(p: Palette, level: number): string {
@@ -88,8 +107,7 @@ export const CATEGORY_COLORS = [
 ] as const;
 
 export const FONT_SERIF = "'Fraunces Variable', 'Fraunces', Georgia, 'Times New Roman', serif";
-export const FONT_SANS =
-  "'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+export const FONT_SANS = "'Overpass Variable', 'Overpass', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 /** Mescola due colori esadecimali (p = quota del primo). */
 export function mix(a: string, b: string, p: number): string {
@@ -110,10 +128,14 @@ function hex(h: string) {
 }
 
 /** Tinta dell'umore per lo sfondo delle celle del calendario (testo in inchiostro sopra). */
-export const moodTint = (p: Palette, level: number) => mix(moodPalette(p)[level - 1]!, p.surface, 0.42);
+export const moodTint = (p: Palette, level: number) => mix(moodPalette(p)[level - 1]!, p.surface, p.dark ? 0.38 : 0.42);
 
 function vars(p: Palette): string {
+  const w = p.dark ? WAIT.dark : WAIT.light;
   const v: Record<string, string> = {
+    '--write': WRITE,
+    '--wait': w.bg,
+    '--wait-ink': w.ink,
     '--paper': p.paper,
     '--surface': p.surface,
     '--ink': p.ink,
@@ -121,12 +143,18 @@ function vars(p: Palette): string {
     '--line': p.line,
     '--accent': p.accent,
     '--on-accent': p.onAccent,
-    '--accent-soft': mix(p.accent, p.surface, 0.1),
+    '--accent-soft': mix(p.accent, p.surface, 0.11),
     '--blue': p.blue,
     '--blue-soft': mix(p.blue, p.surface, 0.1),
     '--danger': p.danger,
     '--shadow-rgb': p.shadow,
   };
+  // Le dodici tinte dell'almanacco, tutte insieme: ogni strumento ha la sua.
+  MONTHS.forEach((_, i) => {
+    const q = palette(i + 1, p.dark);
+    v[`--m${i + 1}`] = q.accent;
+    v[`--m${i + 1}-on`] = q.onAccent;
+  });
   moodPalette(p).forEach((c, i) => {
     v[`--mood-${i + 1}`] = c;
     v[`--mood-${i + 1}-tint`] = moodTint(p, i + 1);
@@ -138,26 +166,24 @@ function vars(p: Palette): string {
     .join('');
 }
 
-export function tokensCSS(): string {
-  return `:root{${vars(LIGHT)}color-scheme:light;--font-serif:${FONT_SERIF};--font-sans:${FONT_SANS}}
-:root[data-theme="dark"]{${vars(DARK)}color-scheme:dark}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${vars(DARK)}color-scheme:dark}}`;
+export function tokensCSS(month: number, dynamic?: { light: string; dark: string } | null): string {
+  const of = (dark: boolean) => {
+    const p = palette(month, dark);
+    return vars(dynamic ? { ...p, accent: dark ? dynamic.dark : dynamic.light } : p);
+  };
+  return `:root{${of(false)}color-scheme:light;--font-serif:${FONT_SERIF};--font-sans:${FONT_SANS}}
+:root[data-theme="dark"]{${of(true)}color-scheme:dark}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${of(true)}color-scheme:dark}}`;
 }
 
-export function applyTokens(dynamicAccent?: { light: string; dark: string } | null) {
+export function applyTokens(month: number, dynamic?: { light: string; dark: string } | null) {
   let el = document.getElementById('diario-tokens') as HTMLStyleElement | null;
   if (!el) {
     el = document.createElement('style');
     el.id = 'diario-tokens';
     document.head.prepend(el);
   }
-  let css = tokensCSS();
-  if (dynamicAccent) {
-    css += `:root{--accent:${dynamicAccent.light};--accent-soft:${mix(dynamicAccent.light, LIGHT.surface, 0.1)}}
-:root[data-theme="dark"]{--accent:${dynamicAccent.dark};--accent-soft:${mix(dynamicAccent.dark, DARK.surface, 0.1)}}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--accent:${dynamicAccent.dark};--accent-soft:${mix(dynamicAccent.dark, DARK.surface, 0.1)}}}`;
-  }
-  el.textContent = css;
+  el.textContent = tokensCSS(month, dynamic);
 }
 
 /* Contrasto WCAG */

@@ -28,3 +28,8 @@ details > summary {
   color: var(--danger);
   margin: 0;
 }
+
+.compare td.less {
+  color: var(--danger);
+  font-weight: 750;
+}

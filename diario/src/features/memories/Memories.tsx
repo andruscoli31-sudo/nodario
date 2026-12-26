@@ -68,7 +68,7 @@ export function storeSources(): MemorySources {
     song: (d) => {
       const s = daySignal(d).peek()?.day?.song;
       if (!s) return null;
-      const title = s.title ? (s.author ? `${s.title} · ${s.author}` : s.title) : (s.text ?? s.url);
+      const title = s.title ? (s.author ? `${s.title}, ${s.author}` : s.title) : (s.text ?? s.url);
       return { url: s.url ?? s.text ?? '', ...(title ? { title } : {}) };
     },
   };
@@ -193,7 +193,7 @@ function MemoryCard({ m, pinned }: { m: Memory; pinned: boolean }) {
       >
         {m.kind === 'photo' && <BlobImage blobKey={m.thumbKey} alt={m.caption ?? ''} class="memory-img" />}
         <span class="memory-when">
-          <b>{when}</b> · {fmtMedium(m.date)}
+          <b>{when}</b>, {fmtMedium(m.date)}
         </span>
         <MemoryBody m={m} />
       </button>
@@ -224,7 +224,7 @@ function MemoryBody({ m }: { m: Memory }) {
         <span class="memory-text memory-line">
           <Icon name="calendar" size={18} />
           <span>
-            {m.title} · {m.time}
+            {m.title}, {m.time}
           </span>
         </span>
       );

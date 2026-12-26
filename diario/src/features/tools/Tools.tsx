@@ -39,6 +39,9 @@ import { newId } from '../../model/ids';
 import { CATEGORY_COLORS } from '../../ui/tokens';
 import { BarChart, HBars, LineChart } from '../../ui/charts';
 import { CountersTool } from '../counters/Counters';
+import { pending } from '../../app/proposals';
+import { server } from '../../app/sync';
+import { PasteProposals, Proposals } from '../proposals/Proposals';
 import { SectionsTool } from '../settings/Sections';
 import { ExtCalendarsTool } from '../calendars/ExtCalendars';
 import { fmtCounter, roundValue } from '../../model/counters';
@@ -50,6 +53,9 @@ import './tools.css';
 import { PROSE } from '../../ui/textinput';
 
 const PlacesTool = lazy(() => import('../places/Places').then((m) => ({ default: m.PlacesTool })));
+const SyncTool = lazy(() => import('../sync/Sync').then((m) => ({ default: m.SyncTool })));
+const AgentsTool = lazy(() => import('../sync/Agents').then((m) => ({ default: m.AgentsTool })));
+const ConflictsTool = lazy(() => import('../sync/Conflicts').then((m) => ({ default: m.ConflictsTool })));
 const YearReport = lazy(() => import('./YearReport').then((m) => ({ default: m.YearReport })));
 const DataTool = lazy(() => import('../data/Data').then((m) => ({ default: m.DataTool })));
 const SettingsTool = lazy(() => import('../settings/Settings').then((m) => ({ default: m.SettingsTool })));
@@ -96,45 +102,53 @@ export function ToolsPage() {
     .map(({ tag }) => tag)
     .join(' ');
 
-  const items: { name: ToolName; icon: IconName; title: string; preview: string }[] = [
-    { name: 'stats', icon: 'chart', title: t.tools.stats, preview: t.tools.statsPreview(daysThisYear) },
+  const items: { name: ToolName; icon: IconName; title: string; preview: string; month?: number }[] = [
+    { name: 'proposals', icon: 'inbox', title: t.proposals.title, preview: t.proposals.preview(pending.value.length) },
+    { name: 'stats', month: 1, icon: 'chart', title: t.tools.stats, preview: t.tools.statsPreview(daysThisYear) },
     {
       name: 'insights',
+      month: 2,
       icon: 'chartLine',
       title: t.tools.insights,
       preview: t.tools.insightsPreview(mood30),
     },
-    { name: 'summary', icon: 'book', title: t.tools.summary, preview: t.tools.summaryPreview(weekWords) },
-    { name: 'year', icon: 'sparkles', title: t.tools.year, preview: t.tools.yearPreview(y) },
+    { name: 'summary', month: 7, icon: 'book', title: t.tools.summary, preview: t.tools.summaryPreview(weekWords) },
+    { name: 'year', month: 10, icon: 'sparkles', title: t.tools.year, preview: t.tools.yearPreview(y) },
     {
       name: 'countdowns',
+      month: 4,
       icon: 'hourglass',
       title: t.tools.countdowns,
       preview: nextCd
-        ? `${nextCd.name} · ${t.today.countdownDays(daysBetween(today.value, nextCd.date))}`
+        ? `${nextCd.name} ${t.today.countdownDays(daysBetween(today.value, nextCd.date))}`
         : t.tools.countdownsEmpty,
     },
     {
       name: 'counters',
+      month: 8,
       icon: 'plus',
       title: t.counters.tool,
       preview: t.counters.preview(counters.value.filter((c) => c.active).length),
     },
-    { name: 'hashtags', icon: 'hash', title: t.tools.hashtags, preview: t.tools.hashtagsPreview(tags) },
+    { name: 'hashtags', month: 11, icon: 'hash', title: t.tools.hashtags, preview: t.tools.hashtagsPreview(tags) },
     {
       name: 'places',
+      month: 5,
       icon: 'map',
       title: t.tools.places,
       preview: t.tools.placesPreview(places.value.length),
     },
     {
       name: 'categories',
+      month: 6,
       icon: 'tag',
       title: t.tools.categories,
       preview: t.categories.preview(categories.value.length),
     },
-    { name: 'data', icon: 'database', title: t.tools.data, preview: t.tools.dataPreview(t.data.export) },
-    { name: 'settings', icon: 'settings', title: t.tools.settings, preview: t.tools.settingsPreview },
+    { name: 'sync', month: 7, icon: 'server', title: t.sync.title, preview: t.sync.preview(!!server.value) },
+    { name: 'agents', month: 2, icon: 'bot', title: t.agents.title, preview: t.agents.preview },
+    { name: 'data', month: 12, icon: 'database', title: t.tools.data, preview: t.tools.dataPreview(t.data.export) },
+    { name: 'settings', month: 9, icon: 'settings', title: t.tools.settings, preview: t.tools.settingsPreview },
   ];
   return (
     <div class="page-inner">
@@ -148,6 +162,8 @@ export function ToolsPage() {
             icon={i.icon}
             title={i.title}
             preview={i.preview}
+            month={i.month}
+            name={i.name}
             onClick={() => openLayer({ type: 'tool', name: i.name })}
           />
         ))}
@@ -161,6 +177,11 @@ export function ToolsPage() {
 export function ToolLayer({ name, arg }: Extract<L, { type: 'tool' }>) {
   const t = useT();
   const titles: Record<ToolName, string> = {
+    proposals: t.proposals.title,
+    paste: t.proposals.paste,
+    sync: t.sync.title,
+    agents: t.agents.title,
+    conflicts: t.conflicts.title,
     stats: t.tools.stats,
     insights: t.tools.insights,
     summary: t.tools.summary,
@@ -178,6 +199,11 @@ export function ToolLayer({ name, arg }: Extract<L, { type: 'tool' }>) {
     changelog: t.settings.changelog,
   };
   const body: Record<ToolName, () => JSX.Element> = {
+    proposals: () => <Proposals id={arg} />,
+    paste: () => <PasteProposals />,
+    sync: () => <SyncTool />,
+    agents: () => <AgentsTool />,
+    conflicts: () => <ConflictsTool />,
     stats: () => <Stats />,
     insights: () => <Insights />,
     summary: () => <SummaryTool />,
@@ -271,7 +297,7 @@ function Stats() {
               label: c.name,
               value: c.minutes,
               color: c.color,
-              text: `${t.common.hours(c.minutes / 60)} · ${t.common.events(c.count)}`,
+              text: `${t.common.hours(c.minutes / 60)}, ${t.common.events(c.count)}`,
             }))}
           />
         ) : (
@@ -309,7 +335,7 @@ function CounterStats({ from, to }: { from: string; to: string }) {
             <Tile
               key={c.id}
               v={fmtCounter(sum, c.unit, t.locale)}
-              k={`${c.name} · ${t.counters.perDay(fmtCounter(roundValue(sum / n), '', t.locale))}`}
+              k={`${c.name}, ${t.counters.perDay(fmtCounter(roundValue(sum / n), '', t.locale))}`}
             />
           ))}
         </div>
@@ -655,7 +681,7 @@ function Countdowns() {
                 <span class="grow stack" style={{ gap: '2px' }}>
                   <b>{c.name}</b>
                   <span class="hint">
-                    {fmtLong(c.date)} · {n >= 0 ? t.countdowns.missing : t.countdowns.passed}
+                    {fmtLong(c.date)}, {n >= 0 ? t.countdowns.missing : t.countdowns.passed}
                   </span>
                 </span>
                 <button

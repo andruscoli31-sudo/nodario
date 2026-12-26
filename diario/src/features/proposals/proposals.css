@@ -1,0 +1,246 @@
+.proposals .segmented {
+  margin-bottom: 14px;
+}
+.prop-tools {
+  margin-bottom: 12px;
+}
+.tickets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin: 18px 4px 6px;
+}
+.group-head h3 {
+  flex: 1 1 12rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.ticket-wrap {
+  position: relative;
+  border-radius: 18px;
+  touch-action: pan-y;
+}
+.ticket-wrap.yes {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ticket-wrap.no {
+  background: var(--ink-soft);
+  color: var(--paper);
+}
+.swipe-label {
+  position: absolute;
+  inset: 0 20px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+}
+.no .swipe-label {
+  justify-content: flex-end;
+}
+/* Biglietto: matrice con la data, linea tratteggiata, contenuto */
+.ticket {
+  position: relative;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 18px;
+}
+.ticket.chosen {
+  outline: 3px solid var(--accent);
+}
+.stub {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: 14px 4px;
+  border-right: 2px dashed var(--line);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: center;
+}
+.stub b {
+  font-family: var(--font-serif);
+  font-size: 2.375rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--accent);
+}
+.stub strong {
+  margin-top: 6px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.ticket-body {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 12px 14px;
+  position: relative;
+}
+.ticket-open {
+  display: grid;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.ticket-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.ticket-title.struck {
+  text-decoration: line-through;
+}
+.ticket-place {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.ticket-source {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.change {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0 -2px;
+}
+.ticket-actions .btn {
+  padding-inline: 10px;
+  gap: 5px;
+}
+.ticket-actions .btn:not(.btn-primary, .btn-ghost) {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.pick {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+}
+.ticket:has(.pick) .ticket-open {
+  padding-right: 34px;
+}
+.ticket.quiet .stub b {
+  color: var(--ink-soft);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.state.accepted {
+  color: var(--accent);
+}
+.choose-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 16px -16px -16px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.center {
+  text-align: center;
+  margin: 14px 0;
+}
+.paste-btn {
+  margin-top: 8px;
+}
+.nothing {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.nothing p {
+  margin: 0;
+  color: var(--ink-soft);
+  max-width: 34ch;
+}
+.nothing h3 {
+  font-size: 1.1875rem;
+}
+.nothing-icon {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 24px 24px 8px 24px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ticket-when {
+  margin: 0;
+  display: grid;
+}
+.ticket-when::first-letter {
+  text-transform: uppercase;
+}
+.ticket-when span {
+  font-weight: 700;
+}
+.facts {
+  margin: 0;
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  padding: 4px 16px;
+}
+.facts > div {
+  padding: 10px 0 8px;
+}
+.facts > div + div {
+  border-top: 1px solid var(--line);
+}
+.facts dt {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+.facts dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.found li {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.found span {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}

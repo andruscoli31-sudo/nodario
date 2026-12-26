@@ -1,38 +1,32 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const executablePath = process.env.PW_CHROMIUM ?? undefined;
+// Le prove calcolano «oggi» anche fuori dal browser: stesso fuso, o a mezzanotte non tornano.
+process.env.TZ = 'Europe/Rome';
 
+const port = Number(process.env.PORT ?? 4173);
+const dist = process.env.DIST ?? '../app/dist/diario';
+
+/** Il Diario compilato (`npm run build -w diario`), su un telefono emulato. Ogni prova ha il suo archivio. */
 export default defineConfig({
-  testDir: 'tests',
-  testMatch: ['e2e/**/*.spec.ts', 'e2e-legacy/**/*.spec.ts'],
-  timeout: 90_000,
-  fullyParallel: false,
-  workers: 1,
+  testDir: 'tests/e2e',
+  timeout: 45_000,
+  expect: { timeout: 6000 },
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
   reporter: [['list']],
   use: {
+    ...devices['Pixel 7'],
+    baseURL: `http://localhost:${port}`,
     trace: 'off',
+    actionTimeout: 8000,
     locale: 'it-IT',
     timezoneId: 'Europe/Rome',
-    launchOptions: executablePath ? { executablePath } : {},
+    launchOptions: process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
   },
   projects: [
-    {
-      name: 'legacy',
-      testMatch: 'e2e-legacy/**/*.spec.ts',
-      use: { ...devices['Pixel 7'], baseURL: 'http://localhost:4174' },
-    },
-    {
-      name: 'v5-mobile',
-      testMatch: 'e2e/**/*.spec.ts',
-      use: { ...devices['Pixel 7'], baseURL: 'http://localhost:4173' },
-    },
+    { name: 'telefono', testIgnore: 'perf.spec.ts' },
+    // Le misure vanno da sole, dopo le altre.
+    { name: 'misure', testMatch: 'perf.spec.ts', dependencies: ['telefono'] },
   ],
-  webServer: [
-    { command: 'npx vite preview --port 4173 --strictPort', port: 4173, reuseExistingServer: true },
-    {
-      command: 'npx vite legacy --port 4174 --strictPort --config tools/vite.legacy.config.ts',
-      port: 4174,
-      reuseExistingServer: true,
-    },
-  ],
+  webServer: { command: `npx vite preview --outDir ${dist} --port ${port} --strictPort`, port, reuseExistingServer: true },
 });

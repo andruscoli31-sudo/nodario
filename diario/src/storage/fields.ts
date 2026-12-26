@@ -20,7 +20,13 @@ export interface Bundle {
 
 export const DEL = '_del';
 /** Campi che non generano conflitti: date di servizio, eliminazione, contributi dei contatori. */
-export const isSilent = (f: string) => f === 'at' || f === 'd.at' || f === DEL || f.startsWith('c.');
+export const isSilent = (f: string, store?: StoreName) =>
+  f === 'at' ||
+  f === 'd.at' ||
+  f === DEL ||
+  f.startsWith('c.') ||
+  // Un calendario esterno si aggiorna da solo su ogni telefono: contano solo le scelte della persona.
+  (store === 'calendars' && !['name', 'color', 'visible', 'hidden'].includes(f));
 
 export function split(store: StoreName, v: unknown): Fields {
   const out: Fields = {};

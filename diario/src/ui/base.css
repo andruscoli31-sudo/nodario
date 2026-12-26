@@ -1,4 +1,4 @@
-/* Base «Carta e inchiostro». I colori arrivano da tokens.ts (variabili CSS). */
+/* Base «Almanacco». I colori arrivano da tokens.ts (variabili CSS) e cambiano con il mese. */
 :root {
   --r-sm: 10px;
   --r-md: 14px;
@@ -53,7 +53,6 @@ body {
   line-height: 1.5;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
-  font-feature-settings: 'cv11', 'ss01';
 }
 #app {
   height: 100%;
@@ -75,9 +74,8 @@ img {
 h1,
 h2,
 h3 {
-  font-family: var(--font-serif);
-  font-optical-sizing: auto;
-  font-weight: 560;
+  font-weight: 750;
+  letter-spacing: -0.015em;
   margin: 0;
   line-height: 1.2;
 }
@@ -114,12 +112,13 @@ h3 {
   gap: var(--s-2);
   min-height: var(--tap);
   min-width: var(--tap);
-  padding: 0 var(--s-4);
-  border-radius: var(--r-pill);
+  /* Overpass poggia un po' in alto: due punti sopra lo rimettono al centro */
+  padding: 2px var(--s-4) 0;
+  border-radius: 13px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font-weight: 560;
+  font-weight: 650;
   font-size: 0.9375rem;
   text-decoration: none;
   transition:
@@ -148,6 +147,11 @@ h3 {
   border-color: transparent;
   color: var(--accent);
 }
+.btn-wait {
+  background: var(--wait);
+  border-color: transparent;
+  color: var(--wait-ink);
+}
 .btn-danger {
   color: var(--danger);
   border-color: var(--line);
@@ -158,7 +162,6 @@ h3 {
 .btn-icon {
   padding: 0;
   width: var(--tap);
-  border-radius: 50%;
 }
 .btn svg,
 .icon {
@@ -187,7 +190,7 @@ h3 {
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 4px 12px;
+  padding: 5px 12px 3px;
   border-radius: var(--r-pill);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -235,7 +238,7 @@ select.input,
 textarea.input {
   width: 100%;
   min-height: var(--tap);
-  padding: 10px 12px;
+  padding: 12px 12px 8px;
   border: 1px solid var(--ink-soft);
   border-radius: var(--r-md);
   background: var(--surface);
@@ -286,17 +289,16 @@ textarea.input {
 /* ---------- Schede e sezioni ---------- */
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--r-lg);
   padding: var(--s-4);
 }
 .section-title {
   font-family: var(--font-sans);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  font-weight: 650;
+  font-size: 1.1875rem;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  font-weight: 750;
   margin: var(--s-5) var(--s-1) var(--s-2);
 }
 .empty {
@@ -372,16 +374,13 @@ textarea.input {
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-2);
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
   min-height: 56px;
 }
 .layer-head h2 {
   flex: 1;
-  text-align: center;
-  font-size: 1.0625rem;
-  font-family: var(--font-sans);
-  font-weight: 650;
+  text-align: left;
+  font-size: 1.25rem;
+  outline-offset: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -413,7 +412,7 @@ textarea.input {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(20, 18, 14, 0.5);
+  background: rgba(var(--shadow-rgb), 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -532,13 +531,15 @@ textarea.input {
 }
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
   min-height: 56px;
 }
 .page-head h1 {
-  flex: 1;
-  font-size: 1.5rem;
+  flex: 1 1 auto;
+  font-size: 1.75rem;
+  font-weight: 800;
 }
 
 .bottom-nav {
@@ -549,8 +550,7 @@ textarea.input {
   z-index: 40;
   height: calc(var(--nav-h) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--surface);
   border-top: 1px solid var(--line);
   display: grid;
   grid-template-columns: 1fr 1fr 76px 1fr 1fr;
@@ -575,8 +575,9 @@ textarea.input {
   background: none;
   border: 0;
   color: var(--ink-soft);
-  font-size: 0.75rem;
-  font-weight: 560;
+  /* Cinque voci in fila: oltre questa misura la parola uscirebbe dallo schermo. */
+  font-size: min(0.75rem, 3.55vw);
+  font-weight: 600;
 }
 .bottom-nav .tab[aria-current='page'] {
   color: var(--accent);
@@ -586,14 +587,14 @@ textarea.input {
 }
 .write-btn {
   justify-self: center;
-  width: 60px;
-  height: 60px;
-  margin-top: -22px;
-  border-radius: 50%;
+  width: 64px;
+  height: 62px;
+  margin-top: -24px;
+  border-radius: 20px 20px 7px 20px; /* un foglietto con l'angolo in basso */
   border: 0;
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: var(--shadow-2);
+  background: var(--write);
+  color: #fff;
+  box-shadow: 0 0 0 5px var(--paper), 0 8px 18px -6px rgba(var(--shadow-rgb), 0.5);
   display: flex;
   flex-direction: column;
   align-items: center;

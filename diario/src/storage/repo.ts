@@ -12,6 +12,7 @@ import type {
   Settings,
   Snapshot,
 } from '../model/types';
+import { SCHEMA_VERSION } from '../model/types';
 import { withDefaults } from '../model/settings';
 import type { ExtCalendar } from '../model/extcal';
 import type { Proposal } from '../model/proposals';
@@ -39,6 +40,7 @@ import {
   type Stmt,
   type StoreName,
 } from './db';
+import { roundValue } from '../model/counters';
 import { DEL, countOn, isSilent, join, same, split, type Bundle, type Fields } from './fields';
 import type { SqlValue } from '@nodario/core/driver';
 
@@ -440,9 +442,53 @@ export class Repo {
     await this.queue(() => this.write(store, [{ k: key, v: null }]));
   }
 
+  /** Rimette al loro posto alcuni campi di una voce (dai conflitti). Falso se la voce non c'è più. */
+  async applyFields(store: StoreName, k: string, values: Fields): Promise<boolean> {
+    return this.queue(async () => {
+      const old = await this.one<unknown>(store, k);
+      if (!old && store !== 'days') return false;
+      const f = { ...split(store, old ?? { date: k, day: null, notes: [] }) };
+      for (const [name, v] of Object.entries(values)) {
+        if (v === null || v === undefined) delete f[name];
+        else f[name] = v;
+      }
+      const next = join(store, k, f) as { updatedAt?: number };
+      if (store !== 'days') next.updatedAt = Date.now();
+      await this.write(store, [{ k, v: next }]);
+      return true;
+    });
+  }
+
   /** Salva un giorno; se è vuoto (niente umore, meteo, luoghi, note) lo elimina. Le foto hanno uno store proprio, quindi non si perdono mai (bug A1). */
-  async putDay(b: DayBundle) {
-    await this.put('days', b);
+  async putDay(b: DayBundle, base?: DayBundle | null): Promise<DayBundle> {
+    if (base === undefined) {
+      await this.put('days', b);
+      return b;
+    }
+    // Nel frattempo può essere arrivata una modifica da un altro telefono: si scrive solo ciò che è
+    // cambiato rispetto a `base`, la versione da cui la persona è partita.
+    return this.queue(async () => {
+      const old = await this.one<DayBundle>('days', b.date);
+      const was = split('days', { ...(base ?? { date: b.date, day: null, notes: [] }), parts: undefined });
+      const now = split('days', { ...b, parts: undefined });
+      const f = split('days', { ...(old ?? { date: b.date, day: null, notes: [] }), parts: undefined });
+      for (const k of new Set([...Object.keys(was), ...Object.keys(now)]))
+        if (!same(was[k], now[k])) {
+          if (now[k] === undefined) delete f[k];
+          else f[k] = now[k];
+        }
+      const next = join('days', b.date, f) as DayBundle;
+      const counters: Record<string, number> = { ...(old?.day?.counters ?? {}) };
+      const a = base?.day?.counters ?? {}, c = b.day?.counters ?? {};
+      for (const k of new Set([...Object.keys(a), ...Object.keys(c)])) counters[k] = roundValue((counters[k] ?? 0) + (c[k] ?? 0) - (a[k] ?? 0));
+      for (const k of Object.keys(counters)) if (counters[k]! <= 0) delete counters[k];
+      if (Object.keys(counters).length) {
+        const t = b.day?.updatedAt ?? Date.now();
+        next.day = { ...(next.day ?? { date: b.date, schema: SCHEMA_VERSION, createdAt: t, updatedAt: t }), counters };
+      }
+      await this.write('days', [{ k: b.date, v: next }]);
+      return plain(next);
+    });
   }
 
   async putPhoto(meta: Photo, full: Blob, thumb: Blob | null) {
@@ -635,6 +681,14 @@ export class Repo {
   }
 
   /** Reset completo (bug A2): tutto, compresi chiave di cifratura, impostazioni e collegamento al server. */
+  /** Spazio occupato da database e foto. */
+  async usedBytes(): Promise<number> {
+    const [r] = await this.db.query<{ n: number }>(
+      `SELECT (SELECT coalesce(sum(length(v)), 0) FROM recs) + (SELECT coalesce(sum(bytes), 0) FROM blobs) AS n`,
+    );
+    return r?.n ?? 0;
+  }
+
   async wipeAll() {
     await this.queue(async () => {
       await this.db.batch(['recs', 'blobs', 'meta', 'clocks', 'revs'].map((t) => ({ sql: `DELETE FROM ${t}` })));
@@ -746,7 +800,7 @@ export class Repo {
         if (c.b !== h) set(f, h, h);
         continue;
       }
-      if (f !== DEL && !isSilent(f) && c?.b !== h) editedThere = true;
+      if (f !== DEL && !isSilent(f, store) && c?.b !== h) editedThere = true;
       if (!isDirty(c)) {
         if (c && c.h > h) {
           set(f, c.h, h); // il server è rimasto indietro: si rimanda la nostra
@@ -763,7 +817,7 @@ export class Repo {
         if (wins) gone = v === 1;
         set(f, wins ? h : c!.h, h);
       } else {
-        if (!same(fields[f], v) && !isSilent(f) && !wasGone && !(wins && fromBackup(c!.h)))
+        if (!same(fields[f], v) && !isSilent(f, store) && !wasGone && !(wins && fromBackup(c!.h)))
           lost.push({ f, mine: fields[f] ?? null, theirs: v, kept: wins ? 'theirs' : 'mine' });
         if (wins) fields[f] = v;
         set(f, wins ? h : c!.h, h);
@@ -776,7 +830,7 @@ export class Repo {
     if (wasGone && !gone) for (const [f, v] of Object.entries(theirs)) if (!(f in fields)) fields[f] = v;
 
     if (store !== 'days' && gone) {
-      const editedHere = [...clocks].some(([f, c]) => f !== DEL && !isSilent(f) && isDirty(c) && !fromBackup(c.h));
+      const editedHere = [...clocks].some(([f, c]) => f !== DEL && !isSilent(f, store) && isDirty(c) && !fromBackup(c.h));
       if (!wasGone && old && editedHere) await this.addConflict(out, store, k, { deleted: old });
       else if (wasGone && isDirty(clocks.get(DEL)) && editedThere && remote[DEL]?.[0] !== 1)
         await this.addConflict(out, store, k, { deleted: join(store, k, theirs) });

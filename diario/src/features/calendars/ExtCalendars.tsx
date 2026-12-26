@@ -234,8 +234,9 @@ function CalendarCard({ c }: { c: ExtCalendar }) {
       <p class="hint">
         {isUrl
           ? (c.source as { url: string }).url
-          : t.extcal.fromFile((c.source as { fileName: string }).fileName)}{' '}
-        · {t.extcal.events(c.events.length)} · {when(c.lastSync)}
+          : t.extcal.fromFile((c.source as { fileName: string }).fileName)}
+        {', '}
+        {t.extcal.events(c.events.length)}, {when(c.lastSync)}
       </p>
       {c.lastError && (
         <p class="error" role="alert">
@@ -336,7 +337,7 @@ export function ExtEventView({ calendarId, eventKey, date }: Extract<L, { type: 
         addDays(e.start, 1) < e.end
           ? ` – ${fmtDate(addDays(e.end, -1), { day: 'numeric', month: 'long' })}`
           : ''
-      } · ${t.extcal.allDay}`
+      }, ${t.extcal.allDay}`
     : (() => {
         const s = fromInstant(e.start);
         const en = fromInstant(e.end);

@@ -1,8 +1,11 @@
+import { serviceIt } from './service';
+
 /** Testi italiani. Ogni testo dell'interfaccia passa da qui (G6). La struttura è il riferimento per en.ts. */
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const it = {
   locale: 'it-IT',
+  ...serviceIt,
   app: { name: 'Diario', loading: 'Apertura del diario…' },
   nav: {
     today: 'Oggi',
@@ -90,7 +93,7 @@ export const it = {
   today: {
     title: 'Oggi',
     openDay: (d: string) => `Apri ${d}`,
-    sheetHint: 'Tocca per scrivere · trascina l’angolo o usa le frecce per cambiare giorno',
+    sheetHint: 'Tocca il foglio per scrivere, trascina l’angolo per cambiare giorno',
     tearNext: 'Giorno successivo',
     tearPrev: 'Giorno precedente',
     emptyPreview: 'Pagina bianca. Tocca per scrivere.',
@@ -176,6 +179,7 @@ export const it = {
     ] as string[],
     dayLabel: (d: string, extra: string) => `${d}${extra ? ', ' + extra : ''}`,
     hasNotes: 'con note',
+    hasEvents: 'con impegni',
     hasPhotos: 'con foto',
     noEntry: 'Nessuna nota per questo giorno.',
     openThisDay: 'Apri questo giorno',
@@ -202,9 +206,12 @@ export const it = {
     took: (ms: number) => `in ${ms} ms`,
   },
   schedule: {
+    addShort: 'Nuovo',
     title: 'Programma',
     day: 'Giorno',
     week: 'Settimana',
+    grid: 'Griglia',
+    free: 'Libero',
     prevDay: 'Giorno precedente',
     nextDay: 'Giorno successivo',
     prevWeek: 'Settimana precedente',
@@ -217,7 +224,7 @@ export const it = {
     filter: 'Filtra per categoria',
     all: 'Tutte',
     empty: 'Giornata libera.',
-    dragHint: 'Trascina un impegno per spostarlo',
+    dragHint: 'Tieni premuto un impegno e trascinalo per spostarlo',
     moved: 'Impegno spostato',
     allDayCols: 'Colonne per categoria',
     now: 'Adesso',
@@ -231,6 +238,13 @@ export const it = {
     title: 'Titolo',
     titlePlaceholder: 'Es. Lezione di cinese',
     date: 'Giorno',
+    lastDay: 'Ultimo giorno',
+    allDay: 'Tutto il giorno',
+    allDayShort: 'giorno',
+    place: 'Luogo',
+    placePlaceholder: 'Facoltativo',
+    fromAgent: (a: string) => `Proposto da ${a}`,
+    addedBy: (a: string) => `Aggiunto da ${a} senza conferma`,
     start: 'Inizio',
     end: 'Fine',
     endsNextDay: 'Termina il giorno dopo',
@@ -263,10 +277,10 @@ export const it = {
       1440: 'Il giorno prima',
     } as Record<number, string>,
     note: 'Note',
-    notePlaceholder: 'Luogo, cosa portare, dettagli…',
+    notePlaceholder: 'Cosa portare, dettagli…',
     defaultTitle: 'Impegno',
     invalidEnd: 'La fine deve essere dopo l’inizio',
-    tooLong: 'Un impegno può durare al massimo 7 giorni',
+    tooLong: 'Un impegno con un orario può durare al massimo 7 giorni',
     deleted: 'Impegno eliminato',
     saved: 'Impegno salvato',
     scopeTitle: 'Impegno ricorrente',
@@ -618,23 +632,8 @@ export const it = {
     ics: 'Calendario (ICS)',
     icsExport: 'Esporta impegni (ICS)',
     icsImport: (n: number) => `Importa ${plural(n, 'impegno', 'impegni')}`,
-    migrate: 'Migrazione dalla v4',
-    migrateFound: 'Su questo dispositivo c’è un diario della versione precedente.',
-    migrateFoundDetail: (days: number, photos: number) =>
-      `${plural(days, 'giorno', 'giorni')} e ${plural(photos, 'foto', 'foto')} trovati.`,
-    migrateRun: 'Migra i dati',
-    migrateDone: 'Migrazione completata',
-    migrateBefore: 'Prima (v4)',
-    migrateAfter: 'Dopo (v5)',
-    migrateKeep: 'I dati della v4 restano intatti sul dispositivo.',
-    migrateDeleteOld: 'Elimina i dati della v4',
-    migrateDeleteOldTitle: 'Eliminare i dati della v4?',
-    migrateDeleteOldBody:
-      'La v5 ha già una copia. Il vecchio contenuto (localStorage e foto della v4) verrà cancellato da questo dispositivo.',
-    migrateDeletedOld: 'Dati della v4 eliminati',
-    migrateWarnings: 'Avvisi',
-    migrateMissingPhotos: (n: number) =>
-      `${plural(n, 'foto', 'foto')} senza file: restano citate ma non visibili.`,
+    migrateBefore: 'Nel backup',
+    migrateAfter: 'Ora qui',
     counts: {
       days: 'Giorni',
       notes: 'Note',
@@ -646,28 +645,18 @@ export const it = {
       words: 'Parole',
       categories: 'Categorie',
       places: 'Luoghi',
+      calendars: 'Calendari esterni',
     } as Record<string, string>,
     autoBackup: 'Backup automatico',
-    autoBackupHintWeb: 'Scegli una cartella: il Diario vi salva un archivio ogni N giorni, quando è aperto.',
     autoBackupHintNative: 'Ogni N giorni un archivio viene salvato in Documenti/Diario.',
-    autoBackupUnsupported:
-      'Questo browser non permette di scrivere in una cartella. Usa l’esportazione manuale.',
-    chooseFolder: 'Scegli cartella',
     every: 'Ogni',
     lastBackup: (s: string) => `Ultimo backup: ${s}`,
     neverBackup: 'Nessun backup ancora',
     backupNow: 'Esegui ora',
     backupDone: 'Backup salvato',
     backupFailed: 'Backup non riuscito',
-    backupDue: 'È ora del backup automatico: apri Strumenti › Dati e backup e premi «Esegui ora».',
     storage: 'Archiviazione',
-    persistAsk: 'Proteggi i dati dalla pulizia automatica',
-    persistExplain:
-      'Il browser può cancellare i dati dei siti quando lo spazio scarseggia. Con l’archiviazione persistente il diario resta al sicuro finché non lo cancelli tu.',
-    persistOn: 'Archiviazione persistente attiva.',
-    persistDenied: 'Il browser non l’ha concessa: esporta spesso un backup.',
-    persistUnsupported: 'Questo browser non supporta l’archiviazione persistente.',
-    usage: (used: string, quota: string) => `Spazio usato: ${used} di ${quota}`,
+    usage: (used: string) => `Diario e foto occupano ${used} su questo telefono.`,
     wipe: 'Cancella tutti i dati',
     wipeTitle: 'Cancellare tutti i dati?',
     wipeBody:
@@ -718,7 +707,7 @@ export const it = {
     notifOk: 'Notifiche consentite.',
     notifAskTitle: 'Attivare i promemoria?',
     notifAskBody:
-      'Il Diario può avvisarti prima degli impegni. Le notifiche restano sul dispositivo: niente server, niente pubblicità.',
+      'Il Diario può avvisarti prima degli impegni. Le notifiche nascono sul telefono, senza pubblicità.',
     notifAllow: 'Consenti notifiche',
     exactDenied:
       'Allarmi precisi non consentiti: i promemoria possono arrivare con qualche minuto di ritardo.',
@@ -755,7 +744,7 @@ export const it = {
     version: (v: string) => `Versione ${v}`,
     changelog: 'Novità',
     privacy:
-      'Nessuna analisi d’uso, nessuna pubblicità, nessun servizio esterno. Le uniche connessioni sono le tile della mappa dei Luoghi, solo quando la apri.',
+      'Nessuna analisi d’uso e nessuna pubblicità. Il Diario si collega solo a ciò che scegli tu: il tuo server, i calendari esterni, la mappa dei Luoghi, la canzone del giorno.',
   },
   lock: {
     title: 'Diario bloccato',
@@ -767,13 +756,23 @@ export const it = {
     wait: (s: number) => `Troppi tentativi. Riprova tra ${s} s.`,
   },
   onboarding: {
-    welcome: 'Benvenuto nel tuo Diario',
-    intro: 'Tutto resta su questo dispositivo. Nessun account, nessun server.',
+    welcome: 'Il tuo Diario',
+    intro: 'Giornate, impegni, umore e ricordi. Tutto resta su questo telefono: niente account, e funziona anche senza rete.',
     start: 'Inizia',
-    migrateTitle: 'Hai già un diario?',
-    migrateBody: 'Se usavi la versione precedente, importa i tuoi dati. L’originale non viene toccato.',
-    migrateSkip: 'Parto da zero',
-    migrateImport: 'Importa un file o un testo',
+    oldTitle: 'Hai già il vecchio Diario?',
+    oldBody: 'Porta qui tutto: note, umore, foto, impegni, contatori e colori.',
+    oldSteps: [
+      'Apri il vecchio Diario, vai in Strumenti e poi in «Dati e backup».',
+      'Tocca «Esporta tutto (ZIP)» e salva il file.',
+      'Torna qui e tocca «Scegli il file».',
+    ] as string[],
+    choose: 'Scegli il file',
+    skip: 'Parto da zero',
+    doneTitle: 'Dati importati',
+    doneOk: 'Le voci del backup ci sono tutte.',
+    doneBad: 'Qualche numero non torna: tieni il vecchio Diario e riprova l’importazione.',
+    keepOld: 'Non disinstallare il vecchio Diario finché non hai controllato di persona alcune giornate, foto e impegni.',
+    open: 'Apri il Diario',
   },
   xiaomi: {
     title: 'Telefoni Xiaomi, Redmi e POCO',
@@ -800,6 +799,9 @@ export const it = {
     minus: 'Togli uno da %s',
     plus: 'Aggiungi uno a %s',
     dateFormat: 'EEEE d MMMM',
+    proposalsNone: 'Niente da decidere',
+    proposalsOne: 'Una proposta da decidere',
+    proposalsMany: '%d proposte da decidere',
   },
   song: {
     title: 'Canzone del giorno',
@@ -877,6 +879,18 @@ export const it = {
   },
   changelog: {
     entries: [
+      {
+        version: '0.2.0',
+        items: [
+          'Il Diario e Nodario sono ora nella stessa app installata, con due icone e due archivi separati.',
+          'Nuovo aspetto «Almanacco»: ogni mese ha il suo colore.',
+          'Proposte: un’AI di cui ti fidi trova gli impegni, tu decidi se accettarli.',
+          'Sincronizzazione facoltativa tra più telefoni, con i contenuti personali cifrati.',
+          'Impegni di un giorno intero, con luogo e note di Nodario collegate.',
+          'Settimana a elenco, con i titoli interi.',
+          'Widget con le proposte da decidere.',
+        ],
+      },
       {
         version: '5.1.0',
         items: [

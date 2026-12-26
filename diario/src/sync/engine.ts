@@ -42,6 +42,7 @@ export interface LogRow {
 }
 
 const PART = 1 << 20;
+const MAX_ITEM = 1_400_000;
 const dec = new TextDecoder();
 
 export const cleanUrl = (s: string): string => {
@@ -120,6 +121,8 @@ export interface Report {
   changed: number;
   waiting: number;
   photosMissing: number;
+  /** Voci troppo grandi per il server (calendari esterni enormi): restano solo qui. */
+  tooBig: number;
 }
 interface Pulled {
   items: { id: string; rev: number; kind: string; body: string }[];
@@ -142,7 +145,7 @@ export async function syncOnce(
   if (!check) throw new SyncError('WIPED');
   await verify(seal, check);
   const stores = o.photos ? SYNCED : SYNCED.filter((s) => s !== 'photos');
-  const report: Report = { changed: 0, waiting: 0, photosMissing: 0 };
+  const report: Report = { changed: 0, waiting: 0, photosMissing: 0, tooBig: 0 };
   // Elenco dei file preso prima di ricevere: ciò che poi risulta senza foto è stato davvero eliminato.
   const files = o.photos ? await remote.call<{ id: string; parts: number }[]>('/diary/files') : [];
 
@@ -179,6 +182,7 @@ export async function syncOnce(
     }
   };
 
+  const skip = new Set<string>();
   let again = true;
   for (let round = 0; again && round < 8; round++) {
     await pull();
@@ -194,7 +198,7 @@ export async function syncOnce(
       again = true;
     }
     for (;;) {
-      const dirty = await repo.dirty(stores, 100);
+      const dirty = (await repo.dirty(stores, 100 + skip.size)).filter((d) => !skip.has(`${d.store}/${d.k}`));
       if (!dirty.length) break;
       const batch: { store: StoreName; k: string; doc: Doc; id: string }[] = [];
       const items: { id: string; base: number; kind: string; body: string }[] = [];
@@ -204,11 +208,16 @@ export async function syncOnce(
         const kind = PLAIN[store] ?? 'x';
         const id = kind === 'x' ? await seal.name(`${store}/${k}`) : `${store}/${k}`;
         const body = kind === 'x' ? await seal.json(id, { s: store, k, d: doc }) : JSON.stringify(doc);
+        if (body.length > MAX_ITEM) {
+          skip.add(`${store}/${k}`);
+          continue;
+        }
         if (size && size + body.length > 3_000_000) break;
         size += body.length;
         batch.push({ store, k, doc, id });
         items.push({ id, base: rev, kind, body });
       }
+      if (!items.length) continue;
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const ok = new Map((await remote.call<{ ok: { id: string; rev: number }[] }>('/diary/push', { items, tz })).ok.map((x) => [x.id, x.rev]));
       await repo.sent(batch.filter((b) => ok.has(b.id)).map((b) => ({ ...b, rev: ok.get(b.id)! })));
@@ -218,7 +227,8 @@ export async function syncOnce(
     }
   }
   if (o.photos) await photos(repo, remote, seal, files, report, o.onProgress);
-  report.waiting = await repo.dirtyCount(stores);
+  report.tooBig = skip.size;
+  report.waiting = (await repo.dirtyCount(stores)) - skip.size;
   await repo.putMeta('sync.at', Date.now());
   return report;
 }

@@ -89,6 +89,15 @@ import {
   Play,
   BellRing,
   Shuffle,
+  Inbox,
+  Bot,
+  Mail,
+  Copy,
+  KeyRound,
+  CloudCog,
+  Smartphone,
+  StickyNote,
+  Undo2,
 } from 'lucide-preact';
 import type { ComponentType } from 'preact';
 
@@ -174,6 +183,15 @@ const ICONS = {
   play: Play,
   bellRing: BellRing,
   shuffle: Shuffle,
+  inbox: Inbox,
+  bot: Bot,
+  mail: Mail,
+  copy: Copy,
+  key: KeyRound,
+  server: CloudCog,
+  phone: Smartphone,
+  note: StickyNote,
+  undo: Undo2,
   // meteo
   sun: Sun,
   partly: CloudSun,

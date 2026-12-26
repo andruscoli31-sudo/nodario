@@ -1,11 +1,10 @@
 import { useComputed } from '@preact/signals';
 import { useRef, useState } from 'preact/hooks';
 import { fmtDate, useT } from '../../i18n';
-import { addDays, dateOf, daysBetween, minutesOf, hhmm, parseISODate } from '../../model/dates';
+import { addDays, daysBetween, parseISODate } from '../../model/dates';
 import { excerpt, hashtagsIn } from '../../model/text';
 import { openLayer, goTab } from '../../app/nav';
 import {
-  categoryById,
   countdowns,
   daySignal,
   occurrencesOn,
@@ -18,11 +17,12 @@ import {
 import { addPhotoFiles } from '../../app/services';
 import { pickFiles } from '../../platform/files';
 import { isNative } from '../../platform/native';
-import { BlobImage, MoodChip, WeatherChip, eventSwatch } from '../../ui/components';
+import { BlobImage, MoodChip, WeatherChip } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { CounterRow } from '../counters/Counters';
 import { visibleSections } from '../../model/sections';
-import { openOccurrence } from '../events/open';
+import { EventLine } from '../events/EventLine';
+import { pending } from '../../app/proposals';
 import type { NoteKind } from '../../model/types';
 import { MemoriesSection } from '../memories/Memories';
 import { DaySong } from '../song/Song';
@@ -53,8 +53,9 @@ export function TodayPage() {
         </button>
       </header>
       <TearSheet date={date} />
-      <DayBlocks date={date} />
+      {isToday && <PendingCard />}
       <Agenda date={date} />
+      <DayBlocks date={date} />
       <MemoriesSection date={date} />
     </div>
   );
@@ -143,6 +144,7 @@ function TearSheet({ date }: { date: string }) {
 
   return (
     <section class="stage" aria-label={t.today.title}>
+      <div class="pile">
       <div class="under u2" aria-hidden="true" />
       <div class="under u1" aria-hidden="true" />
       <div
@@ -156,25 +158,26 @@ function TearSheet({ date }: { date: string }) {
         onClick={() => openLayer({ type: 'editor', date })}
         onKeyDown={onKey}
       >
-        <div class="spiral" aria-hidden="true">
-          {Array.from({ length: 9 }, (_, i) => (
-            <b key={i} />
-          ))}
+        <div class="band" aria-hidden="true">
+          <span class="s-weekday">{fmtDate(date, { weekday: 'long' })}</span>
+          <span class="s-month">{fmtDate(date, { month: 'long', year: 'numeric' })}</span>
         </div>
         <div class="sheet-date">
-          <div class="s-weekday">{fmtDate(date, { weekday: 'long' })}</div>
           <div class="s-num">{d.getDate()}</div>
-          <div class="s-month">{fmtDate(date, { month: 'long', year: 'numeric' })}</div>
+          {(mood || weather) && (
+            <div class="s-chips">
+              {moodFirst && mood && <MoodChip level={mood} />}
+              {weather && <WeatherChip code={weather.code} temp={weather.temperatureC} />}
+              {!moodFirst && mood && <MoodChip level={mood} />}
+            </div>
+          )}
         </div>
         <div class="sheet-body">
           <p class={'s-preview' + (text ? '' : ' empty-preview')}>
             {text ? excerpt(text, 220) : t.today.emptyPreview}
           </p>
-          {(mood || weather || tags.length > 0) && (
-            <div class="row wrap s-chips">
-              {moodFirst && mood && <MoodChip level={mood} />}
-              {weather && <WeatherChip code={weather.code} temp={weather.temperatureC} />}
-              {!moodFirst && mood && <MoodChip level={mood} />}
+          {tags.length > 0 && (
+            <div class="row wrap s-tags">
               {tags.map((g) => (
                 <span key={g} class="chip chip-tag">
                   {g}
@@ -192,6 +195,7 @@ function TearSheet({ date }: { date: string }) {
           onPointerCancel={onUp}
           onClick={(e) => e.stopPropagation()}
         />
+      </div>
       </div>
       <div class="sheet-nav">
         <button
@@ -237,7 +241,7 @@ function PinnedCountdowns() {
             >
               <Icon name="hourglass" size={16} />
               <span>
-                {c.name} · {t.today.countdownDays(n)}
+                {c.name} {t.today.countdownDays(n)}
               </span>
             </button>
           </li>
@@ -257,7 +261,7 @@ function Agenda({ date }: { date: string }) {
   }).value;
   return (
     <section class="today-section" aria-labelledby="agenda-h">
-      <div class="row">
+      <div class="row section-head">
         <h2 id="agenda-h" class="section-title">
           {t.today.agenda}
         </h2>
@@ -267,40 +271,36 @@ function Agenda({ date }: { date: string }) {
         </button>
       </div>
       {!items.length && <p class="empty">{t.today.agendaEmpty}</p>}
-      {items.map((o) => {
-        const cat = categoryById(o.categoryId);
-        const starts = dateOf(o.start) === date;
-        return (
-          <button
-            key={o.eventId + o.originalDate}
-            type="button"
-            class="event-card"
-            style={{ '--cc': o.style ? eventSwatch(o.style)['--cc'] : cat?.color }}
-            onClick={() => openOccurrence(o)}
-          >
-            <span class="cat-bar" aria-hidden="true" style={o.style ? eventSwatch(o.style) : undefined} />
-            <span class="time">
-              {o.external?.allDay ? t.extcal.allDay : starts ? hhmm(minutesOf(o.start)) : '…'}
-            </span>
-            <span class="stack" style={{ gap: '2px' }}>
-              <span class="title">
-                {o.title} {o.recurring && <Icon name="repeat" size={14} label={t.event.recurring} />}
-              </span>
-              <span class="sub">
-                {!o.external?.allDay && `${hhmm(minutesOf(o.start))}–${hhmm(minutesOf(o.end))}`}
-                {cat ? ` · ${cat.name}` : ''}
-                {o.external && (
-                  <span class="ext-mark">
-                    {' · '}
-                    <Icon name="link" size={12} /> {o.external.calendarName}
-                  </span>
-                )}
-              </span>
-            </span>
-          </button>
-        );
-      })}
+      {items.length > 0 && (
+        <div class="event-list">
+          {items.map((o) => (
+            <EventLine key={o.eventId + o.originalDate} o={o} date={date} detailed />
+          ))}
+        </div>
+      )}
     </section>
+  );
+}
+
+/** Proposte degli agenti: aspettano una decisione, perciò stanno vicino agli impegni. */
+function PendingCard() {
+  const t = useT();
+  const n = pending.value.length;
+  if (!n) return null;
+  return (
+    <button
+      type="button"
+      class="wait-card"
+      data-testid="pending-card"
+      onClick={() => openLayer({ type: 'tool', name: 'proposals' })}
+    >
+      <Icon name="inbox" size={24} />
+      <span class="wait-text">
+        <b>{t.proposals.waiting(n)}</b>
+        <span>{pending.value.slice(0, 3).map((p) => p.title).join(', ')}</span>
+      </span>
+      <Icon name="right" size={20} />
+    </button>
   );
 }
 

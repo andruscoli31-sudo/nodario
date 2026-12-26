@@ -24,7 +24,7 @@ export interface DiarioNativePlugin {
   secretGet(o: { name: string }): Promise<{ value?: string | null }>;
   secretSet(o: { name: string; value: string }): Promise<void>;
   /** Server già collegato in Nodario, se c'è. */
-  nodarioServer(): Promise<{ url?: string | null }>;
+  nodarioServer(): Promise<{ url?: string | null; key?: string | null }>;
   /** Note di Nodario, in sola lettura: mai quelle private, nel cestino o da rivedere. */
   notesFind(o: { words: string[]; limit: number }): Promise<{ notes: NodarioNote[] }>;
   notesGet(o: { ids: string[] }): Promise<{ notes: NodarioNote[] }>;
@@ -46,7 +46,7 @@ export interface DiarioNativePlugin {
   /** Apre un link https fuori dall'app (browser o app del servizio). */
   openUrl(o: { url: string }): Promise<void>;
   deviceInfo(): Promise<{ manufacturer: string; sdk: number; xiaomi: boolean }>;
-  /** Widget (punto 10): tutto ciò che serve ad app chiusa. Contratto in docs/WIDGET-CONTRACT.md. */
+  /** Widget (punto 10): tutto ciò che serve ad app chiusa. Contratto in docs/diario/WIDGET.md. */
   syncWidgets(o: WidgetPayload): Promise<void>;
   /** Tocchi su − e + fatti dal widget: restituiti e tolti dalla coda. */
   consumeCounterDeltas(): Promise<{ deltas: { date: string; id: string; delta: number }[] }>;
@@ -69,6 +69,8 @@ export interface Launch {
   sharedText?: string;
   /** new-note, new-event, today, proposals, oppure event/<id>, day/<data> dall'altra app. */
   action?: string;
+  /** Aperto da Nodario. */
+  from?: string;
   /** Per un impegno nato da una nota: identificativo e titolo della nota. */
   note?: { id: string; title: string };
 }
@@ -91,6 +93,8 @@ export interface WidgetPayload {
     proposalsOne: string;
     proposalsMany: string;
   };
+  /** Tinta del mese, «#RRGGBB». */
+  tint: string;
   agenda: Record<string, string[]>;
   locked: boolean;
   counters: { id: string; name: string; unit: string; step: number }[];

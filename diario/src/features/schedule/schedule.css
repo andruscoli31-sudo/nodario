@@ -7,21 +7,90 @@
 }
 .sched-bar {
   margin: var(--s-2) 0;
-  gap: 6px;
+  gap: 2px;
 }
 .sched-date {
+  flex: 1;
+  min-width: 0;
   font-size: 1.125rem;
-  text-transform: capitalize;
-  margin: var(--s-2) 0;
+  margin: 0;
+}
+.sched-date::first-letter {
+  text-transform: uppercase;
+}
+/* Settimana a elenco */
+.week-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.wk {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  background: var(--surface);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.week-day {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 64px;
+  padding: 8px 0;
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.week-day b {
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  letter-spacing: -0.03em;
+}
+.wk.today .week-day {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wk.today .week-day b {
+  color: inherit;
+}
+.week-day:focus-visible {
+  outline-offset: -4px;
+}
+.week-events {
+  align-self: center;
+  padding: 4px 0;
+}
+.week-events .event-card {
+  padding-inline: 12px;
+}
+.week-free {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 2px 12px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--ink-soft);
 }
 .cat-filter {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline: calc(var(--s-4) * -1);
+  padding: 2px var(--s-4);
   margin-bottom: var(--s-3);
 }
 .timeline-scroll {
   position: relative;
   height: min(62vh, 640px);
   overflow-y: auto;
-  border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
   overscroll-behavior: contain;
@@ -235,18 +304,24 @@
   align-items: center;
   gap: 3px;
   min-height: 28px;
-  padding: 2px 6px;
+  padding: 4px 6px 2px;
   border: 0;
   border-radius: 6px;
   font-size: 0.75rem;
   font-weight: 600;
   text-align: left;
-  color: var(--ev-text);
-  outline: 1.5px dashed color-mix(in srgb, var(--ev-text, var(--ink)) 55%, transparent);
-  outline-offset: -3px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--cc, var(--ink-soft)) 22%, var(--surface));
   overflow: hidden;
   white-space: nowrap;
   cursor: pointer;
+}
+.allday-ev.styled {
+  color: var(--ev-text);
+}
+.allday-ev.external {
+  outline: 1.5px dashed color-mix(in srgb, var(--ev-text, var(--ink)) 55%, transparent);
+  outline-offset: -3px;
 }
 .allday-ev span {
   overflow: hidden;

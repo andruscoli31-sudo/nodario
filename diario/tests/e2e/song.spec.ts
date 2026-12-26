@@ -52,7 +52,7 @@ test('canzone del giorno: link riconosciuto, nessuna richiesta prima del tocco, 
     'src',
     `https://open.spotify.com/embed/track/${ID}`,
   );
-  await expect(card).toContainText('Albachiara · Vasco Rossi');
+  await expect(card).toContainText('Albachiara, Vasco Rossi');
   expect(external.some((u) => u.includes('/oembed'))).toBe(true);
 
   // «apri nel browser» apre una nuova scheda con il link canonico
@@ -64,7 +64,7 @@ test('canzone del giorno: link riconosciuto, nessuna richiesta prima del tocco, 
   external.length = 0;
   await page.reload();
   const today = page.locator('.today-section', { has: page.getByTestId('song-card') });
-  await expect(today).toContainText('Albachiara · Vasco Rossi');
+  await expect(today).toContainText('Albachiara, Vasco Rossi');
   await page.waitForTimeout(500);
   expect(external).toEqual([]);
 });

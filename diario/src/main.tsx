@@ -2,11 +2,11 @@ import '@fontsource-variable/fraunces/opsz.css';
 import '@fontsource-variable/overpass';
 import './ui/base.css';
 import './ui/components.css';
-import { effect } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { render } from 'preact';
 import { detectLocale, setLocale, t } from './i18n';
 import { App } from './app/App';
-import { goTab, installHistory, layers, closeLayer, openLayer, tab } from './app/nav';
+import { fromNodario, goTab, installHistory, layers, closeLayer, openLayer, tab } from './app/nav';
 import { installAutoLock, locked } from './app/lock';
 import {
   eventIndex,
@@ -18,10 +18,9 @@ import {
   selected,
   setRepo,
   settings,
-  today,
+  shownMonth,
 } from './app/store';
 import {
-  appendSharedText,
   installAutoBackup,
   installReminderWatchers,
   installWidgetUpdater,
@@ -32,6 +31,9 @@ import { Repo } from './storage/repo';
 import { openEnv } from './platform/env';
 import { flushUndo, toast } from './ui/feedback';
 import { applyTokens } from './ui/tokens';
+import { installSync, syncNow } from './app/sync';
+import { installLinks } from './app/links';
+import { launch } from './app/launch';
 import { installCalendarRefresh } from './app/calendars';
 import { installCompositionTracking, installKeyboardLayout } from './ui/textinput';
 
@@ -42,7 +44,7 @@ declare global {
 }
 
 async function boot() {
-  applyTokens();
+  applyTokens(shownMonth.peek());
   setLocale(detectLocale());
   const root = document.getElementById('app')!;
 
@@ -67,12 +69,21 @@ async function boot() {
     if (th === 'system') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = th;
   });
+  effect(() => {
+    // La tinta segue il mese che si sta guardando; con i colori di sistema quella di Android.
+    shownMonth.value = Number(selected.value.slice(5, 7));
+  });
+  const dynamic = signal<{ light: string; dark: string } | null>(null);
+  effect(() => applyTokens(shownMonth.value, dynamic.value));
   if (isNative())
     effect(() => {
-      if (!settings.value.dynamicColor) return applyTokens();
-      void DiarioNative.dynamicColors()
-        .then((c) => applyTokens(c.available && c.light && c.dark ? { light: c.light, dark: c.dark } : null))
-        .catch(() => applyTokens());
+      if (!settings.value.dynamicColor) dynamic.value = null;
+      else
+        void DiarioNative.dynamicColors()
+          .then((c) => {
+            if (settings.peek().dynamicColor) dynamic.value = c.available && c.light && c.dark ? { light: c.light, dark: c.dark } : null;
+          })
+          .catch(() => {});
     });
 
   installHistory();
@@ -111,6 +122,8 @@ async function boot() {
   installAutoBackup();
   installAutoLock();
   installCalendarRefresh();
+  installSync();
+  installLinks();
   void onNotificationTap((date, kind) => {
     selected.value = date;
     if (kind === 'reminder') goTab('schedule');
@@ -119,17 +132,17 @@ async function boot() {
   });
   if (isNative()) await bootNative();
   else {
-    // Per le prove nel browser: ?action=new-note | new-event
-    const action = new URLSearchParams(location.search).get('action');
+    // Nel browser di prova si arriva dall'altra app, o dalle prove, con ?action=…
+    const q = new URLSearchParams(location.search);
+    const action = q.get('action');
     if (action) {
       history.replaceState(null, '', location.pathname);
-      if (action === 'new-note') openLayer({ type: 'editor', date: selected.peek() });
-      if (action === 'new-event') openLayer({ type: 'event', date: selected.peek() });
+      launch({ action, note: q.get('note') ? { id: q.get('note')!, title: q.get('title') ?? '' } : undefined });
     }
   }
 
   // Accesso per i test end-to-end (nessun dato esce dal dispositivo).
-  window.__diario = { repo, settings, selected, layers, tab, eventIndex, reloadAll: loadAllData };
+  window.__diario = { repo, settings, selected, layers, tab, eventIndex, reloadAll: loadAllData, syncNow, openLayer };
 }
 
 async function bootNative() {
@@ -138,32 +151,16 @@ async function bootNative() {
   const { App: CapApp } = await import('@capacitor/app');
   void CapApp.addListener('backButton', () => {
     if (layers.peek().length) closeLayer();
-    else if (tab.peek() !== 'today') goTab('today');
+    else if (fromNodario.value) {
+      fromNodario.value = false;
+      void CapApp.minimizeApp();
+    } else if (tab.peek() !== 'today') goTab('today');
     else void CapApp.minimizeApp();
   });
-  const handle = (d: { sharedText?: string; action?: string }) => {
-    const run = () => {
-      if (d.sharedText) appendSharedText(d.sharedText);
-      // dal widget o dalla scorciatoia: sempre il giorno corrente
-      if (d.action === 'new-note' || d.action === 'today') selected.value = today.peek();
-      if (d.action === 'new-note') openLayer({ type: 'editor', date: today.peek() });
-      if (d.action === 'new-event') openLayer({ type: 'event', date: selected.peek() });
-      if (d.action === 'today') goTab('today');
-    };
-    if (!locked.peek()) run();
-    else {
-      const stop = effect(() => {
-        if (!locked.value) {
-          queueMicrotask(() => stop());
-          run();
-        }
-      });
-    }
-  };
   void DiarioNative.consumeLaunch()
-    .then(handle)
+    .then(launch)
     .catch(() => {});
-  void DiarioNative.addListener('launch', handle).catch(() => {});
+  void DiarioNative.addListener('launch', launch).catch(() => {});
 }
 
 void boot();

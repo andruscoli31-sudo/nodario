@@ -559,7 +559,7 @@ function SecuritySection() {
               />
               <span>
                 <Icon name="fingerprint" size={18} /> {t.settings.biometric}
-                {!bio.available && <span class="hint"> · {t.settings.biometricUnavailable}</span>}
+                {!bio.available && <span class="hint"> ({t.settings.biometricUnavailable})</span>}
               </span>
             </label>
           )}

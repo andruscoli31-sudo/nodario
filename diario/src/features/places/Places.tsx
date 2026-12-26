@@ -199,7 +199,7 @@ function PlaceRow({ p, onEdit }: { p: Place; onEdit: () => void }) {
           <b>{p.name}</b>
           <span class="hint">
             {p.lat.toFixed(4)}, {p.lng.toFixed(4)}
-            {p.note ? ` · ${p.note}` : ''}
+            {p.note ? `, ${p.note}` : ''}
           </span>
         </button>
         <button

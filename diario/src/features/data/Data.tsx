@@ -4,22 +4,17 @@ import { toICS, icsToEvents } from '../../model/ics';
 import { toISODate } from '../../model/dates';
 import { newId } from '../../model/ids';
 import type { Snapshot } from '../../model/types';
-import { categories, createEvent, eventIndex, saveSimple, settings, updateSettings } from '../../app/store';
+import { categories, createEvent, eventIndex, repo, saveSimple, settings, updateSettings } from '../../app/store';
 import {
   applyImport,
-  canPickFolder,
-  chooseBackupFolder,
-  deleteLocalV4,
-  detectLocalV4,
+  checkImport,
   exportZip,
-  migrateLocalV4,
-  persistenceStatus,
   previewImport,
-  requestPersistence,
   runBackup,
   wipeEverything,
 } from '../../app/services';
 import { isNative } from '../../platform/native';
+import type { ImportCheck } from '../../app/services';
 import { pickFiles, saveFile, stamp } from '../../platform/files';
 import {
   ImportError,
@@ -28,7 +23,6 @@ import {
   type MergePlan,
   type ParsedImport,
 } from '../../storage/backup';
-import type { MigrationReport } from '../../storage/migrations/v4';
 import { Progress } from '../../ui/components';
 import { confirmDialog, openDialog, toast } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
@@ -93,7 +87,7 @@ function PassphraseForm({
         </label>
       )}
       {err && (
-        <p class="error" role="alert">
+        <p class="error-text" role="alert">
           {err}
         </p>
       )}
@@ -113,7 +107,6 @@ export function DataTool() {
   const t = useT();
   return (
     <div class="stack data-tool">
-      <MigrationSection />
       <ExportSection />
       <ImportSection />
       <AutoBackupSection />
@@ -146,100 +139,11 @@ export function DataTool() {
   );
 }
 
-/* ---------------- Migrazione v4 (B1) ---------------- */
+/* ---------------- Conteggi prima e dopo ---------------- */
 
-export function MigrationSection({ onDone }: { onDone?: () => void }) {
+export function CountsTable({ before, after }: { before: Record<string, number>; after: Record<string, number> }) {
   const t = useT();
-  const [found, setFound] = useState(() => detectLocalV4());
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ report: MigrationReport; missingPhotos: number } | null>(null);
-  if (!found && !result) return null;
-  const run = async () => {
-    if (!found) return;
-    setBusy(true);
-    try {
-      const r = await migrateLocalV4(found);
-      setResult(r);
-      toast(t.data.migrateDone, 'ok');
-      onDone?.();
-    } catch (e) {
-      console.error(e);
-      toast(t.data.importFailed, 'error', 6000);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const delOld = async () => {
-    if (
-      !(await confirmDialog({
-        title: t.data.migrateDeleteOldTitle,
-        body: t.data.migrateDeleteOldBody,
-        confirm: t.common.delete,
-        danger: true,
-      }))
-    )
-      return;
-    await deleteLocalV4();
-    setFound(null);
-    toast(t.data.migrateDeletedOld, 'ok');
-  };
-  return (
-    <section class="card stack" aria-labelledby="mig-h" data-testid="migration">
-      <h3 id="mig-h" class="section-title">
-        {t.data.migrate}
-      </h3>
-      {found && !result && (
-        <>
-          <p>{t.data.migrateFound}</p>
-          <p class="hint">{t.data.migrateFoundDetail(found.days, found.photos)}</p>
-          <p class="hint">{t.data.migrateKeep}</p>
-          <button
-            type="button"
-            class="btn btn-primary"
-            disabled={busy}
-            onClick={() => void run()}
-            data-testid="migrate-run"
-          >
-            {t.data.migrateRun}
-          </button>
-        </>
-      )}
-      {result && (
-        <>
-          <CountsTable
-            before={result.report.before as unknown as Record<string, number>}
-            after={result.report.after as unknown as Record<string, number>}
-          />
-          {result.missingPhotos > 0 && (
-            <p class="hint">{t.data.migrateMissingPhotos(result.missingPhotos)}</p>
-          )}
-          {result.report.warnings.length > 0 && (
-            <details>
-              <summary>
-                {t.data.migrateWarnings} ({result.report.warnings.length})
-              </summary>
-              <ul>
-                {result.report.warnings.slice(0, 50).map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <p class="hint">{t.data.migrateKeep}</p>
-          {found && (
-            <button type="button" class="btn btn-danger" onClick={() => void delOld()}>
-              {t.data.migrateDeleteOld}
-            </button>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function CountsTable({ before, after }: { before: Record<string, number>; after: Record<string, number> }) {
-  const t = useT();
-  const keys = ['days', 'notes', 'events', 'recurring', 'photos', 'countdowns', 'counters', 'words'].filter(
+  const keys = ['days', 'notes', 'words', 'photos', 'events', 'recurring', 'categories', 'counters', 'countdowns', 'places', 'calendars'].filter(
     (k) => k in before || k in after,
   );
   return (
@@ -256,7 +160,7 @@ function CountsTable({ before, after }: { before: Record<string, number>; after:
           <tr key={k}>
             <th scope="row">{t.data.counts[k]}</th>
             <td>{k in before ? fmtNum(before[k]!) : '—'}</td>
-            <td>{k in after ? fmtNum(after[k]!) : '—'}</td>
+            <td class={k in before && k in after && after[k]! < before[k]! ? 'less' : ''}>{k in after ? fmtNum(after[k]!) : '—'}</td>
           </tr>
         ))}
       </tbody>
@@ -324,8 +228,10 @@ function ExportSection() {
 
 /* ---------------- Importazione con anteprima e fusione ---------------- */
 
-function ImportSection() {
+/** `onDone` riceve i conteggi: ciò che c'era nel backup e ciò che di quel backup c'è ora nell'archivio. */
+export function ImportSection({ guided, onDone }: { guided?: boolean; onDone?: (r: ImportCheck) => void }) {
   const t = useT();
+  const [check, setCheck] = useState<ImportCheck | null>(null);
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [plan, setPlan] = useState<MergePlan | null>(null);
   const [paste, setPaste] = useState('');
@@ -418,7 +324,13 @@ function ImportSection() {
           await createEvent(rest);
         }
       } else if (plan) {
-        await applyImport(plan.merged as Snapshot, parsed.blobs, plan.newColors, plan.sections);
+        await applyImport(plan.merged as Snapshot, parsed.blobs, plan.newColors, plan.sections, {
+          from: parsed.snapshot.settings,
+          first: !!guided,
+        });
+        const r = await checkImport(parsed.snapshot);
+        setCheck(r);
+        onDone?.(r);
       }
       toast(t.data.imported, 'ok');
       setParsed(null);
@@ -432,22 +344,24 @@ function ImportSection() {
   };
 
   return (
-    <section class="card stack" aria-labelledby="imp-h">
-      <h3 id="imp-h" class="section-title">
-        {t.data.import}
-      </h3>
-      <p class="hint">{t.data.importHint}</p>
+    <section class={guided ? 'stack' : 'card stack'} aria-label={t.data.import}>
+      {!guided && (
+        <>
+          <h3 class="section-title">{t.data.import}</h3>
+          <p class="hint">{t.data.importHint}</p>
+        </>
+      )}
       <button
         type="button"
-        class="btn"
+        class={guided ? 'btn btn-primary btn-block' : 'btn'}
         disabled={busy}
         onClick={() => void fromFile()}
         data-testid="import-file"
       >
         <Icon name="upload" size={18} />
-        {t.data.import}
+        {guided ? t.onboarding.choose : t.data.import}
       </button>
-      <details>
+      {!guided && <details>
         <summary>{t.data.importPaste}</summary>
         <p class="hint">{t.data.importPasteHint}</p>
         <label class="visually-hidden" for="paste-v1">
@@ -474,7 +388,13 @@ function ImportSection() {
         >
           {t.data.preview}
         </button>
-      </details>
+      </details>}
+      {check && !onDone && (
+        <div class="stack">
+          <CountsTable before={check.before} after={check.after} />
+          <p class="hint">{check.ok ? t.onboarding.doneOk : t.onboarding.doneBad}</p>
+        </div>
+      )}
       {parsed && (
         <div
           class="import-preview stack"
@@ -497,13 +417,11 @@ function ImportSection() {
                 <dl class="kv">
                   <dt>{t.data.previewIncoming}</dt>
                   <dd>
-                    {t.common.days(plan.incoming.days)} · {t.common.notes(plan.incoming.notes)} ·{' '}
-                    {t.common.events(plan.incoming.events)} · {t.common.photos(plan.incoming.photos)}
+                    {[t.common.days(plan.incoming.days), t.common.notes(plan.incoming.notes), t.common.events(plan.incoming.events), t.common.photos(plan.incoming.photos)].join(', ')}
                   </dd>
                   <dt>{t.data.previewNew}</dt>
                   <dd>
-                    {t.common.notes(plan.added.notes)} · {t.common.events(plan.added.events)} ·{' '}
-                    {t.common.photos(plan.added.photos)}
+                    {[t.common.notes(plan.added.notes), t.common.events(plan.added.events), t.common.photos(plan.added.photos)].join(', ')}
                   </dd>
                   <dt>{t.data.previewUpdated}</dt>
                   <dd>{fmtNum(plan.updated)}</dd>
@@ -547,30 +465,21 @@ function AutoBackupSection() {
   const t = useT();
   const b = settings.value.backup;
   const native = isNative();
-  const supported = native || canPickFolder();
   return (
     <section class="card stack" aria-labelledby="ab-h">
       <h3 id="ab-h" class="section-title">
         {t.data.autoBackup}
       </h3>
-      <p class="hint">
-        {native
-          ? t.data.autoBackupHintNative
-          : supported
-            ? t.data.autoBackupHintWeb
-            : t.data.autoBackupUnsupported}
-      </p>
-      {supported && (
+      <p class="hint">{t.data.autoBackupHintNative}</p>
+      {native && (
         <>
           <label class="check">
             <input
               type="checkbox"
               checked={b.enabled}
-              onChange={async (e) => {
-                const on = (e.target as HTMLInputElement).checked;
-                if (on && !native && !(await chooseBackupFolder())) return;
-                await updateSettings({ backup: { ...b, enabled: on } });
-              }}
+              onChange={(e) =>
+                void updateSettings({ backup: { ...b, enabled: (e.target as HTMLInputElement).checked } })
+              }
             />
             <span>{t.data.autoBackup}</span>
           </label>
@@ -592,11 +501,6 @@ function AutoBackupSection() {
               ))}
             </select>
           </label>
-          {!native && (
-            <button type="button" class="btn" onClick={() => void chooseBackupFolder()}>
-              {t.data.chooseFolder}
-            </button>
-          )}
         </>
       )}
       <p class="hint">
@@ -617,38 +521,18 @@ function AutoBackupSection() {
   );
 }
 
-/* ---------------- Archiviazione (B9) ---------------- */
+/* ---------------- Spazio occupato ---------------- */
 
 function StorageSection() {
   const t = useT();
-  const [status, setStatus] = useState<'on' | 'off' | 'unsupported' | null>(null);
-  const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
-  useEffect(() => {
-    void persistenceStatus().then(setStatus);
-    void navigator.storage?.estimate?.().then((e) => setUsage({ used: e.usage ?? 0, quota: e.quota ?? 0 }));
-  }, []);
+  const [used, setUsed] = useState<number | null>(null);
+  useEffect(() => void repo.usedBytes().then(setUsed), []);
   return (
     <section class="card stack" aria-labelledby="st-h">
       <h3 id="st-h" class="section-title">
         {t.data.storage}
       </h3>
-      {usage && <p class="hint">{t.data.usage(fmtBytes(usage.used), fmtBytes(usage.quota))}</p>}
-      {!isNative() && <p class="hint">{t.data.persistExplain}</p>}
-      {status === 'on' && <p>{t.data.persistOn}</p>}
-      {status === 'unsupported' && <p class="hint">{t.data.persistUnsupported}</p>}
-      {status === 'off' && (
-        <button
-          type="button"
-          class="btn"
-          onClick={async () => {
-            const ok = await requestPersistence();
-            setStatus(ok ? 'on' : 'off');
-            toast(ok ? t.data.persistOn : t.data.persistDenied, ok ? 'ok' : 'info', 5000);
-          }}
-        >
-          {t.data.persistAsk}
-        </button>
-      )}
+      {used !== null && <p class="hint">{t.data.usage(fmtBytes(used))}</p>}
     </section>
   );
 }

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATEGORY_COLORS,
-  DARK,
-  LIGHT,
+  MONTHS,
   MOOD_DARK,
   MOOD_LIGHT,
   MOOD_SYMBOLS,
@@ -12,15 +11,20 @@ import {
   moodPalette,
   moodRing,
   moodTint,
+  palette,
+  WAIT,
+  WRITE,
 } from '../../src/ui/tokens';
 
 // H1: contrasto WCAG AA verificato sui token, non assunto.
 // Testo normale ≥ 4,5:1; componenti grafici e testo grande ≥ 3:1.
 
-describe.each([
-  ['chiaro', LIGHT],
-  ['scuro', DARK],
-])('tema %s', (_name, p) => {
+const THEMES = MONTHS.flatMap((_, i) => [
+  [`mese ${i + 1} chiaro`, palette(i + 1, false)] as const,
+  [`mese ${i + 1} scuro`, palette(i + 1, true)] as const,
+]);
+
+describe.each(THEMES)('tema %s', (_name, p) => {
   const bgs = { carta: p.paper, superficie: p.surface };
   it.each(Object.entries(bgs))('testi su %s', (_bg, bg) => {
     expect(contrast(p.ink, bg)).toBeGreaterThanOrEqual(4.5);
@@ -29,7 +33,7 @@ describe.each([
     expect(contrast(p.blue, bg)).toBeGreaterThanOrEqual(4.5);
   });
   it('chip selezionati: inchiostro e colore proprio sulle tinte tenui (mai inchiostro tenue)', () => {
-    const accSoft = mix(p.accent, p.surface, 0.1);
+    const accSoft = mix(p.accent, p.surface, 0.11);
     const blueSoft = mix(p.blue, p.surface, 0.1);
     expect(contrast(p.ink, accSoft)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.accent, accSoft)).toBeGreaterThanOrEqual(4.5);
@@ -38,6 +42,12 @@ describe.each([
   });
   it('testo sui pulsanti principali', () => {
     expect(contrast(p.onAccent, p.accent)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('«Scrivi» e ciò che attende una decisione', () => {
+    const w = p.dark ? WAIT.dark : WAIT.light;
+    expect(contrast('#FFFFFF', WRITE)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(w.ink, w.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.ink, p.line)).toBeGreaterThanOrEqual(4.5);
   });
   it('errori', () => {
     expect(contrast(p.danger, p.surface)).toBeGreaterThanOrEqual(4.5);
@@ -59,10 +69,7 @@ describe.each([
   });
 });
 
-describe.each([
-  ['chiaro', LIGHT],
-  ['scuro', DARK],
-])('umorometro, tema %s (D32)', (_name, p) => {
+describe.each(THEMES)('umorometro, tema %s (D32)', (_name, p) => {
   const levels = [1, 2, 3, 4, 5];
   it('ogni livello è visibile sulla superficie: colore ≥ 3:1, oppure anello ≥ 3:1', () => {
     for (const l of levels) {
@@ -71,7 +78,7 @@ describe.each([
     }
   });
   it('il nero nel tema scuro ha un anello chiaro', () => {
-    if (p === DARK) expect(moodRing(p, 1)).toBe(p.inkSoft);
+    if (p.dark) expect(moodRing(p, 1)).toBe(p.inkSoft);
   });
   it('simbolo sopra il colore pieno ≥ 4,5:1', () => {
     for (const l of levels)

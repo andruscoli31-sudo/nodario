@@ -1,3 +1,4 @@
+import { countSnapshot } from '../model/validate';
 import type { SectionPrefs } from '../model/sections';
 import { effect } from '@preact/signals';
 import { t } from '../i18n';
@@ -5,9 +6,7 @@ import { addDays, dateOf, minutesOf, hhmm, isValidISODate, todayISO } from '../m
 import { newId } from '../model/ids';
 import { PHOTO_QUALITY } from '../model/settings';
 import type { ISODate, Photo, Snapshot } from '../model/types';
-import { countSnapshot } from '../model/validate';
 import { buildZip, encryptBackup, planMerge, type ParsedImport } from '../storage/backup';
-import { migrateV4, type MigrationReport } from '../storage/migrations/v4';
 import { DiarioNative, isNative, type WidgetPayload } from '../platform/native';
 import { notifier } from '../platform/notifications';
 import { planCounters, planMemories, planReminders, planWriting } from '../platform/reminders';
@@ -17,6 +16,9 @@ import type { Settings } from '../model/types';
 import { processPhoto, makeThumb } from '../platform/image';
 import { saveFile, stamp, writeDocument, listDocuments, deleteDocument } from '../platform/files';
 import { toast } from '../ui/feedback';
+import { MONTHS } from '../ui/tokens';
+import { pending, proposalLine } from './proposals';
+import { forgetServerHere } from './sync';
 import {
   addPhoto,
   allPhotos,
@@ -41,7 +43,7 @@ import {
 } from './store';
 
 declare const __APP_VERSION__: string;
-export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '5.1.0';
+export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
 
 /* ================= Foto ================= */
 
@@ -228,18 +230,19 @@ export function installReminderWatchers() {
 
 /* ================= Widget (G1) ================= */
 
-/** Contenuto dei widget (contratto v2, docs/WIDGET-CONTRACT.md): agenda di 14 giorni e contatori. */
+/** Contenuto dei widget (docs/diario/WIDGET.md): agenda di 14 giorni, contatori e proposte in attesa. */
 export function widgetPayload(from: ISODate, isLocked: boolean): WidgetPayload {
   const tx = t();
   const agenda: Record<string, string[]> = {};
   for (let i = 0; i < 14; i++) {
     const d = addDays(from, i);
     const lines = occurrencesOn(d).map((o) => {
-      if (o.external?.allDay) return `${tx.extcal.allDay}  ${o.title}`;
+      if (o.allDay || o.external?.allDay) return `${tx.event.allDay}  ${o.title}`;
       return `${dateOf(o.start) === d ? hhmm(minutesOf(o.start)) : '…'}  ${o.title}`;
     });
     if (lines.length) agenda[d] = lines.slice(0, 6);
   }
+  const waiting = pending.peek();
   const active = activeCounters(counters.peek());
   const counterValues: Record<string, Record<string, number>> = {};
   for (const d of [addDays(from, -1), from]) {
@@ -263,7 +266,13 @@ export function widgetPayload(from: ISODate, isLocked: boolean): WidgetPayload {
       plus: tx.widget.plus,
       dateFormat: tx.widget.dateFormat,
       locale: tx.locale.split('-')[0]!,
+      proposalsTitle: tx.proposals.title,
+      proposalsNone: tx.widget.proposalsNone,
+      proposalsOne: tx.widget.proposalsOne,
+      proposalsMany: tx.widget.proposalsMany,
     },
+    tint: MONTHS[Number(from.slice(5, 7)) - 1]!,
+    proposals: { count: waiting.length, next: isLocked ? [] : waiting.slice(0, 4).map(proposalLine) },
     agenda: isLocked ? {} : agenda,
     locked: isLocked,
     counters: active.map((c) => ({ id: c.id, name: c.name, unit: c.unit, step: c.step })),
@@ -303,6 +312,7 @@ export function installWidgetUpdater() {
     void counters.value;
     void settings.value.locale;
     void settings.value.lock.enabled;
+    void pending.value;
     const d = today.value;
     void daySignal(d).value; // valori di oggi
     push();
@@ -330,26 +340,7 @@ export async function exportZip(onProgress?: (d: number, t: number) => void, pas
   await saveFile(name, bytes, passphrase ? 'application/octet-stream' : 'application/zip');
 }
 
-/* Backup automatico (B6). Web: cartella scelta con File System Access; APK: Documenti/Diario. */
-type DirHandle = FileSystemDirectoryHandle & {
-  requestPermission?: (o: { mode: string }) => Promise<string>;
-  queryPermission?: (o: { mode: string }) => Promise<string>;
-};
-
-export const canPickFolder = () => 'showDirectoryPicker' in window;
-
-export async function chooseBackupFolder(): Promise<boolean> {
-  try {
-    const h = (await (
-      window as unknown as { showDirectoryPicker: (o: object) => Promise<DirHandle> }
-    ).showDirectoryPicker({ mode: 'readwrite', id: 'diario-backup' })) as DirHandle;
-    await repo.putMeta('backupDir', h);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
+/* Backup automatico (B6): sul telefono in Documenti/Diario; nel browser di prova si scarica il file. */
 export async function runBackup(manual = false): Promise<boolean> {
   try {
     const snap = await repo.snapshot('Diario ' + APP_VERSION + ' (backup automatico)');
@@ -361,22 +352,8 @@ export async function runBackup(manual = false): Promise<boolean> {
       const old = (await listDocuments()).filter((f) => f.startsWith('diario-backup-')).sort();
       for (const f of old.slice(0, Math.max(0, old.length - 5))) await deleteDocument(f);
     } else {
-      const dir = await repo.getMeta<DirHandle>('backupDir');
-      if (!dir) {
-        if (manual) await saveFile(name, bytes, 'application/zip');
-        else return false;
-      } else {
-        const perm = (await dir.queryPermission?.({ mode: 'readwrite' })) ?? 'granted';
-        if (
-          perm !== 'granted' &&
-          (!manual || (await dir.requestPermission?.({ mode: 'readwrite' })) !== 'granted')
-        )
-          return false;
-        const fh = await dir.getFileHandle(name, { create: true });
-        const w = await fh.createWritable();
-        await w.write(bytes as BlobPart);
-        await w.close();
-      }
+      if (!manual) return false;
+      await saveFile(name, bytes, 'application/zip');
     }
     const s = settings.peek();
     await updateSettings({ backup: { ...s.backup, lastAt: Date.now() } });
@@ -387,18 +364,13 @@ export async function runBackup(manual = false): Promise<boolean> {
   }
 }
 
-let remindedBackup = false;
 export function installAutoBackup() {
+  if (!isNative()) return;
   const tick = async () => {
     const b = settings.peek().backup;
     if (!b.enabled) return;
     if (b.lastAt && Date.now() - b.lastAt < b.everyDays * 86_400_000) return;
-    const ok = await runBackup(false);
-    // Web senza cartella scelta (o permesso scaduto): lo ricordiamo una volta per sessione.
-    if (!ok && !remindedBackup) {
-      remindedBackup = true;
-      toast(t().data.backupDue, 'info', 8000);
-    }
+    await runBackup(false);
   };
   setTimeout(() => void tick(), 15_000);
   setInterval(() => void tick(), 3_600_000);
@@ -412,12 +384,34 @@ export async function previewImport(parsed: ParsedImport) {
   return planMerge(existing, parsed.snapshot, parsed.blobs, keys);
 }
 
+/**
+ * Preferenze del backup. Al primo avvio arrivano tutte, tranne ciò che riguarda il telefono: PIN, schermate
+ * bloccate e colori di sistema (la tinta del mese è parte del nuovo aspetto). Dopo, solo ciò che manca:
+ * le domande personali, senza le quali le vecchie risposte resterebbero senza titolo, e i ricordi fissati.
+ */
+async function importPrefs(from: Settings, first: boolean) {
+  const s = await repo.getSettings();
+  const mine = new Set(s.prompts.map((p) => p.id));
+  const { lock: _l, secureScreen: _s, dynamicColor: _d, notifAsked: _n, onboardingDone: _o, lastSeenVersion: _v, countersSeeded: _c, ...all } = from;
+  const next: Settings = {
+    ...s,
+    ...(first ? { ...all, backup: { ...s.backup, enabled: from.backup.enabled, everyDays: from.backup.everyDays } } : {}),
+    prompts: first ? from.prompts : [...s.prompts, ...from.prompts.filter((p) => !mine.has(p.id))],
+    pinnedMemories: [...new Set([...s.pinnedMemories, ...from.pinnedMemories])],
+    updatedAt: Date.now(),
+  };
+  await repo.putSettings(next);
+  settings.value = next;
+}
+
 export async function applyImport(
   merged: Snapshot,
   blobs: Map<string, Blob>,
   newColors: string[] = [],
   sections: SectionPrefs | null = null,
+  prefs?: { from: Settings | null | undefined; first: boolean },
 ) {
+  if (prefs?.from) await importPrefs(prefs.from, prefs.first);
   if (newColors.length || sections) {
     const s = await repo.getSettings();
     const next = {
@@ -437,112 +431,47 @@ export async function applyImport(
   void ensureThumbnails();
 }
 
-/* ================= Dati della v4 sulla stessa origine ================= */
-
-export interface V4Found {
-  raw: string;
-  days: number;
-  photos: number;
-  pref: string | null;
-  conti: string | null;
+export interface ImportCheck {
+  before: Record<string, number>;
+  after: Record<string, number>;
+  ok: boolean;
 }
-
-export function detectLocalV4(): V4Found | null {
-  try {
-    const raw = localStorage.getItem('diario.v1');
-    if (!raw) return null;
-    const p = JSON.parse(raw) as { days?: Record<string, { ph?: string[] }> };
-    const days = Object.keys(p.days ?? {}).length;
-    const photos = Object.values(p.days ?? {}).reduce((a, d) => a + (d.ph?.length ?? 0), 0);
-    return {
-      raw,
-      days,
-      photos,
-      pref: localStorage.getItem('diario.pref'),
-      conti: localStorage.getItem('diario.conti'),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function openV4PhotoDB(): Promise<IDBDatabase | null> {
-  return new Promise((res) => {
-    try {
-      const r = indexedDB.open('diario-foto');
-      r.onupgradeneeded = () => {
-        // il database non esisteva: non crearlo
-        r.transaction?.abort();
-        res(null);
-      };
-      r.onsuccess = () => res(r.result.objectStoreNames.contains('f') ? r.result : null);
-      r.onerror = () => res(null);
-    } catch {
-      res(null);
-    }
-  });
-}
-
-async function readV4Photo(db: IDBDatabase, id: string): Promise<Blob | null> {
-  return new Promise((res) => {
-    const q = db.transaction('f').objectStore('f').get(id);
-    q.onsuccess = () => res((q.result as Blob) ?? null);
-    q.onerror = () => res(null);
-  });
-}
-
 /**
- * Migra i dati della v4 trovati sulla stessa origine, in un'unica transazione.
- * Non modifica né cancella i dati originali.
+ * Dopo un'importazione rilegge l'archivio e conta, tra ciò che c'era nel backup, quanto c'è davvero.
+ * Per le foto non basta la scheda: conta solo se c'è anche il file.
  */
-export async function migrateLocalV4(
-  found: V4Found,
-): Promise<{ report: MigrationReport; missingPhotos: number }> {
-  const input = {
-    format: 'diario-v4-export',
-    'diario.v1': found.raw,
-    'diario.pref': found.pref,
-    'diario.conti': found.conti,
-    photos: {},
+export async function checkImport(from: Snapshot): Promise<ImportCheck> {
+  const now = await repo.snapshot('');
+  const files = new Set(await repo.blobKeys());
+  const ids = (l: { id: string }[] = []) => new Set(l.map((x) => x.id));
+  const days = new Set(from.days.map((d) => d.date));
+  // Una nota può essersi unita a quella che c'era già: conta il testo, non l'identificativo.
+  const texts = new Set(from.notes.map((n) => n.date + n.kind + n.text.trim()));
+  const one = <T extends { id: string }>(l: T[] = [], f: { id: string }[] = []) => {
+    const s = ids(f);
+    return l.filter((x) => s.has(x.id));
   };
-  const { snapshot, report } = migrateV4(input);
-  const blobs = new Map<string, Blob>();
-  const db = await openV4PhotoDB();
-  let missing = 0;
-  for (const p of snapshot.photos) {
-    const b = db ? await readV4Photo(db, p.blobKey) : null;
-    if (b) blobs.set(p.blobKey, b);
-    else missing++;
-  }
-  db?.close();
-  const existing = await repo.snapshot('');
-  const isEmpty = countSnapshot(existing).days === 0 && existing.events.length === 0;
-  if (isEmpty) await repo.writeSnapshot(snapshot, blobs, 'replace');
-  else {
-    const plan = planMerge(existing, snapshot, blobs, new Set(await repo.blobKeys()));
-    await repo.writeSnapshot(plan.merged, blobs, 'merge', false);
-  }
-  await repo.putMeta('v4migratedAt', Date.now());
-  resetMemory();
-  await loadAllData();
-  void ensureThumbnails();
-  return { report, missingPhotos: missing };
-}
-
-/** Cancella i dati della v4 (solo dopo conferma esplicita dell'utente). */
-export async function deleteLocalV4() {
-  localStorage.removeItem('diario.v1');
-  localStorage.removeItem('diario.pref');
-  localStorage.removeItem('diario.conti');
-  await new Promise<void>((res) => {
-    const r = indexedDB.deleteDatabase('diario-foto');
-    r.onsuccess = r.onerror = r.onblocked = () => res();
-  });
+  const got = {
+    ...now,
+    days: now.days.filter((d) => days.has(d.date)),
+    notes: now.notes.filter((n) => texts.has(n.date + n.kind + n.text.trim())),
+    events: one(now.events, from.events),
+    photos: one(now.photos, from.photos).filter((p) => files.has(p.blobKey)),
+    categories: one(now.categories, from.categories),
+    places: one(now.places, from.places),
+    countdowns: one(now.countdowns, from.countdowns),
+    counters: one(now.counters, from.counters),
+    calendars: one(now.calendars, from.calendars),
+  } as Snapshot;
+  const before = countSnapshot(from) as unknown as Record<string, number>;
+  const after = countSnapshot(got) as unknown as Record<string, number>;
+  return { before, after, ok: Object.keys(before).every((k) => after[k]! >= before[k]!) };
 }
 
 /* ================= Reset (A2) ================= */
 
 export async function wipeEverything() {
+  await forgetServerHere();
   await repo.wipeAll();
   if (isNative()) {
     await DiarioNative.vaultClear().catch(() => {});
@@ -561,19 +490,4 @@ export function appendSharedText(text: string) {
   const cur = noteText(daySignal(d).peek(), 'free');
   setNoteText(d, 'free', cur ? cur.replace(/\s*$/, '') + '\n\n' + text : text);
   toast(t().share.received);
-}
-
-/* ================= Archiviazione persistente (B9) ================= */
-
-export async function persistenceStatus(): Promise<'on' | 'off' | 'unsupported'> {
-  if (isNative()) return 'on';
-  if (!navigator.storage?.persisted) return 'unsupported';
-  return (await navigator.storage.persisted()) ? 'on' : 'off';
-}
-export async function requestPersistence(): Promise<boolean> {
-  try {
-    return await navigator.storage.persist();
-  } catch {
-    return false;
-  }
 }

@@ -182,7 +182,7 @@ export function WeatherChip({ code, temp }: { code: WeatherCode; temp?: number }
     <span class="chip">
       <Icon name={code} size={18} />
       {t.weather.codes[code]}
-      {temp !== undefined && ` · ${temp}°`}
+      {temp !== undefined && `, ${temp}°`}
     </span>
   );
 }
@@ -296,16 +296,24 @@ export function ToolCard({
   icon,
   title,
   preview,
+  month,
+  name,
   onClick,
 }: {
   icon: IconName;
   title: string;
   preview: string;
+  /** Tinta dell'almanacco; senza, il giallo di ciò che attende. */
+  month?: number;
+  name?: string;
   onClick: () => void;
 }) {
   return (
-    <button type="button" class="tool-card" onClick={onClick}>
-      <span class="tool-icon">
+    <button type="button" class="tool-card" onClick={onClick} data-tool={name}>
+      <span
+        class="tool-icon"
+        style={month ? { '--tc': `var(--m${month})`, '--tc-on': `var(--m${month}-on)` } : { '--tc': 'var(--wait)', '--tc-on': 'var(--wait-ink)' }}
+      >
         <Icon name={icon} size={24} />
       </span>
       <span class="tool-title">{title}</span>

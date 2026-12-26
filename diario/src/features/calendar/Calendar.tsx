@@ -1,11 +1,11 @@
 import { useSignalEffect } from '@preact/signals';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fmtDate, fmtLong, fmtMedium, useT } from '../../i18n';
 import { addDays, todayISO, weekdayMon0 } from '../../model/dates';
 import { highlight, type SearchQuery } from '../../model/search';
 import { excerpt } from '../../model/text';
 import { WEATHER_CODES, type MoodLevel, type WeatherCode } from '../../model/types';
-import { goTab, openLayer, pendingSearch } from '../../app/nav';
+import { goTab, openLayer, pendingSearch, tab } from '../../app/nav';
 import {
   categories,
   categoryById,
@@ -17,8 +17,12 @@ import {
   searchIndex,
   searchRev,
   selected,
+  shownMonth,
   today,
 } from '../../app/store';
+import { NoteRow } from '../links/Links';
+import { findNotes, openNodario } from '../../platform/nodario';
+import type { NodarioNote } from '../../platform/native';
 import { Rich } from '../writing/Editor';
 import { MoodChip, WeatherChip, moodSwatch, moodVars, eventSwatch } from '../../ui/components';
 import { Icon } from '../../ui/icons';
@@ -239,7 +243,7 @@ function Results({ q }: { q: SearchQuery }) {
   return (
     <section aria-live="polite" aria-busy="false">
       <p class="hint results-head">
-        {hasText ? t.search.results(res.total, q.text.trim()) : t.search.daysFound(res.days.length)} ·{' '}
+        {hasText ? t.search.results(res.total, q.text.trim()) : t.search.daysFound(res.days.length)}{' '}
         {t.search.took(ms)}
       </p>
       {hasText ? (
@@ -251,11 +255,11 @@ function Results({ q }: { q: SearchQuery }) {
                   <span class="hit-meta">
                     {fmtLong(h.date)}
                     {h.source.type === 'event'
-                      ? ` · ${t.search.event}`
+                      ? `, ${t.search.event}`
                       : h.source.type === 'photo'
-                        ? ` · ${t.search.photo}`
+                        ? `, ${t.search.photo}`
                         : h.source.kind !== 'free'
-                          ? ` · ${t.noteKinds[h.source.kind]}`
+                          ? `, ${t.noteKinds[h.source.kind]}`
                           : ''}
                   </span>
                   <span class="hit-text">
@@ -281,6 +285,42 @@ function Results({ q }: { q: SearchQuery }) {
       ) : (
         <p class="empty">{t.search.none}</p>
       )}
+      {hasText && <NodarioHits q={q.text.trim()} />}
+    </section>
+  );
+}
+
+/** Note di Nodario con le stesse parole: sezione a parte, sola lettura, si aprono nell'altra app. */
+function NodarioHits({ q }: { q: string }) {
+  const t = useT();
+  const [list, setList] = useState<NodarioNote[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const id = setTimeout(
+      () =>
+        void findNotes(q, 10)
+          .then((r) => alive && setList(r))
+          .catch(() => alive && setList([])),
+      250,
+    );
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [q]);
+  if (!list.length) return null;
+  return (
+    <section class="nodario-hits" data-testid="nodario-hits">
+      <h2 class="section-title">{t.links.results}</h2>
+      <ul class="list">
+        {list.map((n) => (
+          <li key={n.id}>
+            <button type="button" class="list-btn" onClick={() => void openNodario('note/' + n.id)}>
+              <NoteRow n={n} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -302,6 +342,11 @@ function MonthView() {
   const t = useT();
   const sel = selected.value;
   const [ym, setYm] = useState(() => ({ y: Number(sel.slice(0, 4)), m: Number(sel.slice(5, 7)) - 1 }));
+  // La tinta dell'app segue il mese sfogliato; tornando altrove, quello del giorno scelto.
+  const here = tab.value === 'calendar';
+  useEffect(() => {
+    shownMonth.value = here ? ym.m + 1 : Number(selected.peek().slice(5, 7));
+  }, [ym.m, here, sel]);
   const gridRef = useRef<HTMLDivElement>(null);
   const shift = (n: number) => {
     let m = ym.m + n,
@@ -451,12 +496,15 @@ function DayCell({
   const b = daySignal(date).value;
   const hasPhotos = photosSignal(date).value.length > 0;
   const has = contentDates.value.has(date);
+  void eventsRev.value;
+  const busy = occurrencesOn(date).length > 0;
   const mood = b?.day?.mood;
   const isToday = date === today.value;
   const extras = [
     mood ? t.mood.levels[mood - 1] : '',
     b?.notes.some((n) => n.text.trim()) ? t.calendar.hasNotes : '',
     hasPhotos ? t.calendar.hasPhotos : '',
+    busy ? t.calendar.hasEvents : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -480,7 +528,12 @@ function DayCell({
         onDblClick={() => openLayer({ type: 'editor', date })}
       >
         <span class="n">{Number(date.slice(8))}</span>
-        {has && <span class={'mark' + (hasPhotos ? ' photo' : '')} aria-hidden="true" />}
+        {(has || busy) && (
+          <span class="marks" aria-hidden="true">
+            {has && <i class={'mark' + (hasPhotos ? ' photo' : '')} />}
+            {busy && <i class="mark ev" />}
+          </span>
+        )}
       </button>
     </span>
   );

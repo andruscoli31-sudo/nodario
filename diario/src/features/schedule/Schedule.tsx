@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fmtDate, fmtLong, useT } from '../../i18n';
 import { addDays, addMinutes, dateOf, hhmm, minutesOf, startOfWeek, todayISO } from '../../model/dates';
@@ -25,43 +26,68 @@ import './schedule.css';
 import { PROSE } from '../../ui/textinput';
 import { resolveStyle, styleCSS } from '../../model/colors';
 import { openOccurrence } from '../events/open';
+import { EventLine } from '../events/EventLine';
+import { pending } from '../../app/proposals';
 
 const HOUR = 48; // px per ora
 const SNAP = 15; // minuti
 
-type Mode = 'day' | 'week';
+type Mode = 'day' | 'week' | 'grid';
+/** Resta com'era finché l'app è aperta. */
+const modeSignal = signal<Mode>('day');
 
 export function SchedulePage() {
   const t = useT();
-  const [mode, setMode] = useState<Mode>('day');
+  const mode = modeSignal.value;
   const [filter, setFilter] = useState<string | null>(null);
   const sel = selected.value;
   const step = mode === 'day' ? 1 : 7;
+  const first = startOfWeek(sel);
+  const last = addDays(first, 6);
+  const waiting = pending.value.length;
   return (
     <div class="page-inner schedule">
       <header class="page-head">
         <h1>{t.schedule.title}</h1>
-        <span class="spacer" />
-        <button type="button" class="btn btn-primary" onClick={() => openLayer({ type: 'event', date: sel })}>
+        {waiting > 0 && (
+          <button
+            type="button"
+            class="btn btn-wait"
+            aria-label={t.proposals.waiting(waiting)}
+            data-testid="schedule-pending"
+            onClick={() => openLayer({ type: 'tool', name: 'proposals' })}
+          >
+            <Icon name="inbox" size={20} />
+            {waiting}
+          </button>
+        )}
+        <button type="button" class="btn btn-primary" aria-label={t.schedule.add} onClick={() => openLayer({ type: 'event', date: sel })}>
           <Icon name="plus" size={18} />
-          {t.schedule.add}
+          {t.schedule.addShort}
         </button>
       </header>
       <QuickAdd />
+      <Segmented<Mode>
+        label={t.schedule.title}
+        value={mode}
+        onChange={(m) => (modeSignal.value = m)}
+        options={[
+          { value: 'day', label: t.schedule.day },
+          { value: 'week', label: t.schedule.week },
+          { value: 'grid', label: t.schedule.grid },
+        ]}
+      />
       <div class="row sched-bar">
-        <Segmented<Mode>
-          label={t.schedule.title}
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'day', label: t.schedule.day },
-            { value: 'week', label: t.schedule.week },
-          ]}
-        />
-        <span class="spacer" />
+        <h2 class="sched-date">
+          {mode === 'day'
+            ? fmtDate(sel, { weekday: 'long', day: 'numeric', month: 'long' })
+            : first.slice(0, 7) === last.slice(0, 7)
+              ? `${Number(first.slice(8))}–${fmtDate(last, { day: 'numeric', month: 'long' })}`
+              : `${fmtDate(first, { day: 'numeric', month: 'short' })} – ${fmtDate(last, { day: 'numeric', month: 'short' })}`}
+        </h2>
         <button
           type="button"
-          class="btn btn-icon"
+          class="btn btn-ghost btn-icon"
           aria-label={mode === 'day' ? t.schedule.prevDay : t.schedule.prevWeek}
           onClick={() => (selected.value = addDays(sel, -step))}
         >
@@ -77,23 +103,68 @@ export function SchedulePage() {
         </button>
         <button
           type="button"
-          class="btn btn-icon"
+          class="btn btn-ghost btn-icon"
           aria-label={mode === 'day' ? t.schedule.nextDay : t.schedule.nextWeek}
           onClick={() => (selected.value = addDays(sel, step))}
         >
           <Icon name="right" />
         </button>
       </div>
-      <h2 class="sched-date">
-        {mode === 'day'
-          ? fmtDate(sel, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-          : `${fmtDate(startOfWeek(sel), { day: 'numeric', month: 'short' })} – ${fmtDate(addDays(startOfWeek(sel), 6), { day: 'numeric', month: 'short', year: 'numeric' })}`}
-      </h2>
       <CategoryFilter value={filter} onChange={setFilter} />
-      {mode === 'day' ? <DayView date={sel} filter={filter} /> : <WeekView date={sel} filter={filter} />}
+      {mode === 'day' ? (
+        <DayView date={sel} filter={filter} />
+      ) : mode === 'week' ? (
+        <WeekList date={sel} filter={filter} />
+      ) : (
+        <WeekView date={sel} filter={filter} />
+      )}
     </div>
   );
 }
+
+/* ---------------- Settimana a elenco: si legge tutto, anche su uno schermo stretto ---------------- */
+
+function WeekList({ date, filter }: { date: string; filter: string | null }) {
+  const t = useT();
+  const first = startOfWeek(date);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(first, i));
+  const occ = useOccurrences(first, days[6]!, filter);
+  return (
+    <ul class="week-list" data-testid="week-list">
+      {days.map((d) => {
+        const list = occ.filter((o) =>
+          dateOf(o.start) === d || (dateOf(o.start) < d && (isAllDay(o) ? dateOf(o.end) > d : o.end > d + 'T00:00')),
+        );
+        return (
+          <li key={d} class={'wk' + (d === today.value ? ' today' : '')} aria-current={d === today.value ? 'date' : undefined}>
+            <button
+              type="button"
+              class="week-day"
+              aria-label={fmtLong(d)}
+              onClick={() => {
+                selected.value = d;
+                modeSignal.value = 'day';
+              }}
+            >
+              <span>{fmtDate(d, { weekday: 'short' })}</span>
+              <b>{Number(d.slice(8))}</b>
+            </button>
+            <div class="week-events">
+              {list.length ? (
+                list.map((o) => <EventLine key={o.eventId + o.originalDate} o={o} date={d} />)
+              ) : (
+                <button type="button" class="week-free" aria-label={`${t.schedule.free}, ${t.schedule.add}`} onClick={() => openLayer({ type: 'event', date: d })}>
+                  {t.schedule.free}
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+const isAllDay = (o: Occurrence) => !!(o.allDay || o.external?.allDay);
 
 /* ---------------- Aggiunta rapida (E3) ---------------- */
 
@@ -160,7 +231,7 @@ function QuickAdd() {
       <p id="quick-add-hint" class="hint" aria-live="polite">
         {parsed
           ? t.schedule.quickAddHint(
-              `${parsed.title || t.event.defaultTitle} · ${fmtLong(dateOf(parsed.start))} ${hhmm(minutesOf(parsed.start))}–${hhmm(minutesOf(parsed.end))}${parsed.rule ? ' · ' + t.event.repeatOptions[parsed.rule.freq] : ''}`,
+              `${parsed.title || t.event.defaultTitle}, ${fmtLong(dateOf(parsed.start))} ${hhmm(minutesOf(parsed.start))}–${hhmm(minutesOf(parsed.end))}${parsed.rule ? ', ' + t.event.repeatOptions[parsed.rule.freq] : ''}`,
             )
           : ' '}
       </p>
@@ -175,7 +246,7 @@ function CategoryFilter({ value, onChange }: { value: string | null; onChange: (
   const cats = categories.value;
   if (!cats.length) return null;
   return (
-    <div class="row wrap cat-filter" role="group" aria-label={t.schedule.filter}>
+    <div class="row cat-filter" role="group" aria-label={t.schedule.filter}>
       <button type="button" class="chip" aria-pressed={value === null} onClick={() => onChange(null)}>
         {t.schedule.all}
       </button>
@@ -208,7 +279,7 @@ interface Seg {
 
 /** Porzione di un'occorrenza che cade nel giorno k, in minuti 0–1440. */
 function segmentOn(o: Occurrence, k: string): Seg | null {
-  if (o.external?.allDay) return null; // nella striscia «tutto il giorno»
+  if (isAllDay(o)) return null; // nella striscia «tutto il giorno»
   const sd = dateOf(o.start);
   const ed = dateOf(o.end);
   const s = sd < k ? 0 : sd === k ? minutesOf(o.start) : null;
@@ -288,7 +359,7 @@ function DayView({ date, filter }: { date: string; filter: string | null }) {
 
   return (
     <>
-      {!segs.length && !occ.some((o) => o.external?.allDay) && <p class="empty">{t.schedule.empty}</p>}
+      {!segs.length && !occ.some(isAllDay) && <p class="empty">{t.schedule.empty}</p>}
       <AllDayStrip days={[date]} occ={occ} />
       {cols.length > 1 && (
         <div class="col-heads" style={{ '--cols': cols.length }} aria-hidden="true">
@@ -623,10 +694,10 @@ function WeekView({ date, filter }: { date: string; filter: string | null }) {
   );
 }
 
-/** Eventi di un giorno intero (calendari esterni) sopra la griglia oraria. */
+/** Impegni di un giorno intero sopra la griglia oraria. */
 function AllDayStrip({ days, occ }: { days: string[]; occ: Occurrence[] }) {
   const t = useT();
-  const all = occ.filter((o) => o.external?.allDay);
+  const all = occ.filter(isAllDay);
   if (!all.length) return null;
   return (
     <div class="allday" style={{ '--cols': days.length }} aria-label={t.extcal.allDay} role="group">
@@ -638,14 +709,14 @@ function AllDayStrip({ days, occ }: { days: string[]; occ: Occurrence[] }) {
               .filter((o) => o.start.slice(0, 10) <= d && o.end.slice(0, 10) > d)
               .map((o) => (
                 <button
-                  key={o.eventId}
+                  key={o.eventId + o.originalDate}
                   type="button"
-                  class="allday-ev styled external"
-                  style={o.style ? styleCSS(o.style) : undefined}
-                  aria-label={`${o.title}, ${t.extcal.allDay}, ${t.extcal.marker}, ${o.external!.calendarName}`}
+                  class={'allday-ev' + (o.style ? ' styled' : '') + (o.external ? ' external' : '')}
+                  style={{ '--cc': categoryById(o.categoryId)?.color, ...(o.style ? styleCSS(o.style) : {}) }}
+                  aria-label={`${o.title}, ${t.extcal.allDay}${o.external ? `, ${t.extcal.marker}, ${o.external.calendarName}` : ''}`}
                   onClick={() => openOccurrence(o)}
                 >
-                  <Icon name="link" size={12} />
+                  {o.external && <Icon name="link" size={12} />}
                   <span>{o.title}</span>
                 </button>
               ))}
