@@ -613,7 +613,7 @@ export const it = {
     exported: 'Archivio pronto',
     import: 'Importa',
     importHint: 'Archivio ZIP o cifrato, istantanea JSON, file della v4, calendario ICS.',
-    importPaste: 'Incolla il contenuto di diario.v1',
+    importPaste: 'Incolla il testo di un vecchio backup',
     importPasteHint:
       'Dalla v4: apri la console del browser sulla pagina della v4 e copia localStorage.getItem("diario.v1").',
     preview: 'Anteprima importazione',
@@ -648,7 +648,7 @@ export const it = {
       calendars: 'Calendari esterni',
     } as Record<string, string>,
     autoBackup: 'Backup automatico',
-    autoBackupHintNative: 'Ogni N giorni un archivio viene salvato in Documenti/Diario 6.',
+    autoBackupHintNative: 'Un archivio con tutto viene salvato da solo in Documenti/Diario 6.',
     every: 'Ogni',
     lastBackup: (s: string) => `Ultimo backup: ${s}`,
     neverBackup: 'Nessun backup ancora',

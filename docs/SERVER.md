@@ -38,6 +38,12 @@ In Nodario, nella stessa schermata, tocca **Nuovo agente**, scegli i permessi e 
 - Se l'assistente accetta server MCP con una chiave: usa l'**indirizzo MCP** e la **chiave** (come `Authorization: Bearer`).
 - Se accetta solo un indirizzo: usa l'**indirizzo con la chiave dentro**. Trattalo come una password.
 
+### Il Diario
+Il Diario usa lo stesso server: nel Diario, **Strumenti**, **Sincronizzazione**, **Usa il server di Nodario**. Se avevi già il server, prima ripeti il passo 4 per aggiornarlo. Le AI del Diario si collegano da **Strumenti**, **AI collegate**: hanno permessi propri, e le chiavi già create per le note non vedono il Diario. Guida: [tutorial](diario/TUTORIAL.md).
+
+Il server legge gli impegni e le categorie. Note, umore, sogni, luoghi, foto e tutto il resto del Diario arrivano già cifrati.
+
+### Che cosa può fare un agente con le note
 Un agente non può modificare gli originali, eliminare o vedere le note private. Ciò che scrive arriva in **Da rivedere**, se non decidi altrimenti. Puoi revocare la chiave in ogni momento.
 
 ## Limiti
@@ -55,6 +61,9 @@ Tutte le richieste vogliono `Authorization: Bearer <chiave dell'agente>`.
 | `GET /api/categories` | tutti | categorie accessibili |
 | `POST /api/notes` | scrivere | `{ text, title?, category_id?, tags?, url? }` |
 | `POST /api/proposals` | proporre | `{ note_id, kind, value, link_type?, reason? }` |
+| `GET /api/diary/agenda?from=&to=` | leggere gli impegni | impegni in un periodo, data di oggi e fuso |
+| `GET /api/diary/proposals` | proporre impegni | esito di ciò che ha proposto |
+| `POST /api/diary/proposals` | proporre impegni | uno o più impegni, spostamenti o annullamenti |
 
 `kind`: `category`, `new_category`, `tag`, `link`, `title`, `summary`, `note`. `link_type`: `related`, `deepens`, `contradicts`, `source`, `example`.
-MCP: `POST /mcp`, trasporto Streamable HTTP senza sessione. Strumenti: `search_notes`, `get_note`, `recent_notes`, `list_categories`, `create_note`, `propose`.
+MCP: `POST /mcp`, trasporto Streamable HTTP senza sessione. Strumenti: `search_notes`, `get_note`, `recent_notes`, `list_categories`, `create_note`, `propose`; per il Diario `diary_agenda`, `diary_propose_events`, `diary_propose_move`, `diary_propose_cancel`, `diary_proposals`.

@@ -595,7 +595,7 @@ export const en: Dict = {
     exported: 'Archive ready',
     import: 'Import',
     importHint: 'ZIP or encrypted archive, JSON snapshot, v4 file, ICS calendar.',
-    importPaste: 'Paste the content of diario.v1',
+    importPaste: 'Paste the text of an old backup',
     importPasteHint:
       'From v4: open the browser console on the v4 page and copy localStorage.getItem("diario.v1").',
     preview: 'Import preview',
@@ -630,7 +630,7 @@ export const en: Dict = {
       calendars: 'External calendars',
     },
     autoBackup: 'Automatic backup',
-    autoBackupHintNative: 'Every N days an archive is saved to Documents/Diario 6.',
+    autoBackupHintNative: 'A full archive is saved automatically to Documents/Diario 6.',
     every: 'Every',
     lastBackup: (s) => `Last backup: ${s}`,
     neverBackup: 'No backup yet',

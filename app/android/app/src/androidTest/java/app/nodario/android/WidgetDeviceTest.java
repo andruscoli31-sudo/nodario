@@ -37,14 +37,17 @@ public class WidgetDeviceTest {
     }
 
     private String host(Class<?> k, int w, int h) throws Exception {
-        try (ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand("appwidget grantbind --package " + c.getPackageName() + " --user 0")) { Thread.sleep(500); }
+        StringBuilder said = new StringBuilder();
+        try (java.io.InputStream p = new ParcelFileDescriptor.AutoCloseInputStream(in.getUiAutomation().executeShellCommand("appwidget grantbind --package " + c.getPackageName() + " --user 0"))) {
+            for (int b; (b = p.read()) >= 0; ) said.append((char) b);
+        }
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         AppWidgetHost host = new AppWidgetHost(c, 77);
         int id = host.allocateAppWidgetId();
         Bundle o = new Bundle();
         o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h);
         o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h);
-        assertTrue("permesso per ospitare i widget", m.bindAppWidgetIdIfAllowed(id, new ComponentName(c, k), o));
+        assertTrue("permesso per ospitare i widget: " + said, m.bindAppWidgetIdIfAllowed(id, new ComponentName(c, k), o));
         AppWidgetHostView[] v = new AppWidgetHostView[1];
         in.runOnMainSync(() -> { host.startListening(); v[0] = host.createView(c, id, m.getAppWidgetInfo(id)); });
         String[] out = {""};

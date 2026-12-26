@@ -377,6 +377,7 @@ textarea.input {
   min-height: 56px;
 }
 .layer-head h2 {
+  outline: none;
   flex: 1;
   text-align: left;
   font-size: 1.25rem;

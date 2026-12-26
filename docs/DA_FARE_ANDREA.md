@@ -1,25 +1,28 @@
 # Cose che puoi fare solo tu
 
-Tutto si fa dal telefono.
+Tutto si fa dal telefono. La guida completa, un'azione per volta, è il [tutorial](https://github.com/andruscoli31-sudo/nodario/blob/main/docs/diario/TUTORIAL.md).
 
-## 1. Attivare le pagine del progetto (1 minuto)
-1. Apri <https://github.com/andruscoli31-sudo/nodario/settings/pages>
-2. In **Branch** scegli `main`, accanto scegli la cartella `/docs`, tocca **Save**.
-3. Aspetta due minuti.
+## Obbligatorie, in quest'ordine (circa 15 minuti)
 
-## 2. Creare la chiave di firma (5 minuti, una volta sola)
-Serve per pubblicare l'APK installabile e i suoi aggiornamenti.
-1. Apri <https://andruscoli31-sudo.github.io/nodario/firma.html>
-2. Tocca **Crea la chiave**, poi **Scarica la copia** e conserva il file su Google Drive. Se lo perdi, non potrai più aggiornare l'app.
-3. Segui il punto 3 della pagina: copi due valori in GitHub con i nomi `FIRMA_CHIAVE` e `FIRMA_PASSWORD`.
-4. Apri <https://github.com/andruscoli31-sudo/nodario/actions/workflows/release.yml>, tocca **Run workflow** e conferma.
-5. Dopo circa 10 minuti trovi l'APK in <https://github.com/andruscoli31-sudo/nodario/releases/latest>
+1. **Salva i dati del vecchio Diario** (3 minuti). Vecchio Diario, **Strumenti**, **Dati e backup**, **Esporta tutto (ZIP)**. Salva il file su Google Drive.
+2. **Installa la nuova versione di Nodario** (3 minuti). Apri <https://github.com/andruscoli31-sudo/nodario/releases/latest>, tocca il file che finisce con `.apk` e poi **Aggiorna**. Le note di Nodario restano. Sulla schermata iniziale compare anche l'icona **Diario**.
+3. **Importa nel nuovo Diario** (3 minuti). Apri **Diario**, **Inizia**, **Scegli il file**, scegli lo ZIP, **Importa e fondi**.
+4. **Controlla di persona** (5 minuti). Qualche giornata vecchia, una foto, un impegno che si ripete, i contatori. **Non disinstallare il vecchio Diario** finché non hai controllato.
+5. **Spegni i promemoria del vecchio Diario** (1 minuto), altrimenti arrivano doppi: vecchio Diario, **Strumenti**, **Impostazioni**, **Notifiche**.
 
-## 3. Facoltativo: AI gratuita
-In Nodario: **Impostazioni**, **Intelligenza artificiale**. La schermata spiega come ottenere la chiave gratuita di Google. Non incollare mai la chiave altrove.
+## Consigliate (5 minuti)
 
-## 4. Facoltativo: più telefoni e assistenti esterni
-Segui <https://github.com/andruscoli31-sudo/nodario/blob/main/docs/SERVER.md> (circa 10 minuti, gratis).
+6. **Permessi Xiaomi**, perché i promemoria arrivino: Diario, **Strumenti**, **Impostazioni**, **Notifiche**, **Guida per telefoni Xiaomi**. Nelle impostazioni del telefono le due app si chiamano **Nodario**.
+7. **Widget** sulla schermata iniziale: tieni premuto uno spazio vuoto, **Widget**, cerca **Nodario**.
 
-## 5. Facoltativo: Play Store
-Costa 25 dollari una volta sola e richiede 12 persone che provino l'app per 14 giorni. Non serve per usare Nodario. Testi, immagini e guida passo per passo: <https://github.com/andruscoli31-sudo/nodario/blob/main/docs/play/GUIDA.md>
+## Facoltative
+
+8. **Server gratuito** (10 minuti, una volta). Serve solo per avere il Diario su due telefoni o per far scrivere un'AI. Segui la parte 5 del tutorial.
+9. **Collegare Claude** (3 minuti, dopo il server). Parte 6 del tutorial. Va bene anche il piano gratuito.
+10. **ChatGPT**. Con Plus non può scrivere nel Diario: si copia la sua risposta e la si incolla. Parte 7 del tutorial.
+11. **AI gratuita per le note di Nodario**: Nodario, **Impostazioni**, **Intelligenza artificiale**.
+12. **Play Store**: costa 25 dollari e richiede 12 persone che provino l'app per 14 giorni. Non serve per usare le app. Guida: <https://github.com/andruscoli31-sudo/nodario/blob/main/docs/play/GUIDA.md>
+
+## Da conservare sempre
+
+La copia della chiave di firma, che hai già creato: senza, le app non si possono più aggiornare.
