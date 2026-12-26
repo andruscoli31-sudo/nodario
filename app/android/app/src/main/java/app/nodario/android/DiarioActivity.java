@@ -24,7 +24,7 @@ public class DiarioActivity extends BridgeActivity {
         config = config();
         super.onCreate(state);
         EdgeToEdge.enable(this);
-        if (DiarioPlugin.prefs(this).contains("background")) DiarioPlugin.paint(this, DiarioPlugin.prefs(this).getInt("background", 0));
+        try { Bars.paint(this, android.graphics.Color.parseColor(DiarioPlugin.prefs(this).getString("background", ""))); } catch (RuntimeException e) { /* primo avvio: vale il tema */ }
     }
 
     /** Stessa configurazione di Nodario, tranne la pagina da cui partire. */

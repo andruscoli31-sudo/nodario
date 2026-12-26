@@ -9,7 +9,7 @@ import { connect } from './ai';
 import { autoBackup } from './backup';
 import { remote, syncNow, watchSync } from './sync';
 import './styles.css';
-import './theme';
+import { theme } from './theme';
 
 const root = createRoot(document.getElementById('root')!);
 /** Solo nel browser di prova: le note che il Diario può vedere. Sul telefono le legge da sé, con le stesse esclusioni. */
@@ -21,6 +21,8 @@ async function sharePublic() {
 async function boot() {
   applyLang(guessLang());
   app.p = Capacitor.isNativePlatform() ? await (await import('./platform/native')).nativePlatform() : await (await import('./platform/web')).webPlatform();
+  theme.painted = () => { requestAnimationFrame(() => { const c = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0, 3); if (c) app.p.bars?.('#' + c.map((x) => Number(x).toString(16).padStart(2, '0')).join('')); }); };
+  theme.painted();
   app.a = await Archive.open(app.p.db);
   app.ai = new Ai(app.a, connect);
   app.mean = new Meaning(app.a);

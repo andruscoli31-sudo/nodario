@@ -81,6 +81,7 @@ public class NodarioPlugin extends Plugin {
 
     // ---------- il Diario, l'altra app: solo collegamenti, mai i suoi contenuti
     @PluginMethod public void diaryLinks(PluginCall c) { on(io, c, () -> new JSObject().put("links", DiarioPlugin.links(getContext(), c.getString("note", "")))); }
+    @PluginMethod public void setBackground(PluginCall c) { Bars.fromPage(c, getActivity()); }
     @PluginMethod public void diaryOpen(PluginCall c) {
         Intent i = new Intent(getContext(), DiarioActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("diario_action", c.getString("to", "today")).putExtra("from", "nodario");
         if (c.getString("note") != null) i.putExtra("note", c.getString("note")).putExtra("note_title", c.getString("title", ""));

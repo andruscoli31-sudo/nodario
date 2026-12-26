@@ -39,6 +39,8 @@ export interface Platform {
   onBack(fn: () => boolean): void;
   /** `to` è una destinazione come «capture» o «note/<id>»; `diary` dice che si arriva dal Diario. */
   onLaunch(fn: (to: string, diary: boolean) => void): void;
+  /** Colore delle strisce dietro orologio e barra dei gesti; solo sul telefono. */
+  bars?(color: string): void;
   /** Il Diario, l'altra app dello stesso telefono: ognuna ha il suo archivio, qui passano solo collegamenti. */
   diary: {
     links(note: string): Promise<{ label: string; to: string }[]>;

@@ -31,6 +31,7 @@ interface NodarioPlugin {
   widget(o: { last: string }): Promise<void>;
   appSettings(): Promise<void>;
   diaryLinks(o: { note: string }): Promise<{ links: { label: string; to: string }[] }>;
+  setBackground(o: { color: string }): Promise<void>;
   diaryOpen(o: { to: string; note?: string; title?: string }): Promise<void>;
   addListener(e: 'inbox', fn: () => void): Promise<PluginListenerHandle>;
 }
@@ -102,6 +103,7 @@ export async function nativePlatform(): Promise<Platform> {
       void App.getLaunchUrl().then((r) => go(r?.url));
       void App.addListener('appUrlOpen', (e) => go(e.url));
     },
+    bars: (color) => { void N.setBackground({ color }).catch(() => undefined); },
     diary: {
       links: async (note) => (await N.diaryLinks({ note })).links,
       open: (to, note) => { void N.diaryOpen({ to, note: note?.id, title: note?.title }); },

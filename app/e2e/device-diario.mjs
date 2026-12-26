@@ -33,6 +33,11 @@ async function page(match) {
 }
 const id = (x) => `[data-testid="${x}"]`;
 const isDiary = (u) => u.includes('/diario/'), isNodario = (u) => !u.includes('/diario/');
+/** La striscia dietro l'orologio ha lo stesso colore della pagina: si legge dall'immagine vera dello schermo. */
+const stripes = async (n) => {
+  const [bar, body] = await d.run(async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [[...g.getImageData(i.width / 2, 8, 1, 1).data], getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number)]; }, readFileSync(`${out}/diario-${n}.png`).toString('base64'));
+  assert.ok([0, 1, 2].every((k) => Math.abs(bar[k] - body[k]) <= 3), `striscia ${bar} invece di ${body}`);
+};
 let bad = 0;
 const test = async (name, fn) => { const t = Date.now(); try { report[name] = (await fn()) ?? 'ok'; console.log('✓', name, JSON.stringify(report[name]), `${Date.now() - t} ms`); } catch (e) { bad++; report[name] = `NO: ${e.message}`; console.log('✗', name, e.message); try { shot(`errore-${bad}`); } catch { /* senza immagine */ } } };
 const state = (p) => p.run(async () => { const s = await window.__diario.repo.snapshot(''); let foto = 0; for (const x of s.photos) foto += (await window.__diario.repo.getBlob(x.blobKey))?.size > 0 ? 1 : 0; return { ...Object.fromEntries(['days', 'notes', 'events', 'photos', 'categories', 'places', 'countdowns', 'counters', 'calendars'].map((k) => [k, s[k].length])), foto }; });
@@ -60,7 +65,7 @@ await test('importa il backup cifrato della 5.1.0', async () => {
   assert.deepEqual(await state(d), { ...counts, foto: counts.photos }); return counts;
 });
 await test('i dati restano dopo la chiusura forzata', async () => {
-  d.close(); sh('am', 'force-stop', P); start('DiarioActivity'); d = await page(isDiary); await d.see(id('sheet')); await visible(); shot('oggi');
+  d.close(); sh('am', 'force-stop', P); start('DiarioActivity'); d = await page(isDiary); await d.see(id('sheet')); await visible(); shot('oggi'); await stripes('oggi');
   assert.deepEqual(await state(d), { ...counts, foto: counts.photos });
 });
 await test('note di Nodario nel Diario, mai le private', async () => {
@@ -82,7 +87,7 @@ await test('un’AI propone, accetto, il server e il widget lo sanno', async () 
   const tools = (await mcp.listTools()).tools, propose = tools.find((t) => /propo/.test(t.name) && !/esito|status|list/.test(t.name)), field = Object.keys(propose.inputSchema.properties).find((k) => /prop|event|items/.test(k));
   const today = sh('date', '+%Y-%m-%d').trim();
   const r = await mcp.callTool({ name: propose.name, arguments: { [field]: [{ title: 'Visita dal perito', start: `${today}T21:00`, end: `${today}T22:00`, source: 'Email di prova', reason: 'Appuntamento confermato', ref: 'mail-1' }] } }); assert.ok(!r.isError, JSON.stringify(r));
-  await d.run(() => window.__diario.syncNow()); await d.run(() => window.__diario.openLayer({ type: 'tool', name: 'proposals' })); await d.see(id('ticket'), 'Visita dal perito'); await pause(3000); shot('proposte');
+  await d.run(() => window.__diario.syncNow()); await d.run(() => window.__diario.openLayer({ type: 'tool', name: 'proposals' })); await d.see(id('ticket'), 'Visita dal perito'); await pause(3000); shot('proposte'); await stripes('proposte');
   await d.tap(id('accept')); await until('impegno accettato', () => d.run(() => [...window.__diario.eventIndex.all()].some((e) => e.title === 'Visita dal perito')));
   await d.run(() => window.__diario.syncNow()); assert.equal((await (await fetch('http://localhost:5197/diary/pending', { headers: h })).json()).count, 0); await mcp.close();
 });
