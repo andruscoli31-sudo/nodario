@@ -3,7 +3,7 @@ import { widgetPayload } from '../../src/app/services';
 import { counters, daySignal, eventIndex, eventsRev } from '../../src/app/store';
 import type { Counter } from '../../src/model/types';
 
-/** Contratto dei widget v2 (docs/WIDGET-CONTRACT.md). */
+/** Contratto dei widget v2 (docs/diario/WIDGET.md). */
 describe('widget: contenuto inviato al lato nativo (punto 10)', () => {
   const c = (id: string, active = true, order = 0): Counter => ({
     id,
@@ -40,7 +40,7 @@ describe('widget: contenuto inviato al lato nativo (punto 10)', () => {
     };
     const p = widgetPayload('2026-12-09', false);
     expect(Object.keys(p.agenda)).toEqual(['2026-12-10', '2026-12-17']);
-    expect(p.agenda['2026-12-10']).toEqual(['18:00  Yoga']);
+    expect(p.agenda['2026-12-10']).toEqual([{ time: '18:00', title: 'Yoga', color: expect.stringMatching(/^#[0-9A-F]{6}$/i) }]);
     expect(p.counters).toEqual([{ id: 'a', name: 'Ca', unit: 'l', step: 0.5 }]);
     expect(p.counterValues).toEqual({ '2026-12-08': {}, '2026-12-09': { a: 1.5 } });
     expect(p.texts.locale).toBe('it');
@@ -48,10 +48,12 @@ describe('widget: contenuto inviato al lato nativo (punto 10)', () => {
     expect(p.locked).toBe(false);
   });
 
-  it('con il blocco attivo l’agenda non porta titoli', () => {
+  it('con il blocco attivo non esce alcun contenuto', () => {
     const p = widgetPayload('2026-12-09', true);
     expect(p.locked).toBe(true);
     expect(p.agenda).toEqual({});
+    expect(p.counters).toEqual([]);
+    expect(p.proposals.next).toEqual([]);
     expect(JSON.stringify(p)).not.toContain('Yoga');
   });
 });

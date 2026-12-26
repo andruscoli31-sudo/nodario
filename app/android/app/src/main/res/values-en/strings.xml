@@ -18,4 +18,17 @@
     <string name="add">New note</string>
     <string name="search">Search</string>
     <plurals name="share_files"><item quantity="one">%1$d file</item><item quantity="other">%1$d files</item></plurals>
+    <string name="diario_name">Diary</string>
+    <string name="diario_write">Write</string>
+    <string name="diario_event">New event</string>
+    <string name="diario_proposals">Proposals</string>
+    <string name="diario_agenda">Agenda</string>
+    <string name="diario_counters">Counters</string>
+    <string name="diario_share">Add to Diary</string>
+    <string name="diario_open_once">Open the Diary once to fill this widget.</string>
+    <string name="diario_proposals_none">Nothing to decide</string>
+    <string name="diario_agenda_text">Today’s sheet with your events and a pen to write</string>
+    <string name="diario_write_text">One tap to write today’s page</string>
+    <string name="diario_counters_text">Your counters with − and +, even with the app closed</string>
+    <string name="diario_proposals_text">How many proposals are waiting for you</string>
 </resources>

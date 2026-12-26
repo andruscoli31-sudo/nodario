@@ -1,5 +1,8 @@
 import { isNative } from './native';
 
+/** Cartella diversa da quella del vecchio Diario: i suoi backup non si toccano. */
+const FOLDER = 'Diario 6';
+
 /** Salvataggio e scelta di file, web e Android. */
 
 export async function saveFile(
@@ -10,7 +13,7 @@ export async function saveFile(
   if (isNative()) {
     const { Filesystem, Directory } = await import('@capacitor/filesystem');
     const base64 = typeof data === 'string' ? btoa(unescape(encodeURIComponent(data))) : bytesToBase64(data);
-    const path = `Diario/${name}`;
+    const path = `${FOLDER}/${name}`;
     const res = await Filesystem.writeFile({
       path,
       data: base64,
@@ -37,11 +40,11 @@ export async function saveFile(
   return 'saved';
 }
 
-/** Scrive un file nella cartella Documenti/Diario (backup automatico B6 su APK). */
+/** Scrive un file nella cartella Documenti/Diario 6 (backup automatico B6 su APK). */
 export async function writeDocument(path: string, data: Uint8Array) {
   const { Filesystem, Directory } = await import('@capacitor/filesystem');
   await Filesystem.writeFile({
-    path: `Diario/${path}`,
+    path: `${FOLDER}/${path}`,
     data: bytesToBase64(data),
     directory: Directory.Documents,
     recursive: true,
@@ -51,7 +54,7 @@ export async function writeDocument(path: string, data: Uint8Array) {
 export async function listDocuments(): Promise<string[]> {
   const { Filesystem, Directory } = await import('@capacitor/filesystem');
   try {
-    const r = await Filesystem.readdir({ path: 'Diario', directory: Directory.Documents });
+    const r = await Filesystem.readdir({ path: FOLDER, directory: Directory.Documents });
     return r.files.map((f) => f.name);
   } catch {
     return [];
@@ -59,7 +62,7 @@ export async function listDocuments(): Promise<string[]> {
 }
 export async function deleteDocument(name: string) {
   const { Filesystem, Directory } = await import('@capacitor/filesystem');
-  await Filesystem.deleteFile({ path: `Diario/${name}`, directory: Directory.Documents });
+  await Filesystem.deleteFile({ path: `${FOLDER}/${name}`, directory: Directory.Documents });
 }
 
 export function pickFiles(accept: string, multiple = false, capture?: 'environment'): Promise<File[]> {

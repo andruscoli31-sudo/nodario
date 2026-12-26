@@ -4,4 +4,11 @@
     <color name="surface">#16224A</color>
     <color name="ink">#EDF2FF</color>
     <color name="muted">#A3B0D3</color>
+    <color name="diario_ground">#141A19</color>
+    <color name="diario_surface">#1D2322</color>
+    <color name="diario_sheet">#2C3432</color>
+    <color name="diario_ink">#EEF2F0</color>
+    <color name="diario_ink_soft">#B7C2BE</color>
+    <color name="diario_wait">#4D3A10</color>
+    <color name="diario_wait_ink">#FFE3A3</color>
 </resources>

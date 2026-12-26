@@ -19,13 +19,19 @@ sleep 4; shot dopo-condivisione
 adb reverse tcp:5197 tcp:5197
 adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
 node ../e2e/device.mjs $OUT; shot parti-native
+# Il Diario: importazione, passaggi tra le due app, server, proposte, promemoria. Poi i widget con quei dati.
+node ../e2e/device-diario.mjs $OUT $P
+adb shell am instrument -w -e class app.nodario.android.WidgetDeviceTest -e atteso Visita $P.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/widget.txt; grep -q '^OK' $OUT/widget.txt
+for w in Agenda Counters Proposals Write; do adb pull /sdcard/Android/data/$P/files/widget-${w}Widget.png $OUT/ || true; done
+adb shell cmd uimode night yes; adb shell am start -W -n $P/app.nodario.android.DiarioActivity; sleep 5; shot diario-scuro; adb shell cmd uimode night no
 adb shell am force-stop $P
 
-# Apertura con 5.000 note, nella versione compressa come quella definitiva ma con l'accesso per le prove.
+# Aggiornamento dalla 0.1.0 con 5.000 note, poi apertura, nella versione compressa come quella definitiva ma con l'accesso per le prove.
 R=app.nodario.android
 collega() { adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $R | tr -d '\r'); }
-adb install app/build/prova-release.apk; adb shell cmd package compile -m speed-profile -f $R
-adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 4; collega; node ../e2e/device-open.mjs $OUT riempi
+adb install app/build/vecchia.apk; adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 5; collega; node ../e2e/device-open.mjs $OUT riempi
+adb shell am force-stop $R; adb install -r app/build/prova-release.apk; adb shell cmd package compile -m speed-profile -f $R
+adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 6; collega; node ../e2e/device-open.mjs $OUT conta; shot aggiornata-dalla-0.1.0
 for _ in 1 2 3; do
   adb shell am force-stop $R; sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $R/app.nodario.android.MainActivity; sleep 7
   collega; node ../e2e/device-open.mjs $OUT "$T0"
@@ -41,5 +47,7 @@ adb shell am start -W -n $R/app.nodario.android.MainActivity; vede Nota-della-ve
 # Un aggiornamento installato sopra non perde nulla, nemmeno in modalità aereo.
 adb install -r app/build/outputs/apk/release/app-release.apk; adb shell cmd connectivity airplane-mode enable
 adb shell am start -W -n $R/app.nodario.android.MainActivity; vede Nota-della-versione-definitiva; shot aggiornata-senza-rete
+# Anche il Diario si apre nella versione definitiva, senza rete; con lo schermo protetto l'immagine è nera, come deve.
+adb shell am start -W -n $R/app.nodario.android.DiarioActivity; vede 'Comincia\|Start'; shot definitiva-diario
 adb shell cmd connectivity airplane-mode disable
 adb logcat -d | grep -E 'FATAL EXCEPTION|ANR in app.nodario' && exit 1 || true

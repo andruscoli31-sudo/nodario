@@ -55,7 +55,8 @@ async function boot() {
   };
   app.p.onBack(goBack);
   window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape') goBack(); });
-  app.p.onLaunch((to, diary) => { fromDiary.set(diary); const note = /^note\/([\w-]+)$/.exec(to)?.[1]; if (note) stack.set([{ name: 'note', id: note }]); else if (to === 'capture' && !stack.value.some((v) => v.name === 'capture')) open({ name: 'capture' }); else if (to === 'search') { stack.set([]); tab.set('search'); } else if (to === 'home') { stack.set([]); tab.set('home'); } });
+  app.p.onLaunch((to, diary) => { fromDiary.set(diary); const note = /^note\/([\w-]+)$/.exec(to)?.[1]; if (note) void importInbox().finally(() => stack.set([{ name: 'note', id: note }])); // la nota può essere appena stata chiesta dal Diario
+     else if (to === 'capture' && !stack.value.some((v) => v.name === 'capture')) open({ name: 'capture' }); else if (to === 'search') { stack.set([]); tab.set('search'); } else if (to === 'home') { stack.set([]); tab.set('home'); } });
   app.p.onInbox(() => void work());
   // Al ritorno si rilegge ciò che è a schermo: nel frattempo il Diario può aver collegato qualcosa.
   app.p.onResume(() => { for (const f of app.a.store.listeners) (f as () => void)(); void work(); });

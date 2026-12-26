@@ -1,3 +1,4 @@
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import '@fontsource-variable/fraunces/opsz.css';
 import '@fontsource-variable/overpass';
 import './ui/base.css';
@@ -69,6 +70,13 @@ async function boot() {
     if (th === 'system') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = th;
   });
+  if (isNative()) {
+    // Orologio e batteria leggibili anche quando l'aspetto scelto non è quello del telefono.
+    effect(() => {
+      const th = settings.value.theme;
+      void SystemBars.setStyle({ style: th === 'dark' ? SystemBarsStyle.Dark : th === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Default }).catch(() => {});
+    });
+  }
   effect(() => {
     // La tinta segue il mese che si sta guardando; con i colori di sistema quella di Android.
     shownMonth.value = Number(selected.value.slice(5, 7));

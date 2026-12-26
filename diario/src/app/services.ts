@@ -5,7 +5,8 @@ import { t } from '../i18n';
 import { addDays, dateOf, minutesOf, hhmm, isValidISODate, todayISO } from '../model/dates';
 import { newId } from '../model/ids';
 import { PHOTO_QUALITY } from '../model/settings';
-import type { ISODate, Photo, Snapshot } from '../model/types';
+import { styleCSS } from '../model/colors';
+import type { ISODate, Occurrence, Photo, Snapshot } from '../model/types';
 import { buildZip, encryptBackup, planMerge, type ParsedImport } from '../storage/backup';
 import { DiarioNative, isNative, type WidgetPayload } from '../platform/native';
 import { notifier } from '../platform/notifications';
@@ -16,7 +17,6 @@ import type { Settings } from '../model/types';
 import { processPhoto, makeThumb } from '../platform/image';
 import { saveFile, stamp, writeDocument, listDocuments, deleteDocument } from '../platform/files';
 import { toast } from '../ui/feedback';
-import { MONTHS } from '../ui/tokens';
 import { pending, proposalLine } from './proposals';
 import { forgetServerHere } from './sync';
 import {
@@ -25,6 +25,7 @@ import {
   contentDates,
   eventIndex,
   eventsRev,
+  categoryById,
   occurrencesOn,
   loadAllData,
   repo,
@@ -231,19 +232,22 @@ export function installReminderWatchers() {
 /* ================= Widget (G1) ================= */
 
 /** Contenuto dei widget (docs/diario/WIDGET.md): agenda di 14 giorni, contatori e proposte in attesa. */
+const eventColor = (o: Occurrence) => (o.style ? styleCSS(o.style)['--ev-bg'] : (categoryById(o.categoryId)?.color ?? '#6B7280'));
+
 export function widgetPayload(from: ISODate, isLocked: boolean): WidgetPayload {
   const tx = t();
-  const agenda: Record<string, string[]> = {};
-  for (let i = 0; i < 14; i++) {
+  const agenda: WidgetPayload['agenda'] = {};
+  // Con il PIN attivo ai widget non arriva alcun contenuto, nemmeno i nomi dei contatori.
+  for (let i = 0; i < 14 && !isLocked; i++) {
     const d = addDays(from, i);
     const lines = occurrencesOn(d).map((o) => {
-      if (o.allDay || o.external?.allDay) return `${tx.event.allDay}  ${o.title}`;
-      return `${dateOf(o.start) === d ? hhmm(minutesOf(o.start)) : '…'}  ${o.title}`;
+      const time = o.allDay || o.external?.allDay ? '' : dateOf(o.start) === d ? hhmm(minutesOf(o.start)) : '…';
+      return { time, title: o.title, color: eventColor(o) };
     });
-    if (lines.length) agenda[d] = lines.slice(0, 6);
+    if (lines.length) agenda[d] = lines.slice(0, 8);
   }
   const waiting = pending.peek();
-  const active = activeCounters(counters.peek());
+  const active = isLocked ? [] : activeCounters(counters.peek());
   const counterValues: Record<string, Record<string, number>> = {};
   for (const d of [addDays(from, -1), from]) {
     const day = daySignal(d).peek()?.day;
@@ -270,10 +274,11 @@ export function widgetPayload(from: ISODate, isLocked: boolean): WidgetPayload {
       proposalsNone: tx.widget.proposalsNone,
       proposalsOne: tx.widget.proposalsOne,
       proposalsMany: tx.widget.proposalsMany,
+      proposalsLabel: tx.widget.proposalsLabel,
+      proposalsLabelOne: tx.widget.proposalsLabelOne,
     },
-    tint: MONTHS[Number(from.slice(5, 7)) - 1]!,
     proposals: { count: waiting.length, next: isLocked ? [] : waiting.slice(0, 4).map(proposalLine) },
-    agenda: isLocked ? {} : agenda,
+    agenda,
     locked: isLocked,
     counters: active.map((c) => ({ id: c.id, name: c.name, unit: c.unit, step: c.step })),
     counterValues,
@@ -340,7 +345,7 @@ export async function exportZip(onProgress?: (d: number, t: number) => void, pas
   await saveFile(name, bytes, passphrase ? 'application/octet-stream' : 'application/zip');
 }
 
-/* Backup automatico (B6): sul telefono in Documenti/Diario; nel browser di prova si scarica il file. */
+/* Backup automatico (B6): sul telefono in Documenti/Diario 6; nel browser di prova si scarica il file. */
 export async function runBackup(manual = false): Promise<boolean> {
   try {
     const snap = await repo.snapshot('Diario ' + APP_VERSION + ' (backup automatico)');

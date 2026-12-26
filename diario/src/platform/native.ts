@@ -92,10 +92,12 @@ export interface WidgetPayload {
     proposalsNone: string;
     proposalsOne: string;
     proposalsMany: string;
+    /** Accanto al numero grande. */
+    proposalsLabel: string;
+    proposalsLabelOne: string;
   };
-  /** Tinta del mese, «#RRGGBB». */
-  tint: string;
-  agenda: Record<string, string[]>;
+  /** I prossimi 14 giorni; `time` è vuoto per ciò che dura tutto il giorno. */
+  agenda: Record<string, { time: string; title: string; color: string }[]>;
   locked: boolean;
   counters: { id: string; name: string; unit: string; step: number }[];
   counterValues: Record<string, Record<string, number>>;

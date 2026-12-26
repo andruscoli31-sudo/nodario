@@ -4,7 +4,7 @@
   "license": "Pubblico dominio"
  },
  {
-  "name": "AndroidX, SQLite Bundled",
+  "name": "AndroidX: SQLite, Biometric, WorkManager",
   "license": "Apache-2.0"
  },
  {
@@ -28,6 +28,10 @@
   "license": "MIT"
  },
  {
+  "name": "@capacitor/filesystem",
+  "license": "MIT"
+ },
+ {
   "name": "@capacitor/haptics",
   "license": "MIT"
  },
@@ -36,8 +40,24 @@
   "license": "MIT"
  },
  {
+  "name": "@capacitor/local-notifications",
+  "license": "MIT"
+ },
+ {
   "name": "@capacitor/share",
   "license": "MIT"
+ },
+ {
+  "name": "@capacitor/synapse",
+  "license": "ISC"
+ },
+ {
+  "name": "@emnapi/runtime",
+  "license": "MIT"
+ },
+ {
+  "name": "@fontsource-variable/fraunces",
+  "license": "OFL-1.1"
  },
  {
   "name": "@fontsource-variable/overpass",
@@ -73,6 +93,14 @@
  },
  {
   "name": "@phosphor-icons/react",
+  "license": "MIT"
+ },
+ {
+  "name": "@preact/signals",
+  "license": "MIT"
+ },
+ {
+  "name": "@preact/signals-core",
   "license": "MIT"
  },
  {
@@ -132,8 +160,16 @@
   "license": "ISC"
  },
  {
+  "name": "leaflet",
+  "license": "BSD-2-Clause"
+ },
+ {
   "name": "long",
   "license": "Apache-2.0"
+ },
+ {
+  "name": "lucide-preact",
+  "license": "ISC"
  },
  {
   "name": "onnxruntime-common",
@@ -149,6 +185,10 @@
  },
  {
   "name": "platform",
+  "license": "MIT"
+ },
+ {
+  "name": "preact",
   "license": "MIT"
  },
  {

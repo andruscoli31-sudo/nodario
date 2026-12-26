@@ -648,7 +648,7 @@ export const it = {
       calendars: 'Calendari esterni',
     } as Record<string, string>,
     autoBackup: 'Backup automatico',
-    autoBackupHintNative: 'Ogni N giorni un archivio viene salvato in Documenti/Diario.',
+    autoBackupHintNative: 'Ogni N giorni un archivio viene salvato in Documenti/Diario 6.',
     every: 'Ogni',
     lastBackup: (s: string) => `Ultimo backup: ${s}`,
     neverBackup: 'Nessun backup ancora',
@@ -802,6 +802,8 @@ export const it = {
     proposalsNone: 'Niente da decidere',
     proposalsOne: 'Una proposta da decidere',
     proposalsMany: '%d proposte da decidere',
+    proposalsLabel: 'proposte da decidere',
+    proposalsLabelOne: 'proposta da decidere',
   },
   song: {
     title: 'Canzone del giorno',

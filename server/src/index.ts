@@ -131,7 +131,7 @@ async function small(req: Request): Promise<Request> {
   if (Number(req.headers.get('content-length') ?? 0) > AGENT_MAX) throw new Denied(413, 'Richiesta troppo grande');
   const b = await req.arrayBuffer();
   if (b.byteLength > AGENT_MAX) throw new Denied(413, 'Richiesta troppo grande');
-  return new Request(req, { body: b });
+  return new Request(req, { method: 'POST', body: b });
 }
 
 export default {

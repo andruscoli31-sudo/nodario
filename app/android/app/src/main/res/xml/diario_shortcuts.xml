@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@drawable/diario_note" android:shortcutId="diario_write" android:shortcutShortLabel="@string/diario_write">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="app.nodario.android.DiarioActivity" android:targetPackage="app.nodario.android"><extra android:name="diario_action" android:value="new-note" /></intent>
+    </shortcut>
+    <shortcut android:enabled="true" android:icon="@drawable/diario_event" android:shortcutId="diario_event" android:shortcutShortLabel="@string/diario_event">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="app.nodario.android.DiarioActivity" android:targetPackage="app.nodario.android"><extra android:name="diario_action" android:value="new-event" /></intent>
+    </shortcut>
+</shortcuts>

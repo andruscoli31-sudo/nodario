@@ -13,6 +13,11 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
+    <style name="DiarioTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/diario_ground</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_diario</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
     <style name="ShareTheme" parent="android:Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

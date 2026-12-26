@@ -630,7 +630,7 @@ export const en: Dict = {
       calendars: 'External calendars',
     },
     autoBackup: 'Automatic backup',
-    autoBackupHintNative: 'Every N days an archive is saved to Documents/Diario.',
+    autoBackupHintNative: 'Every N days an archive is saved to Documents/Diario 6.',
     every: 'Every',
     lastBackup: (s) => `Last backup: ${s}`,
     neverBackup: 'No backup yet',
@@ -778,6 +778,8 @@ export const en: Dict = {
     proposalsNone: 'Nothing to decide',
     proposalsOne: 'One proposal to decide',
     proposalsMany: '%d proposals to decide',
+    proposalsLabel: 'proposals to decide',
+    proposalsLabelOne: 'proposal to decide',
   },
   song: {
     title: 'Song of the day',
