@@ -1,6 +1,7 @@
 import type { FileStore, NewAttachment, SqlDriver } from '@nodario/core';
 
-export interface InboxItem { box: string; text: string; subject: string; note: string; app: string | null; at: number; failed: number; files: NewAttachment[] }
+/** `id`: nota chiesta dal Diario, che l'ha già collegata con questo identificativo. */
+export interface InboxItem { id?: string; box: string; text: string; subject: string; note: string; app: string | null; at: number; failed: number; files: NewAttachment[] }
 export interface Fetched { status: number; url: string; type: string; bytes: Uint8Array }
 export interface SaveTarget { work: string; title: string; mime: string }
 
@@ -36,7 +37,15 @@ export interface Platform {
   haptic(kind: 'light' | 'medium' | 'success'): void;
   widget(last: string): void;
   onBack(fn: () => boolean): void;
-  onLaunch(fn: (to: string) => void): void;
+  /** `to` è una destinazione come «capture» o «note/<id>»; `diary` dice che si arriva dal Diario. */
+  onLaunch(fn: (to: string, diary: boolean) => void): void;
+  /** Il Diario, l'altra app dello stesso telefono: ognuna ha il suo archivio, qui passano solo collegamenti. */
+  diary: {
+    links(note: string): Promise<{ label: string; to: string }[]>;
+    open(to: string, note?: { id: string; title: string }): void;
+    /** Torna al Diario, da dove si era arrivati. */
+    back(): void;
+  };
   onResume(fn: () => void): void;
   appSettings(): void;
 }

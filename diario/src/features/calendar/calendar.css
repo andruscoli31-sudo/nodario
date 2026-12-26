@@ -76,7 +76,11 @@ fieldset.plain {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mring) 55%, transparent);
 }
 .day-cell.other {
-  opacity: 0.45;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+.day-cell.other .marks {
+  opacity: 0.6;
 }
 .day-cell.today {
   box-shadow: inset 0 0 0 2px var(--accent);

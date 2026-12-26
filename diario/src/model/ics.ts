@@ -267,7 +267,7 @@ export function icsToEvents(
     const base = byUid.get(p.uid);
     if (!base) continue;
     base.exceptions = {
-      ...(base.exceptions ?? {}),
+      ...base.exceptions,
       [dateOf(p.recurrenceId!)]: { override: { start: p.start, end: p.end, title: p.title } },
     };
   }

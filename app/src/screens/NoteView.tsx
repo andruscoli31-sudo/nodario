@@ -1,4 +1,4 @@
-import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon, CheckIcon, FolderSimpleIcon, HashIcon, LinkSimpleIcon, LockSimpleIcon, LockSimpleOpenIcon, PaperclipIcon, PencilSimpleIcon, PushPinIcon, ShareNetworkIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon, CalendarPlusIcon, CheckIcon, FolderSimpleIcon, HashIcon, LinkSimpleIcon, LockSimpleIcon, LockSimpleOpenIcon, PaperclipIcon, PencilSimpleIcon, PushPinIcon, ShareNetworkIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
 import { resolveAnchor, type Anchor, type Attachment, type Block, type ChangeEvent, type Derived, type Range } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, cats, catOf, close, focusNote, open, say, stack, tab, useBack, useLive } from '../app';
@@ -54,7 +54,7 @@ export function NoteView({ id }: { id: string }) {
     if (!n) return null;
     const [card, files, der, tags, links, near, sugg, jobs, conflicts] = await Promise.all([app.a.card(id), app.a.attachments(id), app.a.derived(id), app.a.noteTags(id), app.a.linksOf(id), similarNotes(id), app.a.suggestions(id), app.a.jobs(id), app.a.conflicts(id)]);
     const linked = new Set(links.map((l) => l.other.id));
-    return { n, card: card!, files, der, tags, links, near: await app.a.cards(near.filter((x) => !linked.has(x))), sugg, jobs, conflicts, priv: await app.a.isPrivate(id) };
+    return { n, card: card!, files, der, tags, links, near: await app.a.cards(near.filter((x) => !linked.has(x))), sugg, jobs, conflicts, diary: await app.p.diary.links(id).catch(() => []), priv: await app.a.isPrivate(id) };
   }, [id]);
   const [edit, setEdit] = useState<{ title: string; body: string } | null>(null);
   const [sheet, setSheet] = useState<'cat' | 'tags' | 'link' | null>(null);
@@ -91,7 +91,7 @@ export function NoteView({ id }: { id: string }) {
 
   if (data === undefined) return <main className="screen over"><Top onBack={close} /><div className="scroll"><div className="loading" /></div></main>;
   if (data === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('noteGone')}</p></div></main>;
-  const { n, card, files, der, tags, links, near, sugg, jobs, conflicts, priv } = data;
+  const { n, card, files, der, tags, links, near, sugg, jobs, conflicts, priv, diary } = data;
   const cat = catOf(n.category_id);
   const blocks = JSON.parse(n.blocks) as Block[];
   const marks = links.flatMap((l): Range[] => { const a = l.outgoing ? l.link.from_anchor : l.link.to_anchor; if (!a) return []; const r = resolveAnchor(n.body, blocks, JSON.parse(a) as Anchor); return r.state === 'lost' ? [] : [[r.start, r.end]]; });
@@ -140,6 +140,10 @@ export function NoteView({ id }: { id: string }) {
             {links.length + near.length === 0 && <p className="p">{t('connected.none')}</p>}
             <Button kind="ghost" icon={ShareNetworkIcon} onClick={() => { focusNote.set(id); stack.set([]); tab.set('network'); }}>{t('seeNetwork')}</Button>
           </section>
+          {(!priv || diary.length > 0) && <section className="sec"><h2>{t('diary')}{!priv && <Button kind="ghost" icon={CalendarPlusIcon} onClick={() => app.p.diary.open('new-event', { id, title: card.title })}>{t('diary.new')}</Button>}</h2>
+            {diary.map((d) => <button key={d.to} type="button" className="conn near" onClick={() => app.p.diary.open(d.to)}><b>{d.label}</b></button>)}
+            {!diary.length && <p className="p">{t('diary.none')}</p>}
+          </section>}
           <section className="sec"><h2>{t('history')}{!log && <Button kind="ghost" onClick={() => void app.a.history(id).then(setLog)}>{t('show')}</Button>}</h2>
             {log?.map((e, i) => <div key={e.id} className="log"><span>{eventText(e)}<small>{actorName(e.actor_kind, e.actor_id, e.model)}, {dateTime(e.at)}{e.source && !e.source.startsWith('undo:') ? `, ${reasonSource(e.source)}` : ''}</small></span>{i < log.length - 1 && <IconButton icon={ArrowCounterClockwiseIcon} label={t('undo')} onClick={() => { void app.a.store.undo(e.id).then(() => app.a.history(id)).then(setLog); say(t('undone')); }} />}</div>)}
           </section>
@@ -154,7 +158,7 @@ export function NoteView({ id }: { id: string }) {
     </main>
   );
 }
-const reasonSource = (s: string): string => (s.startsWith('share:') ? t('fromApp', { app: s.slice(6) }) : s.startsWith('suggestion:') ? t('fromSuggestion') : s === 'share' ? t('fromShare') : s);
+const reasonSource = (s: string): string => (s.startsWith('share:') ? t('fromApp', { app: s.slice(6) }) : s.startsWith('suggestion:') ? t('fromSuggestion') : s === 'share' ? t('fromShare') : s === 'diary' ? t('fromDiary') : s);
 export function SuggestionLine({ s }: { s: import('@nodario/core').Suggestion }) {
   const l = useLive(() => suggestionLabel(s), [s.id, cats.use()]);
   return <><Bullet cat={l?.cat} size={26} /><span className={cx(!l && 'busy')}>{l?.text}<small>{reasonText(s.reason)}{s.actor_kind !== 'system' ? `, ${actorName(s.actor_kind, s.actor_id, s.model)}` : ''}</small></span></>;

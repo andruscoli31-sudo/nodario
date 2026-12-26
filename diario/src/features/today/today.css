@@ -1,7 +1,10 @@
 .today .page-head {
+  flex-wrap: nowrap;
   min-height: 52px;
 }
 .pinned {
+  flex: 1;
+  min-width: 0;
   list-style: none;
   margin: 0;
   padding: 0;

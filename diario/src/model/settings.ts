@@ -45,8 +45,8 @@ export function withDefaults(s: Partial<Settings> | null | undefined, now = Date
   return {
     ...d,
     ...s,
-    lock: { ...d.lock, ...(s.lock ?? {}) },
-    backup: { ...d.backup, ...(s.backup ?? {}) },
+    lock: { ...d.lock, ...s.lock },
+    backup: { ...d.backup, ...s.backup },
     prompts: Array.isArray(s.prompts) && s.prompts.length ? s.prompts : d.prompts,
     // tavolozza personale: solo esadecimali validi, senza doppioni (arriva anche dai backup)
     sections: normalizePrefs(s.sections),

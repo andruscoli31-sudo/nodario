@@ -30,6 +30,8 @@ interface NodarioPlugin {
   secretGet(o: { name: string }): Promise<{ value?: string | null }>;
   widget(o: { last: string }): Promise<void>;
   appSettings(): Promise<void>;
+  diaryLinks(o: { note: string }): Promise<{ links: { label: string; to: string }[] }>;
+  diaryOpen(o: { to: string; note?: string; title?: string }): Promise<void>;
   addListener(e: 'inbox', fn: () => void): Promise<PluginListenerHandle>;
 }
 const N = registerPlugin<NodarioPlugin>('Nodario');
@@ -96,9 +98,14 @@ export async function nativePlatform(): Promise<Platform> {
     widget: (last) => { void N.widget({ last }); },
     onBack: (fn) => { void App.addListener('backButton', () => { if (!fn()) void App.minimizeApp(); }); },
     onLaunch: (fn) => {
-      const go = (u?: string) => { const m = u && /^nodario:\/\/(\w+)/.exec(u); if (m) fn(m[1]!); };
+      const go = (u?: string) => { const m = u && /^nodario:\/\/([\w/-]+)(\?da=diario)?/.exec(u); if (m) fn(m[1]!, !!m[2]); };
       void App.getLaunchUrl().then((r) => go(r?.url));
       void App.addListener('appUrlOpen', (e) => go(e.url));
+    },
+    diary: {
+      links: async (note) => (await N.diaryLinks({ note })).links,
+      open: (to, note) => { void N.diaryOpen({ to, note: note?.id, title: note?.title }); },
+      back: () => { void App.minimizeApp(); },
     },
     onResume: (fn) => { void App.addListener('resume', fn); },
     appSettings: () => { void N.appSettings(); },

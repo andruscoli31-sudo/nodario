@@ -300,7 +300,7 @@ function Ticket({ p, chosen, onChoose }: { p: Proposal; chosen: boolean | null; 
               <span class="visually-hidden">{t.proposals.selectOne(p.title)}</span>
             </label>
           )}
-          <button type="button" class="ticket-open" onClick={open} aria-label={t.proposals.details(p.title)}>
+          <button type="button" class="ticket-open" onClick={open}>
             <span class={'ticket-title' + (p.action === 'cancel' ? ' struck' : '')}>{p.title}</span>
             {p.place && <span class="ticket-place">{p.place}</span>}
             <span class="ticket-source">{sourceOf(p, t)}</span>
@@ -461,7 +461,6 @@ function Decided() {
               <button
                 type="button"
                 class="ticket-open"
-                aria-label={t.proposals.details(p.title)}
                 onClick={() => openLayer({ type: 'tool', name: 'proposals', arg: p.id })}
               >
                 <span class={'state ' + p.state}>

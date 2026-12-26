@@ -232,7 +232,7 @@ export function highlight(text: string, query: string): { text: string; mark: bo
   normChars.forEach((n, i) => {
     for (let j = 0; j < n.length; j++) map.push(i);
   });
-  const marked = new Array<boolean>(chars.length).fill(false);
+  const marked = Array.from(chars, () => false);
   for (const t of terms) {
     let i = norm.indexOf(t);
     while (i >= 0) {

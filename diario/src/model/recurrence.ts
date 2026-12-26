@@ -250,7 +250,7 @@ export function editOccurrence(
       put: [
         {
           ...ev,
-          exceptions: { ...(ev.exceptions ?? {}), [originalDate]: { override: merged } },
+          exceptions: { ...ev.exceptions, [originalDate]: { override: merged } },
           updatedAt: now,
         },
       ],
@@ -307,7 +307,7 @@ export function deleteOccurrence(
   if (scope === 'this') {
     return {
       put: [
-        { ...ev, exceptions: { ...(ev.exceptions ?? {}), [originalDate]: { skip: true } }, updatedAt: now },
+        { ...ev, exceptions: { ...ev.exceptions, [originalDate]: { skip: true } }, updatedAt: now },
       ],
       remove: [],
     };

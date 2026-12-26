@@ -34,7 +34,7 @@ export function StylePicker(p: Props) {
   const style = p.value;
   const custom = settings.value.customColors ?? [];
 
-  const pick = (color: string) => p.onChange({ ...(style ?? {}), color } as EventStyle);
+  const pick = (color: string) => p.onChange({ ...style, color } as EventStyle);
   const setPattern = (pat: PatternId | null) => {
     if (!style) return;
     const next: EventStyle = { color: style.color };
@@ -72,7 +72,9 @@ export function StylePicker(p: Props) {
   const resolved = style ? resolveStyle(style) : null;
   const preview = style
     ? styleCSS(style)
-    : { background: p.categoryColor ?? 'var(--surface-2)', color: 'var(--ink)' };
+    : p.categoryColor
+      ? styleCSS({ color: p.categoryColor })
+      : { background: 'var(--surface)', color: 'var(--ink)' };
 
   return (
     <fieldset class="plain style-picker">
@@ -143,6 +145,7 @@ export function StylePicker(p: Props) {
             <span class="visually-hidden">{t.colors.hexLabel}</span>
             <input
               type="text"
+              class="input"
               placeholder="#3A7BD5"
               value={hex}
               maxLength={7}

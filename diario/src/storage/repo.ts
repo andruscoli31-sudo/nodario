@@ -478,7 +478,7 @@ export class Repo {
           else f[k] = now[k];
         }
       const next = join('days', b.date, f) as DayBundle;
-      const counters: Record<string, number> = { ...(old?.day?.counters ?? {}) };
+      const counters: Record<string, number> = { ...old?.day?.counters };
       const a = base?.day?.counters ?? {}, c = b.day?.counters ?? {};
       for (const k of new Set([...Object.keys(a), ...Object.keys(c)])) counters[k] = roundValue((counters[k] ?? 0) + (c[k] ?? 0) - (a[k] ?? 0));
       for (const k of Object.keys(counters)) if (counters[k]! <= 0) delete counters[k];

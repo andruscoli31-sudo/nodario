@@ -21,6 +21,25 @@ test('salva, ritrova, apre', async ({ p }) => {
   await p.fill('input[type=search]', 'inesistente'); await p.waitForSelector('text=Nessun risultato');
   await p.fill('input[type=search]', '普洱'); await p.click('.row'); await p.waitForSelector('.body:has-text("Yunnan")'); await p.waitForSelector('.chip:has-text("#cina")');
 });
+test('Diario: una nota diventa un impegno e un impegno ha la sua nota', async ({ p }) => {
+  await save(p, 'Domande per il dentista\nIl dente in basso a sinistra'); await p.waitForTimeout(500);
+  await p.click('.row'); await p.click('text=Crea un impegno');
+  // nel Diario, primo avvio compreso: il modulo si apre con il titolo della nota già collegata
+  await p.getByTestId('ob-start').click(); await p.getByTestId('ob-skip').click();
+  await p.waitForSelector('text=Sarà collegato alla nota'); assert.equal(await p.getByTestId('event-title').inputValue(), 'Domande per il dentista');
+  await p.getByTestId('event-title').fill('Dentista'); await p.getByTestId('event-save').click();
+  await p.waitForFunction(() => (localStorage.getItem('ponte.collegamenti') ?? '').includes('Dentista'));
+  await p.goto(BASE); await p.click('.row'); await p.click('.sec:has-text("Nel Diario") >> text=Dentista');
+  await p.waitForSelector('.note-link:has-text("Domande per il dentista")');
+  // e al contrario: dal Diario una nota nuova, che Nodario salva da sé
+  await p.getByTestId('new-note').click(); await p.waitForURL(/#note\//); await p.waitForSelector('.note-title:has-text("Dentista")');
+  assert.equal(await db(p, () => window.nodario.app.a.list().then((l) => l.length)), 2);
+});
+test('Diario: le note private non passano', async ({ p }) => {
+  await save(p, 'Segreto da non mostrare'); await p.click('.row'); await p.click('.chip:has-text("Privata")'); await p.waitForTimeout(500);
+  assert.equal(await p.locator('text=Crea un impegno').count(), 0);
+  assert.equal(await p.evaluate(() => localStorage.getItem('ponte.note')), '[]');
+});
 test('la bozza sopravvive a una chiusura improvvisa', async ({ p, c }) => {
   await p.click('.plus'); await p.fill('.capture textarea', 'non perdermi'); await p.waitForTimeout(450);
   await p.close(); const q = await c.newPage(); await q.goto(BASE); await q.waitForSelector('.plus'); await q.click('.plus');

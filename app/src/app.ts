@@ -40,7 +40,12 @@ export type View =
 export const tab = new Observable<Tab>('home');
 export const stack = new Observable<View[]>([]);
 export const open = (v: View): void => stack.set([...stack.value, v]);
-export const close = (): void => stack.set(stack.value.slice(0, -1));
+export const close = (): void => {
+  stack.set(stack.value.slice(0, -1));
+  // Aperta dal Diario: chiudere la nota riporta là, al punto di prima.
+  if (!stack.value.length && fromDiary.value) { fromDiary.set(false); app.p.diary.back(); }
+};
+export const fromDiary = new Observable(false);
 /** Nota da mettere al centro quando si passa dalle note alla rete. */
 export const focusNote = new Observable<string | null>(null);
 
@@ -61,6 +66,7 @@ export function goBack(): boolean {
   const h = backs.findLast((x) => x.depth >= stack.value.length);
   if (h) { h.run(); return true; }
   if (stack.value.length) { close(); return true; }
+  fromDiary.set(false);
   if (tab.value !== 'home') { tab.set('home'); return true; }
   return false;
 }

@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Ai, Archive, Meaning, Queue, Sync } from '@nodario/core';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { app, cats, goBack, open, say, stack, tab } from './app';
+import { app, cats, fromDiary, goBack, open, say, stack, tab } from './app';
 import { applyLang, guessLang, t, type Lang } from './i18n';
 import { handlers, importInbox } from './services';
 import { connect } from './ai';
@@ -12,6 +12,12 @@ import './styles.css';
 import './theme';
 
 const root = createRoot(document.getElementById('root')!);
+/** Solo nel browser di prova: le note che il Diario può vedere. Sul telefono le legge da sé, con le stesse esclusioni. */
+async function sharePublic() {
+  const out = [];
+  for (const c of await app.a.list({}, 200)) if (!(await app.a.isPrivate(c.id))) out.push({ id: c.id, title: c.title, excerpt: (await app.a.note(c.id))!.body.slice(0, 160), at: c.created_at });
+  localStorage.setItem('ponte.note', JSON.stringify(out));
+}
 async function boot() {
   applyLang(guessLang());
   app.p = Capacitor.isNativePlatform() ? await (await import('./platform/native')).nativePlatform() : await (await import('./platform/web')).webPlatform();
@@ -24,6 +30,7 @@ async function boot() {
   const refresh = async () => {
     cats.set(await app.a.categories());
     const last = (await app.a.list({}, 1))[0];
+    if (!app.p.native) await sharePublic();
     app.p.widget(last && !(await app.a.isPrivate(last.id)) ? last.title : '');
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,9 +55,10 @@ async function boot() {
   };
   app.p.onBack(goBack);
   window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape') goBack(); });
-  app.p.onLaunch((to) => { if (to === 'capture' && !stack.value.some((v) => v.name === 'capture')) open({ name: 'capture' }); else if (to === 'search') { stack.set([]); tab.set('search'); } else if (to === 'home') { stack.set([]); tab.set('home'); } });
+  app.p.onLaunch((to, diary) => { fromDiary.set(diary); const note = /^note\/([\w-]+)$/.exec(to)?.[1]; if (note) stack.set([{ name: 'note', id: note }]); else if (to === 'capture' && !stack.value.some((v) => v.name === 'capture')) open({ name: 'capture' }); else if (to === 'search') { stack.set([]); tab.set('search'); } else if (to === 'home') { stack.set([]); tab.set('home'); } });
   app.p.onInbox(() => void work());
-  app.p.onResume(() => void work());
+  // Al ritorno si rilegge ciò che è a schermo: nel frattempo il Diario può aver collegato qualcosa.
+  app.p.onResume(() => { for (const f of app.a.store.listeners) (f as () => void)(); void work(); });
   addEventListener('online', () => void app.q.wake());
   await work();
   watchSync();

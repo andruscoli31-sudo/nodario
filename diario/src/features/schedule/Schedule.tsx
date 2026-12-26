@@ -140,7 +140,6 @@ function WeekList({ date, filter }: { date: string; filter: string | null }) {
             <button
               type="button"
               class="week-day"
-              aria-label={fmtLong(d)}
               onClick={() => {
                 selected.value = d;
                 modeSignal.value = 'day';

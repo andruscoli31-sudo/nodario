@@ -42,16 +42,14 @@
   height: 26px;
 }
 .ct-stepper.compact .ct-value {
-  min-width: 32px;
+  min-width: 40px;
 }
 .ct-stepper.compact .ct-value b {
   font-size: 1.05rem;
 }
 .ct-stepper.compact .ct-btn {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 44px;
+  height: 44px;
 }
 .ct-row {
   display: flex;

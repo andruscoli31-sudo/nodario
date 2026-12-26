@@ -91,7 +91,8 @@ export function importInbox(): Promise<number> {
       if (!done.includes(it.box)) {
         const url = /^\s*https?:\/\/\S+\s*$/.test(it.text);
         const body = [it.text.trim(), it.note.trim()].filter(Boolean).join('\n\n');
-        await app.a.createNote({ body, title: !url && it.subject && it.text && it.subject !== it.text ? it.subject : null, source_app: it.app, attachments: it.files, created_at: it.at }, { ...ME, source: it.app ? `share:${it.app}` : 'share' });
+        const fresh = !it.id || !(await app.a.note(it.id));
+        if (fresh) await app.a.createNote({ ...(it.id ? { id: it.id } : {}), body, title: it.id || (!url && it.subject && it.text && it.subject !== it.text) ? it.subject : null, source_app: it.app, attachments: it.files, created_at: it.at }, { ...ME, source: it.id ? 'diary' : it.app ? `share:${it.app}` : 'share' });
         await app.a.setSetting('inbox_done', [...done, it.box].slice(-50));
         n++;
       }

@@ -24,7 +24,7 @@ export function withCounterValue(
   id: string,
   value: number,
 ): Record<string, number> | undefined {
-  const next = { ...(counters ?? {}) };
+  const next = { ...counters };
   const v = roundValue(value);
   if (v === 0) delete next[id];
   else next[id] = v;

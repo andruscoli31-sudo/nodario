@@ -57,8 +57,14 @@ export async function webPlatform(): Promise<Platform> {
       const r = await fetch(url, { method: o.method, headers: o.headers, body: o.body as BodyInit | undefined, signal: AbortSignal.timeout(o.timeout ?? 25_000) });
       return { status: r.status, url: r.url || url, type: r.headers.get('content-type') ?? '', bytes: new Uint8Array(await r.arrayBuffer()) };
     },
-    inbox: async () => JSON.parse(localStorage.getItem('inbox') ?? '[]'),
-    inboxDone: async (box) => { localStorage.setItem('inbox', JSON.stringify((JSON.parse(localStorage.getItem('inbox') ?? '[]') as { box: string }[]).filter((x) => x.box !== box))); },
+    inbox: async () => [...JSON.parse(localStorage.getItem('inbox') ?? '[]'), ...(JSON.parse(localStorage.getItem('ponte.nuove') ?? '[]') as { id: string; title: string; text: string }[]).map((x) => ({ id: x.id, box: 'diario-' + x.id, text: x.text, subject: x.title, note: '', app: null, at: Date.now(), failed: 0, files: [] }))],
+    inboxDone: async (box) => { localStorage.setItem('ponte.nuove', JSON.stringify((JSON.parse(localStorage.getItem('ponte.nuove') ?? '[]') as { id: string }[]).filter((x) => 'diario-' + x.id !== box))); localStorage.setItem('inbox', JSON.stringify((JSON.parse(localStorage.getItem('inbox') ?? '[]') as { box: string }[]).filter((x) => x.box !== box))); },
+    // Nel browser di prova lo scambio con il Diario passa dalla memoria della pagina.
+    diary: {
+      links: async (note) => (JSON.parse(localStorage.getItem('ponte.collegamenti') ?? '[]') as { note: string; label: string; to: string }[]).filter((x) => x.note === note),
+      open: (to, note) => { location.href = `diario/index.html?${new URLSearchParams({ action: to, ...(note ? { note: note.id, title: note.title } : {}) })}`; },
+      back: () => { history.back(); },
+    },
     onInbox: (fn) => window.addEventListener('focus', fn),
     secretGet: async (k) => sessionStorage.getItem('secret:' + k),
     secretSet: async (k, v) => { if (v) sessionStorage.setItem('secret:' + k, v); else sessionStorage.removeItem('secret:' + k); },
@@ -68,7 +74,7 @@ export async function webPlatform(): Promise<Platform> {
     shareText: async (_t, text) => { await navigator.clipboard.writeText(text); },
     haptic: () => undefined, widget: () => undefined,
     onBack: () => undefined,
-    onLaunch: (fn) => { if (location.hash.length > 1) fn(location.hash.slice(1)); },
+    onLaunch: (fn) => { if (location.hash.length > 1) fn(location.hash.slice(1), location.hash.includes('/')); },
     onResume: (fn) => document.addEventListener('visibilitychange', () => { if (!document.hidden) fn(); }),
     appSettings: () => undefined,
   };

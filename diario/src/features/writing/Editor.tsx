@@ -121,7 +121,7 @@ export function EditorLayer({ date }: { date: string }) {
                 <WeatherPicker
                   value={day?.weather?.code}
                   onChange={(code) =>
-                    patchDayMeta(date, { weather: code ? { ...(day?.weather ?? {}), code } : undefined })
+                    patchDayMeta(date, { weather: code ? { ...day?.weather, code } : undefined })
                   }
                 />
                 {day?.weather && (
@@ -485,7 +485,6 @@ function NoteArea({
             value={imeSafeValue(ref.current, value)}
             aria-labelledby={id + '-l'}
             aria-autocomplete="list"
-            aria-expanded={!!suggest}
             aria-controls={suggest ? id + '-sug' : undefined}
             aria-activedescendant={suggest ? `${id}-sug-${suggest.active}` : undefined}
             onInput={(e) => {

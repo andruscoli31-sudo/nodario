@@ -145,7 +145,7 @@ export function detectV4(input: unknown): {
     };
   }
   const keys = Object.keys(obj);
-  if (keys.length === 0 || keys.every(isValidISODate))
+  if (keys.every(isValidISODate))
     return { days: obj as Record<string, V4Day>, pref: null, conti: [], photos: {}, source: 'days' };
   throw new MigrationError(
     'Formato non riconosciuto: serve il contenuto di diario.v1 o un’esportazione della v4.1',
