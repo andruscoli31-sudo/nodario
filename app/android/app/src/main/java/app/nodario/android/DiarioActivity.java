@@ -24,6 +24,7 @@ public class DiarioActivity extends BridgeActivity {
         config = config();
         super.onCreate(state);
         EdgeToEdge.enable(this);
+        if (DiarioPlugin.prefs(this).contains("background")) DiarioPlugin.paint(this, DiarioPlugin.prefs(this).getInt("background", 0));
     }
 
     /** Stessa configurazione di Nodario, tranne la pagina da cui partire. */

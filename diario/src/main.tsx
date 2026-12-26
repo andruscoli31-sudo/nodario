@@ -83,6 +83,22 @@ async function boot() {
   });
   const dynamic = signal<{ light: string; dark: string } | null>(null);
   effect(() => applyTokens(shownMonth.value, dynamic.value));
+  if (isNative()) {
+    let last = '';
+    const paint = () =>
+      requestAnimationFrame(() => {
+        const rgb = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0, 3);
+        const color = rgb && '#' + rgb.map((x) => Number(x).toString(16).padStart(2, '0')).join('');
+        if (color && color !== last) void DiarioNative.setBackground({ color: (last = color) }).catch(() => {});
+      });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+    effect(() => {
+      void shownMonth.value;
+      void dynamic.value;
+      void settings.value.theme;
+      paint();
+    });
+  }
   if (isNative())
     effect(() => {
       if (!settings.value.dynamicColor) dynamic.value = null;

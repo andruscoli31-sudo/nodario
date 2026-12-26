@@ -46,7 +46,24 @@ Tolti solo l'uso come sito installabile e la lettura diretta della versione 4, c
 
 ## Che cosa è stato provato, e dove
 
-@@PROVE@@
+**Prove automatiche** (codice e browser che imita un telefono)
+- Diario: 488 prove del codice, 31 percorsi, accessibilità in chiaro e scuro. La base 5.1.0 ne aveva 153 e 25.
+- Nodario: 18 percorsi e accessibilità, compreso il passaggio con il Diario. Nessuna regressione.
+- Server: 28 prove, tra cui permessi, separazione tra note e Diario, doppioni, richieste enormi o malformate, chiave revocata.
+- Istruzioni malevole nascoste in una email: restano testo in una proposta innocua.
+- Due telefoni senza rete sullo stesso impegno, sulla stessa occorrenza e sullo stesso contatore; eliminazione contro modifica.
+- Con cinque anni di note e 500 foto il Diario si apre in 0,3 secondi e cerca in 4 millesimi, nel browser di sviluppo.
+
+**Dentro Android, su emulatore** (Android 15, in GitHub Actions)
+- Aggiornamento dalla 0.1.0 con 5.000 note: ci sono tutte, identiche.
+- Due icone, due finestre tra le recenti.
+- Importazione del backup cifrato della 5.1.0: conteggi uguali, foto comprese, anche dopo la chiusura forzata.
+- Note di Nodario nella ricerca del Diario, private escluse. Da un impegno a una nota nuova e ritorno con Indietro.
+- Percorso completo: un programma MCP propone un impegno, il Diario lo riceve, lo si accetta, compare nel calendario e nel widget.
+- Un promemoria arriva con l'app chiusa.
+- I quattro widget ospitati davvero. Mezzanotte, contatori ad app chiusa e PIN sono provati a parte, disegnandoli senza emulatore.
+
+**Un difetto del vecchio Diario trovato così:** nella 5.1.0 i promemoria su Android non venivano mai programmati. Ora sì.
 
 ## Che cosa non è stato provato
 

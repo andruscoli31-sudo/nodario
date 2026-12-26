@@ -37,6 +37,7 @@ export interface DiarioNativePlugin {
   proposalCheck(o: { on: boolean; url?: string; title?: string; one?: string; many?: string; known?: string }): Promise<void>;
   /** FLAG_SECURE: blocca screenshot e anteprima nelle recenti. */
   setSecure(o: { enabled: boolean }): Promise<void>;
+  setBackground(o: { color: string }): Promise<void>;
   /** Testo condiviso verso l'app (G2) e azione di avvio (scorciatoie G3, widget G1). Si consuma una volta. */
   consumeLaunch(): Promise<Launch>;
   /** Apre una schermata di sistema. */

@@ -42,7 +42,7 @@ adb('reverse', 'tcp:5197', 'tcp:5197');
 sh('pm', 'grant', P, 'android.permission.POST_NOTIFICATIONS'); sh('appops', 'set', P, 'SCHEDULE_EXACT_ALARM', 'allow');
 let d;
 /** Di norma il Diario vieta gli screenshot: qui servono. */
-const visible = async () => { await d.run(() => window.Capacitor.Plugins.DiarioNative.setSecure({ enabled: false })); await pause(1500); };
+const visible = async () => { await d.run(() => window.Capacitor.Plugins.DiarioNative.setSecure({ enabled: false })); await pause(4000); };
 
 await test('due icone e due finestre', async () => {
   const l = sh('cmd', 'package', 'query-activities', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER');
@@ -82,7 +82,7 @@ await test('un’AI propone, accetto, il server e il widget lo sanno', async () 
   const tools = (await mcp.listTools()).tools, propose = tools.find((t) => /propo/.test(t.name) && !/esito|status|list/.test(t.name)), field = Object.keys(propose.inputSchema.properties).find((k) => /prop|event|items/.test(k));
   const today = sh('date', '+%Y-%m-%d').trim();
   const r = await mcp.callTool({ name: propose.name, arguments: { [field]: [{ title: 'Visita dal perito', start: `${today}T21:00`, end: `${today}T22:00`, source: 'Email di prova', reason: 'Appuntamento confermato', ref: 'mail-1' }] } }); assert.ok(!r.isError, JSON.stringify(r));
-  await d.run(() => window.__diario.syncNow()); await d.run(() => window.__diario.openLayer({ type: 'tool', name: 'proposals' })); await d.see(id('ticket'), 'Visita dal perito'); shot('proposte');
+  await d.run(() => window.__diario.syncNow()); await d.run(() => window.__diario.openLayer({ type: 'tool', name: 'proposals' })); await d.see(id('ticket'), 'Visita dal perito'); await pause(3000); shot('proposte');
   await d.tap(id('accept')); await until('impegno accettato', () => d.run(() => [...window.__diario.eventIndex.all()].some((e) => e.title === 'Visita dal perito')));
   await d.run(() => window.__diario.syncNow()); assert.equal((await (await fetch('http://localhost:5197/diary/pending', { headers: h })).json()).count, 0); await mcp.close();
 });

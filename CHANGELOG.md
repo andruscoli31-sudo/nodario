@@ -7,6 +7,7 @@
 - Una nota può far nascere un impegno e un impegno può tenere una nota. Funziona senza rete.
 - Diario su più telefoni con lo stesso server gratuito di Nodario: ciò che è personale parte già cifrato.
 - Widget: agenda, scrivi, contatori e proposte.
+- I promemoria del Diario ora arrivano davvero: nel vecchio Diario restavano bloccati.
 
 ## 0.1.0
 - Salva testo, link, foto, video, audio, documenti e tutto ciò che condividi da altre app.

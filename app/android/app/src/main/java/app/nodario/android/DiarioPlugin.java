@@ -220,6 +220,20 @@ public class DiarioPlugin extends Plugin {
 
     /* ---------------- Schermo protetto (FLAG_SECURE) ---------------- */
 
+    /** Le strisce dietro orologio e gesti prendono il colore della pagina, che cambia con il mese. */
+    @PluginMethod
+    public void setBackground(PluginCall call) {
+        int color;
+        try { color = android.graphics.Color.parseColor(call.getString("color", "")); } catch (RuntimeException e) { call.reject("Colore non valido"); return; }
+        prefs(getContext()).edit().putInt("background", color).apply();
+        getActivity().runOnUiThread(() -> { paint(getActivity(), color); call.resolve(); });
+    }
+    static void paint(Activity a, int color) {
+        a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
+        android.view.View page = a.findViewById(com.getcapacitor.android.R.id.webview);
+        for (android.view.View v = page; v != null && v.getId() != android.R.id.content; v = v.getParent() instanceof android.view.View ? (android.view.View) v.getParent() : null) v.setBackgroundColor(color);
+    }
+
     @PluginMethod
     public void setSecure(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", true));
