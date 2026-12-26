@@ -24,7 +24,7 @@ jobs:
         run: |
           node app/scripts/licenses.mjs && git diff --exit-code app/src/licenses.json
           npm i --no-save playwright@1.66.1 && npx playwright install --with-deps chromium
-          cd app && npx vite build --mode test --outDir dist-test
+          cd app && npx vite build --mode test --outDir dist-test && (cd ../diario && npx vite build --outDir ../app/dist-test/diario --emptyOutDir)
           (npx vite preview --outDir dist-test --port 5198 --strictPort &) && sleep 3
           node e2e/flows.mjs
           node e2e/a11y.mjs

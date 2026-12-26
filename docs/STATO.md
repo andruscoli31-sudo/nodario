@@ -1,13 +1,14 @@
 # Stato
 
 ## Fatto
+- **Diario 6** accanto a Nodario, versione 0.2.0: funzioni della 5.1.0, aspetto Almanacco, proposte, sincronizzazione cifrata, AI collegate, ponte con Nodario, widget, importazione guidata. Riepilogo e limiti: `docs/diario/RIEPILOGO.md`.
 - Nucleo: archivio, cronologia, ricerca, coda, suggerimenti locali, collegamenti tra passaggi, regole di unione.
 - Interfaccia "Linee": note, cattura, nota, ricerca, da rivedere, rete, impostazioni. Italiano, inglese, cinese.
 - Android: database, condivisione, OCR, archivio sicuro, widget, scorciatoie, icona. Avvio e condivisione verificati su emulatore.
 - Backup, ripristino, esportazione Markdown.
 - AI facoltativa (Gemini o servizio compatibile OpenAI), "Chiedi all'archivio", ricerca per significato.
 - Server personale facoltativo (Cloudflare gratuito): sincronizzazione, API e MCP con una chiave per agente. Guida in `docs/SERVER.md`.
-- Controlli automatici, release firmata pronta (manca la chiave).
+- Controlli automatici, release firmata.
 - Rifinitura: pagina dei componenti, accessibilità su tutte le schermate, tre lingue riviste, prove dentro Android.
 - Materiali per il Play Store in `docs/play` e informativa sulla privacy in `docs/privacy.html`.
 
@@ -22,13 +23,13 @@
 | Ricerca per significato, sul telefono | non misurata | da 43 a 168 ms, poche note |
 
 ## In corso
-- Niente. Manca solo ciò che dipende da Andrea: `docs/DA_FARE_ANDREA.md`.
+- Niente. Ciò che dipende da Andrea è in `docs/DA_FARE_ANDREA.md`.
 
 ## Mai verificato
-- Chiamate vere a Gemini: provate solo con risposte simulate, manca una chiave.
-- Pubblicazione del server su Cloudflare: provato solo in locale, con lo stesso motore.
-- Telefono Xiaomi vero, Gboard, dettatura, gesti con le dita, widget sulla schermata iniziale.
-- Release firmata: la compilazione è provata con una chiave usa e getta, manca quella vera.
+- Telefono Xiaomi vero: Gboard, dettatura, gesti, impronta, fotocamera, avvio automatico, widget sulla schermata iniziale.
+- Server pubblicato su Cloudflare: provato solo in locale, con lo stesso motore.
+- Claude e ChatGPT collegati con account veri; chiamate vere a Gemini.
+- Importazione dei dati veri di Andrea: provata con archivi inventati.
 
 ## Prossimo passo
-- Appena esistono i Secrets della firma, avviare l'azione **Release** e controllare l'APK 0.1.0. Poi correggere ciò che Andrea nota provando l'app sul suo telefono.
+- Correggere ciò che Andrea nota usando le due app. Se scrive che il server è attivo, controllare insieme il primo collegamento di Claude.

@@ -27,6 +27,8 @@
   font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: baseline;
+  align-content: center;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
   cursor: pointer;
@@ -34,6 +36,7 @@
   -webkit-touch-callout: none;
 }
 .ct-value b {
+  padding-top: 0.12em;
   font-size: 1.6rem;
   font-weight: 600;
 }

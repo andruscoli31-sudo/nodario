@@ -713,7 +713,7 @@ function Countdowns() {
       )}
       <section class="card stack">
         <h3 class="section-title">{t.countdowns.between}</h3>
-        <div class="row">
+        <div class="row two-dates">
           <input
             class="input"
             type="date"

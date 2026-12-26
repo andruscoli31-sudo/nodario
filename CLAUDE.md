@@ -26,7 +26,7 @@ Due app Android nella stessa APK (Capacitor + TypeScript): **Nodario** (note e c
 ## Comandi (Node 24)
 - `npm run typecheck && npm run lint && npm test`
 - `npm run dev` apre l'app nel browser su :5199
-- `cd app && npx vite build --mode test --outDir dist-test && npx vite preview --outDir dist-test --port 5198`, poi `node app/e2e/flows.mjs [filtro]` (percorsi), `node app/e2e/perf.mjs 5000 http://localhost:5198/` (misure), `node app/e2e/shots.mjs /tmp/shots` (schermate, con `npm run dev`), `node app/e2e/a11y.mjs` (accessibilità), `node app/e2e/store.mjs` (grafica del Play Store in `docs/play`). Pagina dei componenti: `#componenti` nella versione di prova
+- `cd app && npx vite build --mode test --outDir dist-test && (cd ../diario && npx vite build --outDir ../app/dist-test/diario) && npx vite preview --outDir dist-test --port 5198`, poi `node app/e2e/flows.mjs [filtro]` (percorsi), `node app/e2e/perf.mjs 5000 http://localhost:5198/` (misure), `node app/e2e/shots.mjs /tmp/shots` (schermate, con `npm run dev`), `node app/e2e/a11y.mjs` (accessibilità), `node app/e2e/store.mjs` (grafica del Play Store in `docs/play`). Pagina dei componenti: `#componenti` nella versione di prova
 - Diario: `cd diario && npx vitest run` e `npx playwright test --project telefono --trace off` (dopo `npm run build -w diario`); schermate `node diario/tests/shots.mjs <cartella> [chiaro|scuro] [filtro]`
 - APK: `npm run build && cd app && npx cap sync android && cd android && ./gradlew :app:assembleDebug`
 - Prove dentro Android: `app/e2e/device.sh`, `device.mjs`, `device-diario.mjs`, solo in GitHub Actions. Schermate e misure finiscono nel ramo `prove-android`.
