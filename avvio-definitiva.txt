@@ -1,0 +1,7 @@
+Starting: Intent { cmp=app.nodario.android/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: app.nodario.android/.MainActivity
+TotalTime: 1922
+WaitTime: 1947
+Complete

@@ -1,0 +1,7 @@
+Starting: Intent { cmp=app.nodario.android.prova/app.nodario.android.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: app.nodario.android.prova/app.nodario.android.MainActivity
+TotalTime: 6986
+WaitTime: 7028
+Complete

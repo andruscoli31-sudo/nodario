@@ -1,0 +1,38 @@
+{
+ "archivio e ricerca": "ok",
+ "file grandi, letti a pezzi": "ok",
+ "cassaforte delle chiavi": "ok",
+ "testo nelle immagini": "ok",
+ "risposte di errore dei siti": "ok",
+ "sincronizzazione con il server": "ok",
+ "backup con password e ripristino": "ok",
+ "modello di significato sul telefono": {
+  "scaricamento_ms": 15978,
+  "ricerca_ms": 29
+ },
+ "5.000 note": {
+  "farina": 191,
+  "perch": 64,
+  "汉字": 78,
+  "grafia": 36,
+  "neuroni sonno": 61,
+  "salvataggio": 4
+ },
+ "apertura con 5.000 note": [
+  {
+   "dal_tocco_ms": 2231,
+   "di_cui_pagina_ms": 1065,
+   "righe": 40
+  },
+  {
+   "dal_tocco_ms": 2215,
+   "di_cui_pagina_ms": 973,
+   "righe": 40
+  },
+  {
+   "dal_tocco_ms": 2575,
+   "di_cui_pagina_ms": 1055,
+   "righe": 40
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "due icone e due finestre": "ok",
+ "importa il backup cifrato della 5.1.0": {
+  "days": 21,
+  "notes": 11,
+  "events": 16,
+  "photos": 3,
+  "categories": 6,
+  "places": 1,
+  "countdowns": 2,
+  "counters": 2,
+  "calendars": 1
+ },
+ "i dati restano dopo la chiusura forzata": "ok",
+ "note di Nodario nel Diario, mai le private": "ok",
+ "da un impegno a una nota nuova, e Indietro riporta al Diario": "ok",
+ "un’AI propone, accetto, il server e il widget lo sanno": "ok",
+ "un promemoria arriva ad app chiusa": "16 s"
+}
