@@ -84,19 +84,23 @@ export const CHANNELS: Record<NotificationKind, string> = {
 
 class NativeNotifier implements Notifier {
   readonly native = true;
-  private ln = import('@capacitor/local-notifications').then((m) => m.LocalNotifications);
+  /**
+   * Si attende il modulo, mai il componente: per JavaScript un componente Capacitor sembra una promessa
+   * (risponde a qualsiasi nome, anche `then`) e `await` su di lui non finirebbe mai.
+   */
+  private mod = import('@capacitor/local-notifications');
   private channelLocale = '';
 
   async permission(): Promise<Permission> {
-    const s = await (await this.ln).checkPermissions();
+    const s = await (await this.mod).LocalNotifications.checkPermissions();
     return s.display === 'granted' ? 'granted' : s.display === 'denied' ? 'denied' : 'prompt';
   }
   async request(): Promise<Permission> {
-    const s = await (await this.ln).requestPermissions();
+    const s = await (await this.mod).LocalNotifications.requestPermissions();
     return s.display === 'granted' ? 'granted' : s.display === 'denied' ? 'denied' : 'prompt';
   }
   async replaceAll(list: PlannedNotification[]) {
-    const ln = await this.ln;
+    const { LocalNotifications: ln } = await this.mod;
     if (this.channelLocale !== t().notif.channels.reminder.name) {
       // ricreare un canale esistente aggiorna solo nome e descrizione (lingua), non le scelte dell'utente
       for (const k of NOTIFICATION_KINDS)
@@ -114,7 +118,9 @@ class NativeNotifier implements Notifier {
     const cancel = pending.notifications.filter((n) => !keep.has(n.id)).map((n) => ({ id: n.id }));
     if (cancel.length) await ln.cancel({ notifications: cancel });
     if (!list.length) return;
-    // Se il permesso per gli allarmi precisi manca, Android consegna comunque in modo inesatto (alternativa dichiarata).
+    // Senza il permesso per gli allarmi precisi si chiede una consegna inesatta (alternativa dichiarata):
+    // altrimenti il componente aprirebbe da solo le impostazioni di Android a ogni ricalcolo.
+    const exact = (await this.exactAlarms()) !== 'denied';
     await ln.schedule({
       notifications: list.map((n) => ({
         id: n.id,
@@ -122,6 +128,7 @@ class NativeNotifier implements Notifier {
         body: n.body,
         channelId: CHANNELS[n.kind],
         smallIcon: 'ic_stat_diario',
+        isExactNotification: exact,
         schedule: { at: new Date(n.at), allowWhileIdle: true },
         extra: { date: n.date, eventId: n.eventId ?? null, kind: n.kind, local: n.local },
       })),
@@ -129,7 +136,7 @@ class NativeNotifier implements Notifier {
   }
   async exactAlarms() {
     try {
-      const s = await (await this.ln).checkExactNotificationSetting();
+      const s = await (await this.mod).LocalNotifications.checkExactNotificationSetting();
       return s.exact_alarm === 'granted' ? ('granted' as const) : ('denied' as const);
     } catch {
       return 'na' as const;
@@ -137,7 +144,7 @@ class NativeNotifier implements Notifier {
   }
   async openExactAlarmSettings() {
     try {
-      await (await this.ln).changeExactNotificationSetting();
+      await (await this.mod).LocalNotifications.changeExactNotificationSetting();
     } catch {
       await DiarioNative.openSettings({ target: 'exactAlarm' });
     }

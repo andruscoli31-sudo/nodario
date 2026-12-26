@@ -53,3 +53,4 @@
 - Ognuna legge dall'altra solo il minimo e non scrive mai nel suo archivio. Una nota nuova creata dal Diario passa dalla stessa cartella delle condivisioni.
 - Con il PIN attivo il Diario non mostra nulla in Nodario né nei widget, nemmeno i nomi dei contatori.
 - Una nota diventata privata o eliminata compare nel Diario come «Nota privata o eliminata».
+- **Promemoria su Android**: nella 5.1.0 non venivano programmati (il componente delle notifiche era atteso come una promessa). Corretto e provato dentro l'emulatore. Senza il permesso «Sveglie e promemoria» arrivano lo stesso, con qualche minuto di tolleranza.

@@ -41,6 +41,8 @@ const mf = await startServer({ key, port: 5197 }); await mf.ready;
 adb('reverse', 'tcp:5197', 'tcp:5197');
 sh('pm', 'grant', P, 'android.permission.POST_NOTIFICATIONS'); sh('appops', 'set', P, 'SCHEDULE_EXACT_ALARM', 'allow');
 let d;
+/** Di norma il Diario vieta gli screenshot: qui servono. */
+const visible = async () => { await d.run(() => window.Capacitor.Plugins.DiarioNative.setSecure({ enabled: false })); await pause(1500); };
 
 await test('due icone e due finestre', async () => {
   const l = sh('cmd', 'package', 'query-activities', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER');
@@ -49,7 +51,7 @@ await test('due icone e due finestre', async () => {
   await until('due finestre nelle recenti', () => { const r = sh('dumpsys', 'activity', 'recents'); return r.includes(`${P}.diario`) && new RegExp(`${P}(?!\\.diario)[ }]`).test(r); });
 });
 await test('importa il backup cifrato della 5.1.0', async () => {
-  d = await page(isDiary); await pause(1500); await d.see(id('ob-start')); shot('primo-avvio');
+  d = await page(isDiary); await pause(1500); await d.see(id('ob-start')); await visible(); shot('primo-avvio');
   await d.tap(id('ob-start'));
   // il selettore di file di Android non si comanda da qui: il file arriva alla pagina come se fosse stato scelto
   await d.run(([b64]) => { const click = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.type !== 'file') return click.call(this); HTMLInputElement.prototype.click = click; const t = new DataTransfer(); t.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'diario.diario')); this.files = t.files; this.dispatchEvent(new Event('change')); }; }, [readFileSync(new URL('backup-cifrato.diario', old)).toString('base64')]);
@@ -58,9 +60,8 @@ await test('importa il backup cifrato della 5.1.0', async () => {
   assert.deepEqual(await state(d), { ...counts, foto: counts.photos }); return counts;
 });
 await test('i dati restano dopo la chiusura forzata', async () => {
-  d.close(); sh('am', 'force-stop', P); start('DiarioActivity'); d = await page(isDiary); await d.see(id('sheet')); await pause(1500); shot('oggi');
+  d.close(); sh('am', 'force-stop', P); start('DiarioActivity'); d = await page(isDiary); await d.see(id('sheet')); await visible(); shot('oggi');
   assert.deepEqual(await state(d), { ...counts, foto: counts.photos });
-  await d.run(() => window.__diario.settings.value = { ...window.__diario.settings.value, secureScreen: false });
 });
 await test('note di Nodario nel Diario, mai le private', async () => {
   start('MainActivity'); const n = await page(isNodario); await until('Nodario pronto', () => n.run(() => !!window.nodario?.app?.a));
