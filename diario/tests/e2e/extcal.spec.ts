@@ -87,7 +87,7 @@ test('file .ics dal Calendario: eventi separati, marcati, in sola lettura; nasco
   await expect(page.getByTestId('event-save')).toHaveCount(0);
   await page.getByTestId('ext-hide').click();
   await expect(page.locator('.ev-block', { hasText: 'Lezione di cinese' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Annulla' }).click();
+  await page.getByRole('status').filter({ hasText: 'Evento nascosto' }).getByRole('button', { name: 'Annulla' }).click();
   await expect(page.locator('.ev-block', { hasText: 'Lezione di cinese' })).toBeVisible();
 
   // Oggi: in agenda con il nome del calendario

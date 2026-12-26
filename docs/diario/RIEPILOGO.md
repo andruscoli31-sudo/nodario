@@ -21,7 +21,7 @@ Due app separate, **Nodario** e **Diario**, in un solo file da installare. Funzi
 | Funzione | C'è | Prova automatica |
 | --- | --- | --- |
 | Foglio del giorno, note, #hashtag, ricerca | Sì | `v5.spec`, `search.test` |
-| Sogni, riflessioni, cosa ho imparato, domande personali | Sì | `import510.spec`, `sections.spec` |
+| Sogni, riflessioni, cosa ho imparato, domande personali | Sì | `import510.spec`, `sections.spec`, `sections.test` |
 | Umore a cinque colori con simboli, meteo | Sì | `v5.spec`, `a11y.spec`, `contrast.test` |
 | Impegni, categorie, ricorrenze ed eccezioni | Sì | `v5.spec`, `model.test` |
 | 48 tinte, colori personali, sei motivi | Sì | `colors.spec`, `colors.test` |
@@ -34,7 +34,7 @@ Due app separate, **Nodario** e **Diario**, in un solo file da installare. Funzi
 | Ricordi | Sì | `memories.spec`, `memories.test` |
 | Foto | Sì | `import510.spec`, emulatore |
 | Luoghi sulla mappa | Sì | `import510.spec` per i dati; la mappa vera chiede la rete e non ha una prova automatica |
-| Statistiche, resoconto annuale | Sì | `counters.spec`, `model.test`, schermate |
+| Statistiche, resoconto annuale | Sì | `counters.spec` per le statistiche; il resoconto è guardato nelle schermate |
 | Ordine e visibilità delle sezioni | Sì | `sections.spec`, `sections.test` |
 | PIN, cifratura | Sì | `v5.spec`, `storage.test` |
 | Impronta | Sì | solo compilata: serve un dito vero |
