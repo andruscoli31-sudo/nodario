@@ -11,6 +11,7 @@ interface NodarioPlugin {
   query(o: { sql: string; params: SqlValue[] }): Promise<{ cols: string[]; rows: SqlValue[][] }>;
   batch(o: { stmts: Stmt[] }): Promise<void>;
   dirs(): Promise<{ files: string }>;
+  pasted(): Promise<{ text?: string }>;
   inbox(): Promise<{ items: InboxItem[] }>;
   inboxDone(o: { box: string }): Promise<void>;
   pick(o: { types: string[]; multiple: boolean }): Promise<Files>;
@@ -97,6 +98,7 @@ export async function nativePlatform(): Promise<Platform> {
     pickFolder: async () => { const r = await N.pickFolder(); return r.uri ? { uri: r.uri, name: r.name ?? '' } : null; },
     saveInFolder: (uri, t, prefix, keep) => N.saveInFolder({ uri, ...t, prefix, keep }),
     shareText: async (title, text) => { try { await Share.share({ title, text }); } catch { /* annullato dall'utente */ } },
+    pasted: async () => { try { return (await N.pasted()).text ?? null; } catch { return null; } },
     haptic: (k) => { void (k === 'success' ? Haptics.notification({ type: NotificationType.Success }) : Haptics.impact({ style: k === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light })).catch(() => undefined); },
     widget: (last) => { void N.widget({ last }); },
     onBack: (fn) => { void App.addListener('backButton', () => { if (!fn()) void App.minimizeApp(); }); },

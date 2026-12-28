@@ -16,12 +16,12 @@ export function register({ test, db, assert }) {
     await make('Spazi', async (f) => { await f.nth(0).fill('Una chiave porta a un valore'); await f.nth(0).evaluate((e) => e.setSelectionRange(7, 7)); await p.click('text=Nascondi la parola scelta'); await p.waitForSelector('.sheet .qa:has-text("Una […] porta")'); });
     const ids = await db(p, async (t) => Object.fromEntries((await window.nodario.app.a.study.topicQuestions(t)).map((q) => [q.kind, q.id])), d.topic);
     await session(p, [ids.short, ids.cloze, ids.choice, ids.order]);
-    await p.fill('.gaps input', 'FECTH'); await p.click('text=Controlla'); await p.waitForSelector('.outcome:has-text("Quasi")'); await p.waitForSelector('.v2.hint'); await p.click('.v2');
-    await p.fill('.gaps input', 'chiave'); await p.click('text=Controlla'); await p.waitForSelector('.outcome:text-is("Giusto")'); await p.click('.v3');
-    await p.click('.picks >> text=Lineare'); await p.click('text=Controlla'); await p.waitForSelector('.outcome:has-text("Non è questa")'); await p.click('.v1');
+    await p.fill('.gaps input', 'FECTH'); await p.click('.session .show'); await p.waitForSelector('.outcome:has-text("Quasi")'); await p.waitForSelector('.v2.hint'); await p.click('.v2');
+    await p.fill('.gaps input', 'chiave'); await p.click('.session .show'); await p.waitForSelector('.outcome:text-is("Giusto")'); await p.click('.v3');
+    await p.click('.picks >> text=Lineare'); await p.click('.session .show'); await p.waitForSelector('.outcome:has-text("Non è questa")'); await p.click('.v1');
     // annullare riporta anche la risposta data
     await p.click('[aria-label="Annulla l’ultimo giudizio"]'); await p.waitForSelector('.wrote:has-text("Lineare")'); await p.click('.v3');
-    for (const x of ['Uno', 'Due', 'Tre']) await p.click(`.picks >> text=${x}`); await p.click('text=Controlla'); await p.waitForSelector('.outcome:text-is("Giusto")'); await p.waitForSelector('.solution ol'); await p.click('.v3');
+    for (const x of ['Uno', 'Due', 'Tre']) await p.click(`.picks >> text=${x}`); await p.click('.session .show'); await p.waitForSelector('.outcome:text-is("Giusto")'); await p.waitForSelector('.solution ol'); await p.click('.v3');
     assert.equal(await db(p, (id) => window.nodario.app.a.db.query('SELECT answer FROM reviews WHERE question_id = ? AND deleted_at IS NULL', [id]).then((r) => r[0].answer), ids.order), 'Uno / Due / Tre');
   });
   test('cambiare tipo a una domanda non perde ciò che si era scritto', async ({ p }) => {

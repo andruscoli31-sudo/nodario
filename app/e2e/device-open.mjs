@@ -10,8 +10,8 @@ if (t0 === 'riempi' || t0 === 'conta') {
   setTimeout(() => { console.error('Riempimento troppo lento'); process.exit(1); }, 120_000);
   ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { awaitPromise: true, returnByValue: true, expression: `(async () => { ${sum} const { app, core } = window.nodario; ${t0 === 'riempi' ? `await core.seedDemo(app.a, 5000); await app.a.flushIndex(); const st = app.a.study, c = await st.createCourse({ name: 'Prova', color: 'blue', icon: 'code', topics: ['Uno'] }), [x] = await st.topics(c), n = await app.a.createNote({ body: 'Strati\\n\\nChi instrada? :: Il router\\nChi traduce i nomi? :: Il DNS' }); await st.putNotes(x.id, [n]); for (const y of await st.session(5)) await st.grade(y, 3);` : ''} return s(); })()` } }));
   const now = await answer; console.log('note e impronta:', now);
-  if (t0 === 'riempi') { writeFileSync(`${out}/archivio-0.3.0.txt`, now); process.exit(0); }
-  const same = now === readFileSync(`${out}/archivio-0.3.0.txt`, 'utf8'); console.log(same ? 'Aggiornamento: note, corsi, domande e ripassi ci sono tutti, identici' : 'Aggiornamento: ARCHIVIO DIVERSO'); process.exit(same ? 0 : 1);
+  if (t0 === 'riempi') { writeFileSync(`${out}/archivio-0.4.0.txt`, now); process.exit(0); }
+  const same = now === readFileSync(`${out}/archivio-0.4.0.txt`, 'utf8'); console.log(same ? 'Aggiornamento: note, corsi, domande e ripassi ci sono tutti, identici' : 'Aggiornamento: ARCHIVIO DIVERSO'); process.exit(same ? 0 : 1);
 }
 setTimeout(() => { console.error('La pagina non risponde'); process.exit(1); }, 20_000);
 ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { returnByValue: true, expression: `(() => { const m = performance.getEntriesByName('note-visibili')[0]; return { paint: performance.timeOrigin + (m?.startTime ?? NaN), page: Math.round(m?.startTime), rows: document.querySelectorAll('.row').length }; })()` } }));

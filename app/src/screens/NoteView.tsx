@@ -1,5 +1,5 @@
-import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon, CalendarPlusIcon, CheckIcon, EyeIcon, FolderSimpleIcon, GraduationCapIcon, HashIcon, LinkSimpleIcon, LockSimpleIcon, LockSimpleOpenIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, QuestionIcon, ShareNetworkIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
-import { noteLinks, readExtra, resolveAnchor, wikiLinks, type Anchor, type Asked, type Attachment, type Block, type ChangeEvent, type Conflict, type Derived, type Range } from '@nodario/core';
+import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon, CalendarPlusIcon, CheckIcon, EyeIcon, FolderSimpleIcon, GraduationCapIcon, HashIcon, LinkSimpleIcon, LockSimpleIcon, LockSimpleOpenIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, QuestionIcon, ShareNetworkIcon, SparkleIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
+import { dismissRemark, noteLinks, plain, readExtra, remarksOf, resolveAnchor, wikiLinks, type Anchor, type Asked, type Attachment, type Block, type ChangeEvent, type Conflict, type Derived, type Range } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { FormatBar, useEditor } from '../editor';
 import { fileFor, leadOf, Markdown, selected } from '../Markdown';
@@ -7,9 +7,10 @@ import { app, cats, catOf, close, focusNote, open, say, stack, tab, useBack, use
 import { similarNotes } from '../meaning';
 import { actorName, bytes, dateTime, jobError, reasonText, t } from '../i18n';
 import { Bullet, Button, cx, IconButton, lineStyle, Sheet, Top } from '../ui';
+import { AiTag } from './Bridge';
 import { QuestionRow } from './Courses';
 import { trashNotes } from './Home';
-import { suggestionLabel } from './Review';
+import { needsPlace, suggestionLabel } from './Review';
 import { CategorySheet, LinkSheet, TagSheet, TextSheet } from './Sheets';
 import { PlaceSheet, QuestionSheet } from './StudySheets';
 import type { LastPlace } from './Today';
@@ -82,14 +83,16 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
     if (!n) return null;
     const [card, files, der, tags, links, near, sugg, jobs, conflicts, cited, topics, asked] = await Promise.all([app.a.card(id), app.a.attachments(id), app.a.derived(id), app.a.noteTags(id), app.a.linksOf(id), similarNotes(id), app.a.suggestions(id), app.a.jobs(id), app.a.conflicts(id), app.a.citedBy(id), app.a.study.topicsOf(id), app.a.study.questionsOf(id)]);
     const linked = new Set([...links.map((l) => l.other.id), ...cited.map((c) => c.card.id)]);
-    return { n, card: card!, files, der, tags, links, near: await app.a.cards(near.filter((x) => !linked.has(x))), sugg, jobs, conflicts, cited, topics, asked, names: await app.a.resolveNames(noteLinks(n.body).map((l) => l.target)), diary: await app.p.diary.links(id).catch(() => []), priv: await app.a.isPrivate(id) };
+    return { n, card: card!, files, der, tags, links, near: await app.a.cards(near.filter((x) => !linked.has(x))), sugg, jobs, conflicts, cited, topics, asked, remarks: await remarksOf(app.a, id), names: await app.a.resolveNames(noteLinks(n.body).map((l) => l.target)), diary: await app.p.diary.links(id).catch(() => []), priv: await app.a.isPrivate(id) };
   }, [id]);
   const [edit, setEdit] = useState(false);
+  const [placing, setPlacing] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'cat' | 'tags' | 'link' | 'place' | null>(null);
   const [fix, setFix] = useState<Derived | null>(null);
   const [linkTo, setLinkTo] = useState<{ range: Range } | null>(null);
   const [ask, setAsk] = useState<{ range?: Range; quote?: string } | null>(null);
   const [q, setQ] = useState<Asked | null>(null);
+  const [look, setLook] = useState<string | null>(null);
   const [absent, setAbsent] = useState<string | null>(null);
   const [sel, setSel] = useState<Range | null>(null);
   const [log, setLog] = useState<ChangeEvent[] | null>(null);
@@ -106,11 +109,11 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
 
   if (data === undefined) return <main className="screen over"><Top onBack={close} /><div className="scroll"><div className="loading" /></div></main>;
   if (data === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('noteGone')}</p></div></main>;
-  const { n, card, files, der, tags, links, near, sugg, jobs, conflicts, priv, diary, cited, topics, asked, names } = data;
+  const { n, card, files, der, tags, links, near, sugg, jobs, conflicts, priv, diary, cited, topics, asked, remarks, names } = data;
   if (edit) return <Edit id={id} title={card.title} body={n.body} files={files} names={names} onClose={() => setEdit(false)} />;
   const cat = catOf(n.category_id);
   const blocks = JSON.parse(n.blocks) as Block[];
-  const marks: Range[] = at ? [at] : links.flatMap((l): Range[] => { const a = l.outgoing ? l.link.from_anchor : l.link.to_anchor; if (!a) return []; const r = resolveAnchor(n.body, blocks, JSON.parse(a) as Anchor); return r.state === 'lost' ? [] : [[r.start, r.end]]; });
+  const spotAt = remarks.find((r) => r.id === look)?.at, marks: Range[] = spotAt ? [spotAt] : at ? [at] : links.flatMap((l): Range[] => { const a = l.outgoing ? l.link.from_anchor : l.link.to_anchor; if (!a) return []; const r = resolveAnchor(n.body, blocks, JSON.parse(a) as Anchor); return r.state === 'lost' ? [] : [[r.start, r.end]]; });
   const texts = der.filter((d) => d.kind !== 'page_image' && d.kind !== 'page_html');
   const pageImage = der.find((d) => d.kind === 'page_image');
   const active = jobs.filter((j) => j.kind !== 'suggest' && j.kind !== 'embed' && !(j.kind === 'ai_enrich' && j.status === 'waiting'));
@@ -131,7 +134,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
       </Top>
       <div className="scroll">
           {!lead && <h1 className="note-title">{card.title || t(`kind.${n.kind}`)}</h1>}
-          <p className="meta" style={lead ? { marginTop: 16 } : undefined}><span>{dateTime(n.created_at)}</span>{n.actor_kind !== 'user' && <span>{actorName(n.actor_kind, n.actor_id, n.model)}</span>}{n.source_app && <span>{t('fromApp', { app: n.source_app.split('.').filter((x) => !['com', 'android', 'org', 'app', 'apps', 'google'].includes(x)).at(0) ?? n.source_app })}</span>}{priv && <span>{t('private')}</span>}</p>
+          <p className="meta" style={lead ? { marginTop: 16 } : undefined}><span>{dateTime(n.created_at)}</span>{n.actor_kind !== 'user' && <span>{actorName(n.actor_kind, n.actor_id, n.model)}</span>}{n.source_app && n.source_app !== 'ai' && <span>{t('fromApp', { app: n.source_app.split('.').filter((x) => !['com', 'android', 'org', 'app', 'apps', 'google'].includes(x)).at(0) ?? n.source_app })}</span>}{priv && <span>{t('private')}</span>}</p>
           <div className="chips wrap" style={{ marginTop: 10 }}>
             <button type="button" className="chip" style={lineStyle(cat?.color)} onClick={() => setSheet('cat')}><Bullet cat={cat} size={24} />{cat?.name ?? t('category')}<FolderSimpleIcon weight="bold" /></button>
             {tags.map((x) => <button key={x.id} type="button" className="chip text" onClick={() => setSheet('tags')}>#{x.name}</button>)}
@@ -140,6 +143,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
             {topics.length ? topics.map((x) => <button key={x.id} type="button" className="chip" style={lineStyle(x.color)} onClick={() => open({ name: 'topic', id: x.id })}><Bullet cat={{ color: x.color, icon: 'school' }} size={24} />{x.name}</button>) : null}
             <button type="button" className="chip text" aria-label={t('place')} onClick={() => setSheet('place')}><GraduationCapIcon weight="bold" />{topics.length ? '' : t('place.short')}</button>
           </div>
+          {!!n.verify && <AiTag onOk={() => void app.a.store.mutate([{ entity: 'notes', id, patch: { verify: null } }])} />}
           {conflicts.map((c) => <div key={c.id} className="derived"><header><span><b>{t('conflict')}</b></span></header><p className="p">{t('conflictText')}</p><p className="cut">{lostText(c)}</p><div className="row-btns">{c.field !== 'extra' && <Button onClick={() => void app.a.resolveConflict(c.id, 'both')}>{t('keepBoth')}</Button>}<Button kind="ghost" onClick={() => void app.a.resolveConflict(c.id, 'lost')}>{t('useThis')}</Button><Button kind="ghost" onClick={() => void app.a.resolveConflict(c.id, 'kept')}>{t('discard')}</Button></div></div>)}
           {pageImage && <div className="media"><img src={app.p.fileUrl(pageImage.value)} alt="" onError={(e) => { e.currentTarget.hidden = true; }} /></div>}
           {!redundant && n.body && <div className="body md" ref={body}><Markdown src={n.body} marks={marks} lead={lead} names={names} files={files} onNote={goTo} onCheck={n.deleted_at ? undefined : check} /></div>}
@@ -147,12 +151,14 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
           {outside.length > 0 && <div className="media">{outside.map((x) => <Media key={x.id} x={x} />)}</div>}
           {active.map((j) => <div key={j.id} className="notice" style={{ margin: '8px 0' }}><span>{t(`job.${j.kind}`)}: {j.status === 'failed' ? jobError(j.error) : j.status === 'waiting' ? `${t('job.waiting')} ${jobError(j.error)}` : t(`job.${j.status}`)}</span>{(j.status === 'failed' || j.status === 'waiting') && <button type="button" onClick={() => { void app.a.enqueue(id, j.kind, j.target).then(() => app.q.run()); }}>{t('retry')}</button>}</div>)}
 
-          {sugg.length > 0 && <section className="sec"><h2>{t('suggestions')}</h2>{sugg.map((s) => <div key={s.id} className="proposal"><SuggestionLine s={s} /><IconButton icon={XIcon} label={t('reject')} onClick={() => void app.a.reject(s.id)} /><IconButton icon={CheckIcon} label={t('accept')} onClick={() => { app.p.haptic('light'); void app.a.accept(s.id); }} /></div>)}</section>}
+          {sugg.length > 0 && <section className="sec"><h2>{t('suggestions')}</h2>{sugg.map((s) => <div key={s.id} className="proposal"><SuggestionLine s={s} /><IconButton icon={XIcon} label={t('reject')} onClick={() => void app.a.reject(s.id)} /><IconButton icon={CheckIcon} label={t('accept')} onClick={() => { app.p.haptic('light'); void needsPlace(s).then((no) => (no ? setPlacing(s.id) : app.a.accept(s.id))); }} /></div>)}</section>}
           {texts.length > 0 && <section className="sec"><h2>{t('derived')}</h2>{texts.map((d) => <DerivedBox key={d.id} d={d} onEdit={() => setFix(d)} />)}</section>}
 
+          {remarks.length > 0 && <section className="sec"><h2>{t('remarks')}</h2><p className="p">{t('remarks.text')}</p>{remarks.map((r) => <div key={r.id} className="remark"><p>{plain(r.text)}</p>{r.quote && <button type="button" disabled={!r.at} onClick={() => { setLook(r.id); requestAnimationFrame(() => requestAnimationFrame(() => body.current?.querySelector('.anchor')?.scrollIntoView({ block: 'center', behavior: 'smooth' }))); }}><q>{plain(r.quote).slice(0, 200)}</q>{!r.at && <small>{t('remark.gone')}</small>}</button>}<Button kind="ghost" icon={CheckIcon} onClick={() => { void dismissRemark(app.a, r.id); say(t('remark.done'), t('undo'), () => void dismissRemark(app.a, r.id, false)); }}>{t('remark.ok')}</Button></div>)}</section>}
           {(topics.length > 0 || asked.length > 0) && <section className="sec"><h2>{t('questions')}<Button kind="ghost" icon={PlusIcon} onClick={() => setAsk({})}>{t('q.new')}</Button></h2>
             {!asked.length && <p className="p">{t('q.none')}</p>}
             {asked.map((x) => <QuestionRow key={x.id} q={x} onClick={() => setQ(x)} />)}
+            {topics[0] && !priv && !n.deleted_at && <Button kind="ghost" icon={SparkleIcon} onClick={() => open({ name: 'fill', kind: 'check', course: topics[0]!.course_id, topic: topics[0]!.id, notes: [id] })}>{t('checkNotes.one')}</Button>}
           </section>}
           <section className="sec"><h2>{t('connected')}<Button kind="ghost" icon={LinkSimpleIcon} onClick={() => setSheet('link')}>{t('link')}</Button></h2>
             {links.map((l) => <div key={l.link.id} className="conn-box"><button type="button" className="conn" style={lineStyle(catOf(l.other.category_id)?.color)} onClick={() => open({ name: 'note', id: l.other.id })}><small>{t(l.outgoing ? `link.${l.link.type}` : `linkIn.${l.link.type}`)}</small><b>{l.other.title || t(`kind.${l.other.kind}`)}</b>{l.here && <q>{l.here.state === 'lost' ? t('anchorLost') : t('anchorHere')} «{l.here.quote.slice(0, 120)}»</q>}{l.there && <q>{l.there.state === 'lost' ? t('anchorLost') : t('anchorThere')} «{l.there.quote.slice(0, 120)}»</q>}</button><IconButton icon={XIcon} label={t('unlink')} onClick={() => { void app.a.unlink(l.link.id); say(t('unlinked'), t('undo'), () => { void app.a.store.mutate([{ entity: 'links', id: l.link.id, patch: { deleted_at: null } }]); }); }} /></div>)}
@@ -175,6 +181,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
       {sheet === 'cat' && <CategorySheet value={n.category_id} onClose={() => setSheet(null)} onPick={(c) => void app.a.updateNote(id, { category_id: c })} />}
       {sheet === 'tags' && <TagSheet value={tags.map((x) => x.name)} onClose={() => setSheet(null)} onSave={(x) => app.a.setTags(id, x)} />}
       {sheet === 'link' && <LinkSheet from={id} onClose={() => setSheet(null)} />}
+      {placing && <PlaceSheet chosen={[]} onClose={() => setPlacing(null)} onPick={async (topic) => { setPlacing(null); await app.a.accept(placing, { topic }); }} />}
       {sheet === 'place' && <PlaceSheet chosen={topics.map((x) => x.id)} onClose={() => setSheet(null)} onPick={async (x, on) => { await (on ? app.a.study.putNotes(x, [id]) : app.a.study.takeNote(x, id)); app.p.haptic('light'); }} />}
       {ask && <QuestionSheet note={id} range={ask.range} quote={ask.quote} onClose={() => setAsk(null)} />}
       {q && <QuestionSheet q={q} onClose={() => setQ(null)} />}
@@ -184,7 +191,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
     </main>
   );
 }
-const reasonSource = (s: string): string => (s.startsWith('share:') ? t('fromApp', { app: s.slice(6) }) : s.startsWith('suggestion:') ? t('fromSuggestion') : s === 'share' ? t('fromShare') : s === 'diary' ? t('fromDiary') : s);
+const reasonSource = (s: string): string => (s.startsWith('share:') ? t('fromApp', { app: s.slice(6) }) : s.startsWith('suggestion:') ? t('fromSuggestion') : s === 'share' ? t('fromShare') : s === 'diary' ? t('fromDiary') : s.startsWith('ai:') ? t('fromAi') : s);
 export function SuggestionLine({ s }: { s: import('@nodario/core').Suggestion }) {
   const l = useLive(() => suggestionLabel(s), [s.id, cats.use()]);
   return <><Bullet cat={l?.cat} size={26} /><span className={cx(!l && 'busy')}>{l?.text}<small>{reasonText(s.reason)}{s.actor_kind !== 'system' ? `, ${actorName(s.actor_kind, s.actor_id, s.model)}` : ''}</small></span></>;

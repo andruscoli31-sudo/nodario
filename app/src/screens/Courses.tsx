@@ -1,11 +1,12 @@
-import { ArchiveIcon, ArrowsClockwiseIcon, ArrowsDownUpIcon, CaretRightIcon, ChartBarIcon, ExamIcon, CheckIcon, DotsSixVerticalIcon, MinusCircleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { exams, hardQuestions, plain, type Asked, type TopicCard } from '@nodario/core';
+import { ArchiveIcon, ArrowsClockwiseIcon, ArrowsDownUpIcon, CaretRightIcon, ChartBarIcon, ExamIcon, CheckIcon, DotsSixVerticalIcon, ChatCircleDotsIcon, MagnifyingGlassIcon, MicrophoneStageIcon, MinusCircleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, QuestionIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
+import { exams, hardQuestions, hiddenCourse, hiddenTopics, plain, type Asked, type TopicCard } from '@nodario/core';
 import { useRef, useState } from 'react';
 import { app, cats, close, open, say, useBack, useLive } from '../app';
 import { ago, t } from '../i18n';
 import { iconOf } from '../palette';
 import { examIn, minutes, Stop, until, useHeader } from '../study';
 import { Button, Empty, IconButton, lineStyle, NoteRow, Sheet, Top } from '../ui';
+import { AiTag, GapBox } from './Bridge';
 import { ExamSheet, percent } from './Exam';
 import { CourseSheet, NotesSheet, QuestionSheet } from './StudySheets';
 
@@ -69,6 +70,7 @@ export function Course({ id }: { id: string }) {
           {topics.length > 0 && <dl><div><dt>{t('course.solidOf')}</dt><dd>{t('of', { n: solid, m: topics.length })}</dd></div><div><dt>{t('course.today')}</dt><dd>{plan.due + plan.fresh > 0 ? plan.right || plan.few : 0}</dd></div></dl>}
           {!order && <StudyButton course={id} />}
         </header>
+        {!order && <GapBox course={id} />}
         <ol className="stops" ref={box}>{list.map((x, i) => (
           <li key={x.id} className={order ? 'moving' : undefined}>
             {order ? <div className="stop-row"><Stop state={x.state} /><span><b>{x.name}</b></span>
@@ -96,8 +98,10 @@ export function Course({ id }: { id: string }) {
   );
 }
 
+const AI_ICON: Record<string, Icon> = { more: QuestionIcon, explain: MicrophoneStageIcon, checkNotes: MagnifyingGlassIcon, tutor: ChatCircleDotsIcon };
+const WITH = ({ k }: { k: string }) => { const I = AI_ICON[k]!; return <I size={24} weight="bold" aria-hidden />; };
 export const QuestionRow = ({ q, onClick }: { q: Asked; onClick: () => void }) => (
-  <button type="button" className="item" onClick={onClick}><span>{plain(q.prompt)}<small>{q.suspended ? t('q.resting') : q.stale ? t('q.stale') : q.memory ? (q.memory.due <= Date.now() ? t('q.now') : t('q.back', { when: until(q.memory.due - Date.now()) })) : t('q.fresh')}</small></span><PencilSimpleIcon size={20} weight="bold" aria-hidden /></button>
+  <button type="button" className="item" onClick={onClick}><span>{plain(q.prompt)}<small>{q.suspended ? t('q.resting') : q.stale ? t('q.stale') : q.memory ? (q.memory.due <= Date.now() ? t('q.now') : t('q.back', { when: until(q.memory.due - Date.now()) })) : t('q.fresh')}{!!q.verify && `, ${t(q.verify === 2 ? 'ai.tagWhy' : 'ai.tag')}`}</small></span><PencilSimpleIcon size={20} weight="bold" aria-hidden /></button>
 );
 
 export function Topic({ id }: { id: string }) {
@@ -105,13 +109,13 @@ export function Topic({ id }: { id: string }) {
   const d = useLive(async () => {
     const x = await app.a.study.topic(id), c = x && (await app.a.study.course(x.course_id));
     if (!x || !c || x.deleted_at || c.deleted_at) return null;
-    return { x: (await app.a.study.topics(c.id)).find((y) => y.id === id)!, c, notes: await app.a.study.topicNotes(id), qs: await app.a.study.topicQuestions(id) };
+    return { x: (await app.a.study.topics(c.id)).find((y) => y.id === id)!, c, notes: await app.a.study.topicNotes(id), priv: (await hiddenCourse(app.a, c.id)) || (await hiddenTopics(app.a, c.id)).has(id), ai: (await app.ai.config()).on, qs: await app.a.study.topicQuestions(id) };
   }, [id]);
   const [pick, setPick] = useState(false), [ask, setAsk] = useState<{ note: string } | null>(null), [which, setWhich] = useState(false), [q, setQ] = useState<Asked | null>(null), [edit, setEdit] = useState<string | null>(null);
   useHeader(d ? d.c.color : undefined);
   if (d === undefined) return <main className="screen over"><Top onBack={close} /></main>;
   if (d === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('course.gone')}</p></div></main>;
-  const { x, c, notes, qs } = d;
+  const { x, c, notes, qs, priv, ai } = d;
   return (
     <main className="screen over" style={lineStyle(c.color)}>
       <div className="scroll flat">
@@ -123,11 +127,14 @@ export function Topic({ id }: { id: string }) {
         <div className="pad">
           <h2 className="sec-h">{t('home')}<Button kind="ghost" icon={PlusIcon} onClick={() => setPick(true)}>{t('topic.pick')}</Button></h2>
           {!notes.length && <p className="p">{t('topic.noNotes')}</p>}
-          <div className="with-remove">{notes.map((n) => <div key={n.id} className="conn-box"><NoteRow card={n} onOpen={() => open({ name: 'note', id: n.id })} /><IconButton icon={MinusCircleIcon} label={t('topic.take', { name: n.title })} onClick={() => { void app.a.study.takeNote(id, n.id); say(t('topic.taken'), t('undo'), () => { void app.a.study.putNotes(id, [n.id]); }); }} /></div>)}</div>
+          <div className="with-remove">{notes.map((n) => <div key={n.id} className="conn-box"><NoteRow card={n} title={n.verify ? <>{n.title} <AiTag /></> : undefined} onOpen={() => open({ name: 'note', id: n.id })} /><IconButton icon={MinusCircleIcon} label={t('topic.take', { name: n.title })} onClick={() => { void app.a.study.takeNote(id, n.id); say(t('topic.taken'), t('undo'), () => { void app.a.study.putNotes(id, [n.id]); }); }} /></div>)}</div>
           <Button icon={PlusIcon} onClick={() => open({ name: 'capture', topic: { id, name: `${c.name}, ${x.name}` } })}>{t('topic.write')}</Button>
           <h2 className="sec-h" style={{ marginTop: 28 }}>{t('questions')}{notes.length > 0 && <Button kind="ghost" icon={PlusIcon} onClick={() => (notes.length === 1 ? setAsk({ note: notes[0]!.id }) : setWhich(true))}>{t('q.new')}</Button>}</h2>
           {!qs.length && <p className="p">{t('topic.noQuestions')}</p>}
           {qs.map((y) => <QuestionRow key={y.id} q={y} onClick={() => setQ(y)} />)}
+          <h2 className="sec-h" style={{ marginTop: 28 }}>{t('withAi')}</h2>
+          {priv ? <p className="p">{t('gap.locked')}</p> : <>
+            {(['more', 'explain', 'checkNotes', ...(ai ? ['tutor'] : [])] as const).map((k) => (k === 'checkNotes' && !notes.length ? null : <button key={k} type="button" className="item" onClick={() => open(k === 'more' ? { name: 'fill', kind: 'gaps', course: c.id, keys: [`more:${id}`] } : k === 'explain' ? { name: 'explain', topic: id } : k === 'tutor' ? { name: 'tutor', topic: id } : { name: 'fill', kind: 'check', course: c.id, topic: id })}><WITH k={k} /><span>{t(k === 'more' ? (notes.length ? 'ai.more' : 'ai.first') : k)}<small>{t(k === 'more' ? (notes.length ? 'ai.moreHint' : 'ai.firstHint') : `${k}.hint`)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>))}</>}
         </div>
       </div>
       {pick && <NotesSheet not={notes.map((n) => n.id)} category={c.category_id} onClose={() => setPick(false)} onAdd={(ids) => void app.a.study.putNotes(id, ids)} />}

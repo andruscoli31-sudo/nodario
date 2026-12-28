@@ -1,11 +1,12 @@
-import { ArrowRightIcon, ArrowsClockwiseIcon, CalendarDotsIcon, CaretRightIcon, ChartBarIcon, GearSixIcon, GraduationCapIcon, NotePencilIcon, PlayIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react';
-import { daysTo, hardQuestions } from '@nodario/core';
+import { ArrowRightIcon, ArrowsClockwiseIcon, CalendarDotsIcon, CaretRightIcon, ChartBarIcon, GearSixIcon, GraduationCapIcon, NotePencilIcon, PlayIcon, QuestionIcon, SignpostIcon, TrayIcon } from '@phosphor-icons/react';
+import { blocked, daysTo, hardQuestions } from '@nodario/core';
 import { useState } from 'react';
 import { app, cats, open, tab, useLive } from '../app';
 import { ago, lang, t } from '../i18n';
 import { lineOf } from '../palette';
 import { examIn, minutes, useHeader } from '../study';
 import { Button, IconButton, lineStyle, NoteRow } from '../ui';
+import { PendingPlaces } from './Bridge';
 import { ExamPlace } from './Exam';
 import { CourseSheet } from './StudySheets';
 
@@ -37,6 +38,7 @@ export function Today() {
   const last = useLive(async () => { const l = await app.a.setting<LastPlace | null>('last_place', null), card = l && (await app.a.card(l.note)); if (!card || card.deleted_at) return null; return { card, at: l.at, topic: (await app.a.study.topicsOf(l.note))[0] }; }, []);
   const hard = useLive(async () => (await hardQuestions(app.a)).length, []) ?? 0;
   const soon = courses?.filter((c) => c.exam_at && c.exam_at > Date.now() && daysTo(c.exam_at, Date.now()) <= 14).sort((a, b) => a.exam_at! - b.exam_at!)[0];
+  const lack = (useLive(() => blocked(app.a), []) ?? []).find((c) => c.exam_at && c.exam_at > Date.now() && daysTo(c.exam_at, Date.now()) <= 30);
   if (!plan || !courses || !recent) return <main className="screen tabbed"><div className="hero" /></main>;
   const left = plan.due + plan.fresh, enough = plan.right === 0 && left > 0;
   // Le tre misure compaiono solo se sono davvero diverse.
@@ -61,7 +63,9 @@ export function Today() {
               <Button className="go" icon={PlayIcon} onClick={() => go({ size: n })}>{t('today.start')}</Button></div>}
         </section>
         <ExamPlace />
+        <PendingPlaces />
         {soon && <button type="button" className="place to-day" style={lineStyle(soon.color)} onClick={() => open({ name: 'course', id: soon.id })}><i><CalendarDotsIcon size={24} weight="fill" /></i><span><b>{soon.name}</b><small>{examIn(soon.exam_at!)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
+        {lack && <button type="button" className="place to-gaps" style={lineStyle(lack.color)} onClick={() => open({ name: 'gaps', course: lack.course_id })}><i><SignpostIcon size={24} weight="fill" /></i><span><b>{t('today.gaps', { n: lack.n })}</b><small>{lack.course}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
         {last && <><h2 className="sec-h">{t('today.last')}</h2><button type="button" className="place" style={lineStyle(last.topic?.color ?? cats.value.find((c) => c.id === last.card.category_id)?.color)} onClick={() => open({ name: 'note', id: last.card.id })}><i><NotePencilIcon size={24} weight="fill" /></i><span><b>{last.card.title || t(`kind.${last.card.kind}`)}</b><small>{last.topic ? `${last.topic.course}, ${last.topic.name}` : t('today.opened', { when: ago(last.at) })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button></>}
         {sort + stale + hard > 0 && <><h2 className="sec-h">{t('sort')}</h2>
           {sort > 0 && <button type="button" className="place to-sort" style={lineStyle('yellow')} onClick={() => open({ name: 'sort' })}><i><TrayIcon size={24} weight="fill" /></i><span><b>{t('today.sort', { n: sort })}</b><small>{t('today.sortText')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}

@@ -1,11 +1,12 @@
-import { ApproximateEqualsIcon, ArrowCounterClockwiseIcon, CaretRightIcon, CheckIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
-import { kindOf, mark, plain, preview, readExtra, replyText, SOON, type Asked, type Reply, type Vote } from '@nodario/core';
+import { ApproximateEqualsIcon, ArrowCounterClockwiseIcon, CaretRightIcon, CheckIcon, PencilSimpleIcon, SparkleIcon, XIcon } from '@phosphor-icons/react';
+import { kindOf, mark, openAnswers, plain, preview, readExtra, replyText, SOON, type Asked, type Reply, type Vote } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, close, open, say, useLive } from '../app';
 import { t } from '../i18n';
 import { spot, until, useHeader, VOTES } from '../study';
 import { Button, cx, IconButton, lineStyle } from '../ui';
 import { Answer, Given, Text } from './Answer';
+import { AiTag } from './Bridge';
 import { QuestionSheet } from './StudySheets';
 
 interface Step { q: Asked; again: boolean }
@@ -63,6 +64,7 @@ export function Session({ size, course, topic, ahead, ids }: { size: number; cou
           {marked && <p className={`outcome m${marked.score * 2}`} role="status">{marked.score === 1 ? <CheckIcon size={22} weight="bold" aria-hidden /> : marked.score ? <ApproximateEqualsIcon size={22} weight="bold" aria-hidden /> : <XIcon size={22} weight="bold" aria-hidden />}{t(`mark.${marked.score}`)}</p>}
           <Given reply={reply} parts={marked?.parts} />
           <div className="md body"><Text q={q} src={q.answer} />{extra.note && <div className="why"><Text q={q} src={extra.note} /></div>}</div>
+          {!!q.verify && <AiTag why={q.verify === 2} onOk={() => void app.a.study.verified(q.id)} />}
           <button type="button" className="from" onClick={() => open({ name: 'note', id: q.note_id, at: spot(q) })}><span><b>{t('session.from', { name: q.note_title })}</b>{q.passage?.quote && <q>{plain(q.passage.quote).slice(0, 180)}</q>}</span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>
           <Button kind="ghost" icon={PencilSimpleIcon} onClick={() => setEdit(true)}>{t('q.edit')}</Button>
         </div>
@@ -75,13 +77,14 @@ export function Session({ size, course, topic, ahead, ids }: { size: number; cou
 function End({ log, course, topic, more }: { log: Done[]; course?: string; topic?: string; more: (n: number) => void }) {
   const left = useLive(async () => (await app.a.study.session(5, { course, topic })).length, []) ?? 0;
   const firsts = log.filter((d) => !d.step.again), knew = firsts.filter((d) => d.rating > 1).length, topics = [...new Set(firsts.map((d) => d.step.q.topic))];
+  const mine = useLive(() => openAnswers(app.a, log.map((d) => d.review)), []);
   return (
     <main className="screen over session end">
       <header className="top"><IconButton icon={XIcon} label={t('close')} onClick={close} /><h1 /></header>
       <div className="ask-side">
         {firsts.length ? <><b className="huge">{firsts.length}</b><h2>{t('end.done', { n: firsts.length })}</h2><p>{knew === firsts.length ? t('end.all') : t('end.knew', { n: knew, m: firsts.length })}</p>{topics.length > 0 && <p>{t('end.topics', { list: topics.slice(0, 5).join(', ') })}</p>}</> : <h2>{t('end.nothing')}</h2>}
       </div>
-      <div className="foot"><Button className="go wide" onClick={close}>{t('end.enough')}</Button>{left > 0 && <Button className="wide more" onClick={() => more(left)}>{t('today.more', { n: left })}</Button>}</div>
+      <div className="foot">{!!mine?.length && <Button className="wide more" icon={SparkleIcon} onClick={() => open({ name: 'fill', kind: 'grade', reviews: mine })}>{t('grade')}</Button>}<Button className="go wide" onClick={close}>{t('end.enough')}</Button>{left > 0 && <Button className="wide more" onClick={() => more(left)}>{t('today.more', { n: left })}</Button>}</div>
     </main>
   );
 }

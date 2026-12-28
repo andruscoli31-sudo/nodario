@@ -35,6 +35,9 @@ export interface Request extends Omit<RequestRow, 'payload'> { payload: Payload;
 const parse = (r: RequestRow): Request => ({ ...r, payload: JSON.parse(r.payload) as Payload, code: codeOf(r.id) });
 const codeOf = (id: string) => id.replaceAll('-', '').slice(0, 6);
 
+/** Il segno di chiusura è uguale in tutte le lingue. */
+const data = (label: string, text: string) => asData(label, text, '/');
+
 /** Quanto testo e quante domande stanno in un giro: entra comodo nelle AI gratuite, e la risposta non si interrompe. */
 const TEXT = 14_000, ASK = 24, ITEMS = 25, REPLIES = 12;
 
@@ -142,7 +145,7 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
   out.push(w.role);
   if (course && r.kind !== 'grade') out.push([`${w.course}: ${course.name}`, course.goal ? `${w.goal}: ${course.goal}` : ''].filter(Boolean).join('\n'));
   const slices = round.topics.flatMap((t) => t.slices), secret = await hiddenNotes(a, slices.map((s) => s.id)), alive = new Set(await live(a, slices.map((s) => s.id))), texts = await a.texts([...new Set(slices.map((s) => s.id))]), told = new Set<string>();
-  if (slices.length || round.questions.length || round.replies.length || p.text) out.push(w.data);
+  out.push(w.data);
   for (const t of round.topics) {
     const x = await a.study.topic(t.id);
     if (!x || x.deleted_at || dark.has(t.id)) continue;
@@ -151,7 +154,7 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
     if (t.avoid) l.push(`${w.avoid}: ${t.avoid}.`);
     if (r.kind === 'gaps') {
       const have = (await a.study.topicQuestions(t.id)), no = await hiddenNotes(a, have.map((q) => q.note_id)), ok = have.filter((q) => !no.has(q.note_id));
-      if (ok.length) l.push(asData(w.have, `${ok.slice(-40).map((q) => `- ${q1(q.prompt, 140)}`).join('\n')}${ok.length > 40 ? `\n- ${w.more} ${ok.length - 40}` : ''}`));
+      if (ok.length) l.push(data(w.have, `${ok.slice(-40).map((q) => `- ${q1(q.prompt, 140)}`).join('\n')}${ok.length > 40 ? `\n- ${w.more} ${ok.length - 40}` : ''}`));
     }
     for (const s of t.slices) {
       const key = `${s.id}${s.from ?? ''}`, note = await a.note(s.id);
@@ -159,19 +162,19 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
       told.add(key);
       const blocks = JSON.parse(note.blocks) as Block[], from = blocks.find((b) => b.id === s.from), to = blocks.find((b) => b.id === s.to), title = (await a.card(s.id))?.title ?? '';
       const text = s.from ? note.body.slice(from?.start ?? 0, to?.end ?? note.body.length) : wording(note.body, texts.get(s.id)?.extra ?? []).text;
-      l.push(asData(`${w.note} ${s.code}`, `${title && !text.trimStart().replace(/^#+\s*/, '').startsWith(title) ? `# ${title}\n` : ''}${text.slice(0, TEXT * 1.5)}`));
+      l.push(data(`${w.note} ${s.code}`, `${title && !text.trimStart().replace(/^#+\s*/, '').startsWith(title) ? `# ${title}\n` : ''}${text.slice(0, TEXT * 1.5)}`));
     }
     out.push(l.join('\n'));
   }
   if (round.questions.length) {
     const l = await a.study.read(`q.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(round.questions.map((q) => q.id))]), no = await hiddenNotes(a, l.map((q) => q.note_id)), by = new Map(l.map((q) => [q.id, q]));
-    out.push(...round.questions.flatMap(({ code, id }) => { const q = by.get(id); return q && !no.has(q.note_id) && !dark.has(q.topic_id!) ? [asData(`${w.question} ${code}`, `${w.topic}: ${q.topic}\n${w.question}: ${q.prompt}\n${w.expected}: ${q.answer}`)] : []; }));
+    out.push(...round.questions.flatMap(({ code, id }) => { const q = by.get(id); return q && !no.has(q.note_id) && !dark.has(q.topic_id!) ? [data(`${w.question} ${code}`, `${w.topic}: ${q.topic}\n${w.question}: ${q.prompt}\n${w.expected}: ${q.answer}`)] : []; }));
   }
   if (round.replies.length) {
     const rows = await a.db.query<{ id: string; note_id: string; prompt: string; answer: string; given: string }>(`SELECT r.id, q.note_id, q.prompt, q.answer, r.answer AS given FROM reviews r JOIN questions q ON q.id = r.question_id WHERE r.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(round.replies.map((x) => x.review))]), no = await hiddenNotes(a, rows.map((x) => x.note_id)), by = new Map(rows.map((x) => [x.id, x]));
-    out.push(...round.replies.flatMap(({ code, review }) => { const x = by.get(review); return x && !no.has(x.note_id) ? [asData(code, `${w.question}: ${x.prompt}\n${w.expected}: ${x.answer}\n${w.given}: ${x.given}`)] : []; }));
+    out.push(...round.replies.flatMap(({ code, review }) => { const x = by.get(review); return x && !no.has(x.note_id) ? [data(code, `${w.question}: ${x.prompt}\n${w.expected}: ${x.answer}\n${w.given}: ${x.given}`)] : []; }));
   }
-  if (r.kind === 'explain' && p.text) out.push(asData(w.mine, p.text));
+  if (r.kind === 'explain' && p.text) out.push(data(w.mine, p.text));
   if (round.invent) tasks.push(w.invent);
   if (r.kind === 'explain') tasks.push(w.feedback, w.quote);
   if (r.kind === 'check') tasks.push(w.remarks);
@@ -186,7 +189,7 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
 /** Che cosa rimandare all'AI quando qualche elemento non va, o la risposta si è interrotta. */
 export function fixPrompt(r: Pick<Request, 'id' | 'payload' | 'kind'>): string {
   const { payload: p } = r, w = PROMPTS[p.want.lang] ?? PROMPTS.it, n = p.bad[0]?.round ?? p.cut ?? 0, out: string[] = [];
-  if (p.bad.length) out.push(w.fix, `${w.fixList}:\n${p.bad.map((b) => `- ${b.section} ${b.n}: ${w.reasons[b.why]}\n${asData(`${b.section} ${b.n}`, b.text)}`).join('\n')}`);
+  if (p.bad.length) out.push(w.fix, `${w.fixList}:\n${p.bad.map((b) => `- ${b.section} ${b.n}: ${w.reasons[b.why]}\n${data(`${b.section} ${b.n}`, b.text)}`).join('\n')}`);
   if (p.cut !== null && p.cut !== undefined) out.push(`${w.fixCut}: «${p.last ?? ''}»`);
   out.push(`${w.fixAgain}:\n\`\`\`json\n${sample(w, p.rounds[n]!, r.kind, p.want, r.id, n)}\n\`\`\`\n${w.outRules.map((x) => `- ${x}`).join('\n')}`);
   return out.join('\n\n');
@@ -428,7 +431,7 @@ export function applyRequest(a: Archive, id: string): Promise<number> {
       }
       done(p.id); n++;
     }
-    const over = r.payload.rounds.every((x) => x.state === 'done') && !r.payload.bad.length;
+    const over = r.payload.rounds.every((x) => x.state === 'done');
     changes.push({ entity: 'requests', id, patch: { payload: JSON.stringify({ ...r.payload, ...(Object.keys(ids).length ? { ids } : {}) }), status: over ? 'done' : 'open' } });
     await a.store.mutate(changes, by, jobs);
     await a.study.flush(); await a.flushIndex();

@@ -1,5 +1,6 @@
 import type { Ai, Archive, Category, Meaning, Queue, Sync } from '@nodario/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { FillProps, RequestStep } from './screens/Bridge';
 import type { Platform } from './platform/types';
 
 /** Oggetti creati una sola volta all'avvio. */
@@ -39,7 +40,8 @@ export type Tab = 'today' | 'courses' | 'home' | 'search' | 'network';
 export type View =
   | { name: 'capture'; topic?: { id: string; name: string } } | { name: 'note'; id: string; at?: [number, number] } | { name: 'settings'; page?: string } | { name: 'ask'; q?: string }
   | { name: 'sort' } | { name: 'check' } | { name: 'course'; id: string } | { name: 'topic'; id: string } | { name: 'session'; size: number; course?: string; topic?: string; ahead?: boolean; ids?: string[] }
-  | { name: 'exam' } | { name: 'result'; id: string } | { name: 'progress'; course?: string } | { name: 'hard'; course?: string };
+  | { name: 'exam' } | { name: 'result'; id: string } | { name: 'progress'; course?: string } | { name: 'hard'; course?: string }
+  | { name: 'gaps'; course: string } | ({ name: 'fill' } & FillProps) | { name: 'request'; id: string; step?: RequestStep } | { name: 'explain'; topic: string } | { name: 'tutor'; topic: string };
 export const tab = new Observable<Tab>('today');
 export const stack = new Observable<View[]>([]);
 export const open = (v: View): void => stack.set([...stack.value, v]);

@@ -1,5 +1,5 @@
-import { CaretLeftIcon, CaretRightIcon, CheckIcon, ExamIcon, PlayIcon, TimerIcon, XIcon } from '@phosphor-icons/react';
-import { blank, examQuestions, examResult, kindOf, mark, plain, readExtra, replyText, saveExam, uuid, type Asked, type ExamAnswer, type Reply } from '@nodario/core';
+import { CaretLeftIcon, CaretRightIcon, CheckIcon, ExamIcon, PlayIcon, SparkleIcon, TimerIcon, XIcon } from '@phosphor-icons/react';
+import { blank, examQuestions, examResult, gradesOf, kindOf, mark, openAnswers, plain, readExtra, replyText, saveExam, uuid, type Asked, type ExamAnswer, type Reply } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, close, open, say, stack, useBack, useLive } from '../app';
 import { ago, t } from '../i18n';
@@ -104,21 +104,27 @@ export function Exam() {
   );
 }
 
+/** Le risposte aperte si possono far correggere dall'AI: il voto cambia solo se la persona lo accetta. */
+export const GradeItem = ({ ids }: { ids: string[] }) => <button type="button" className="item grade-item" onClick={() => open({ name: 'fill', kind: 'grade', reviews: ids })}><SparkleIcon size={24} weight="bold" aria-hidden /><span>{t('grade')}<small>{t('grade.hint', { n: ids.length })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>;
+export const GradeNote = ({ g }: { g: { good: string; missing: string } }) => <div className="why"><small>{t('grade.said')}</small>{g.good && <p>{plain(g.good)}</p>}{g.missing && <p>{plain(g.missing)}</p>}</div>;
 export const percent = (x: number): string => `${Math.round(x * 100)}%`;
 export function ExamResult({ id }: { id: string }) {
   const r = useLive(() => examResult(app.a, id), [id]);
+  const mine = useLive(async () => { const l = (await examResult(app.a, id))?.list ?? []; return { open: await openAnswers(app.a, l.map((x) => x.review)), notes: new Map((await gradesOf(app.a, l.map((x) => x.q.id))).flatMap((g) => [[g.review, g], [g.newer, g]] as const)) }; }, [id]);
   useHeader(r?.color);
   if (!r) return <main className="screen over"><Top onBack={close} />{r === null && <div className="scroll"><p className="p">{t('exam.gone')}</p></div>}</main>;
+  const graded = r.list.filter((x) => x.score === 1 && mine?.notes.has(x.review));
   const wrong = r.list.filter((x) => x.score < 1), right = r.list.length - wrong.length;
   return (
     <main className="screen over" style={lineStyle(r.color)}><div className="scroll flat">
       <header className="chead"><Top onBack={close} title={<small>{r.course}, {ago(r.at)}</small>} /><b className="huge">{percent(r.score)}</b><p>{t('exam.result', { n: right, m: r.list.length })}</p>
         {wrong.length > 0 && <Button className="go wide" icon={PlayIcon} onClick={() => open({ name: 'session', size: wrong.length, ids: wrong.map((x) => x.q.id) })}>{t('exam.redo', { n: wrong.length })}</Button>}</header>
       <div className="pad">
+        {!!mine?.open.length && <GradeItem ids={mine.open} />}
         {r.topics.length > 1 && <><h2 className="sec-h">{t('exam.byTopic')}</h2><ul className="meters">{r.topics.map((x) => <li key={x.id}><span>{x.name}<b>{percent(x.score)}</b></span><i aria-hidden><u style={{ width: percent(x.score) }} /></i></li>)}</ul></>}
         <h2 className="sec-h">{wrong.length || r.score < 1 ? t('exam.wrong') : t('exam.perfect')}</h2>
-        {wrong.map(({ q, score, answer }) => <article key={q.id} className="card"><small>{q.topic}</small><h2>{plain(q.prompt)}</h2>
-          <dl><dt>{t('session.wrote')}</dt><dd>{answer ? plain(answer) : t('exam.blank')}{score === 0.5 && ` (${t('score.0.5').toLowerCase()})`}</dd><dt>{t('session.solution')}</dt></dl><div className="md"><Text q={q} src={q.answer} /></div>
+        {[...wrong, ...graded].map(({ q, score, answer, review }) => <article key={q.id} className="card"><small>{q.topic}</small><h2>{plain(q.prompt)}</h2>
+          <dl><dt>{t('session.wrote')}</dt><dd>{answer ? plain(answer) : t('exam.blank')}{score === 0.5 && ` (${t('score.0.5').toLowerCase()})`}</dd><dt>{t('session.solution')}</dt></dl><div className="md"><Text q={q} src={q.answer} /></div>{mine?.notes.has(review) && <GradeNote g={mine.notes.get(review)!} />}
           <Button kind="ghost" icon={CaretRightIcon} onClick={() => open({ name: 'note', id: q.note_id, at: spot(q) })}>{t('q.toNote')}</Button></article>)}
         <p className="p">{t('exam.after')}</p>
       </div></div></main>

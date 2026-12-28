@@ -5,6 +5,7 @@ import { app, cats, catOf, close, open, say, useLive } from '../app';
 import { t } from '../i18n';
 import { COLOR_NAMES, ICON_NAMES, iconOf } from '../palette';
 import { spot } from '../study';
+import { AiTag } from './Bridge';
 import { Bullet, Button, CatChip, cx, lineStyle, Segmented, Sheet, Switch } from '../ui';
 
 /** Il giorno dell'esame si salva come la sua ultima ora: fino a sera l'esame è ancora davanti. */
@@ -79,26 +80,28 @@ type Texts = { prompt: string; answer: string; text: string; list: string; note:
 /** Domande lasciate a metà: chiudere il foglio per sbaglio non le perde. */
 const halves = new Map<string, { kind: Kind; x: Texts; range?: [number, number] }>();
 const lines = (s: string) => s.split('\n').map((x) => x.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
-const readTexts = (q?: Asked, quote = ''): Texts => { const e = readExtra(q?.extra), k = q ? kindOf(q) : 'open'; return { prompt: k === 'cloze' ? '' : q?.prompt ?? '', answer: k === 'cloze' || k === 'order' ? '' : q?.answer ?? quote, text: e.text ?? (k === 'open' ? q?.answer ?? quote : quote), list: (k === 'choice' ? e.wrong : k === 'order' ? e.steps : e.accept)?.join('\n') ?? '', note: e.note ?? '' }; };
+type Written = Pick<Asked, 'kind' | 'prompt' | 'answer' | 'extra'>;
+const readTexts = (q?: Written, quote = ''): Texts => { const e = readExtra(q?.extra), k = q ? kindOf(q) : 'open'; return { prompt: k === 'cloze' ? '' : q?.prompt ?? '', answer: k === 'cloze' || k === 'order' ? '' : q?.answer ?? quote, text: e.text ?? (k === 'open' ? q?.answer ?? quote : quote), list: (k === 'choice' ? e.wrong : k === 'order' ? e.steps : e.accept)?.join('\n') ?? '', note: e.note ?? '' }; };
 const draftOf = (kind: Kind, x: Texts): Draft => ({ kind, prompt: x.prompt, answer: x.answer, extra: { note: x.note, text: x.text, ...(kind === 'choice' ? { wrong: lines(x.list) } : kind === 'order' ? { steps: lines(x.list) } : { accept: lines(x.list) }) } });
-/** Scrive una domanda nuova su una nota, o ne corregge una. */
-export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?: string; range?: [number, number]; quote?: string; q?: Asked; topic?: string; onClose: () => void }) {
-  const key = q ? `q:${q.id}` : `n:${note}`, half = halves.get(key), mine = half && (!range || String(half.range) === String(range)) ? half : undefined, span = range ?? mine?.range, first = useRef(readTexts(q, quote));
-  const [kind, setKind] = useState<Kind>(mine?.kind ?? (q ? kindOf(q) : 'open')), [x, setX] = useState<Texts>(mine?.x ?? first.current), [place, setPlace] = useState<string | null>(q?.topic_id ?? topic ?? null), [pick, setPick] = useState(false), [busy, setBusy] = useState(false), [why, setWhy] = useState(!!x.note), field = useRef<HTMLTextAreaElement>(null);
+/** Scrive una domanda nuova su una nota, o ne corregge una. Con `draft` corregge una proposta, che non è ancora una domanda. */
+export function QuestionSheet({ note, range, quote, q, topic, draft: given, onDraft, onClose }: { draft?: Draft & { key: string }; onDraft?: (d: Draft) => Promise<void>; note?: string; range?: [number, number]; quote?: string; q?: Asked; topic?: string; onClose: () => void }) {
+  const start: Written | undefined = given ? compose(given) as unknown as Written : q, key = given ? `d:${given.key}` : q ? `q:${q.id}` : `n:${note}`, half = halves.get(key), mine = half && (!range || String(half.range) === String(range)) ? half : undefined, span = range ?? mine?.range, first = useRef(readTexts(start, quote));
+  const [kind, setKind] = useState<Kind>(mine?.kind ?? (start ? kindOf(start) : 'open')), [x, setX] = useState<Texts>(mine?.x ?? first.current), [place, setPlace] = useState<string | null>(q?.topic_id ?? topic ?? null), [pick, setPick] = useState(false), [busy, setBusy] = useState(false), [why, setWhy] = useState(!!x.note), field = useRef<HTMLTextAreaElement>(null);
   const places = useLive(() => app.a.study.places(), []);
   useEffect(() => { if (!place && note) void app.a.study.topicsOf(note).then((l) => { if (l[0]) setPlace((p) => p ?? l[0]!.id); }); }, [note]);
-  const at = places?.find((p) => p.id === place), set = (p: Partial<Texts>) => setX((o) => ({ ...o, ...p })), draft = draftOf(kind, x), ready = !busy && !!place && !!compose(draft);
+  const at = places?.find((p) => p.id === place), set = (p: Partial<Texts>) => setX((o) => ({ ...o, ...p })), draft = draftOf(kind, x), ready = !busy && (!!given || !!place) && !!compose(draft);
   const save = async (again: boolean) => {
     if (!ready) return;
     setBusy(true); halves.delete(key);
     try {
-      if (q) { await app.a.study.updateQuestion(q.id, { draft, topic_id: place }); if (q.stale) await app.a.study.confirm(q.id); onClose(); return; }
-      await app.a.study.addQuestion({ note_id: note!, topic_id: place, ...draft, range: span });
+      if (given) { await onDraft!(draft); onClose(); return; }
+      if (q) { await app.a.study.updateQuestion(q.id, { draft, topic_id: place! }); if (q.stale) await app.a.study.confirm(q.id); onClose(); return; }
+      await app.a.study.addQuestion({ note_id: note!, topic_id: place!, ...draft, range: span });
     } catch (e) { console.warn('domanda', (e as Error).message); halves.set(key, { kind, x, range: span }); setBusy(false); say(t('saveError')); return; }
     app.p.haptic('success'); say(t('q.saved'));
     if (again) { setX(readTexts()); setBusy(false); } else onClose();
   };
-  const shut = () => { const o = first.current, changed = (Object.keys(o) as (keyof Texts)[]).some((k) => x[k] !== o[k]) || (q && kind !== kindOf(q)); if (changed) halves.set(key, { kind, x, range: span }); else halves.delete(key); onClose(); };
+  const shut = () => { const o = first.current, changed = (Object.keys(o) as (keyof Texts)[]).some((k) => x[k] !== o[k]) || (!!start && kind !== kindOf(start)); if (changed) halves.set(key, { kind, x, range: span }); else halves.delete(key); onClose(); };
   const drop = () => { halves.delete(key); void app.a.study.removeQuestion(q!.id); onClose(); say(t('q.removed'), t('undo'), () => { void app.a.study.restoreQuestion(q!.id); }); };
   /** Mette le doppie graffe attorno alle parole scelte; se c'erano già, le toglie. */
   const hide = () => {
@@ -126,7 +129,8 @@ export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?
   const area = (k: keyof Texts, label: string, ph: string, hint?: string, focus?: boolean) => <label className="field"><span>{t(label)}</span><textarea className="input" autoFocus={focus} value={x[k]} placeholder={t(ph)} autoCapitalize="sentences" onChange={(e) => set({ [k]: e.target.value })} />{hint && <small>{hint}</small>}</label>;
   const from = span ? t('q.fromPassage') : undefined;
   return (
-    <Sheet title={q ? t('q.edit') : t('q.new')} onClose={shut}>
+    <Sheet title={start ? t('q.edit') : t('q.new')} onClose={shut}>
+      {!!q?.verify && <AiTag why={q.verify === 2} onOk={() => { void app.a.study.verified(q.id); onClose(); say(t('ai.checked')); }} />}
       <div className="chips wrap" role="radiogroup" aria-label={t('q.kind')}>{KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={k === kind} className={cx('chip text', k === kind && 'on')} onClick={() => setKind(k)}>{t(`kindq.${k}`)}</button>)}</div>
       <p className="p">{t(`kindq.${kind}.text`)}</p>
       {kind === 'cloze' ? <>
@@ -134,16 +138,16 @@ export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?
         <Button icon={EyeSlashIcon} onMouseDown={(e) => e.preventDefault()} onClick={hide}>{t('q.hide')}</Button>
         {gapsOf(x.text).length > 0 && <div className="qa"><b>{plain(gapped(x.text))}</b></div>}
       </> : <>
-        {area('prompt', 'q.prompt', 'q.promptPh', undefined, !q)}
+        {area('prompt', 'q.prompt', 'q.promptPh', undefined, !start)}
         {kind !== 'order' && area('answer', kind === 'choice' ? 'q.right' : 'q.answer', kind === 'open' ? 'q.answerPh' : 'q.shortPh', from)}
         {kind === 'choice' && area('list', 'q.wrong', 'q.wrongPh', t('q.perLine'))}
         {kind === 'order' && area('list', 'q.steps', 'q.stepsPh', t('q.stepsHint'))}
         {kind === 'short' && area('list', 'q.accept', 'q.acceptPh', t('q.acceptHint'))}
       </>}
       {why ? area('note', 'q.why', 'q.whyPh') : <Button kind="ghost" icon={PlusIcon} onClick={() => setWhy(true)}>{t('q.addWhy')}</Button>}
-      <button type="button" className={cx('item', !at && 'ask')} onClick={() => setPick(true)}><Bullet cat={at} size={32} /><span>{at ? at.name : t('q.where')}{at && <small>{at.course}</small>}</span></button>
+      {!given && <button type="button" className={cx('item', !at && 'ask')} onClick={() => setPick(true)}><Bullet cat={at} size={32} /><span>{at ? at.name : t('q.where')}{at && <small>{at.course}</small>}</span></button>}
       <p style={{ marginTop: 20 }}><Button kind="primary" className="wide" disabled={!ready} onClick={() => void save(false)}>{t('save')}</Button></p>
-      {!q && <Button kind="ghost" className="wide" disabled={!ready} onClick={() => void save(true)}>{t('q.another')}</Button>}
+      {!start && <Button kind="ghost" className="wide" disabled={!ready} onClick={() => void save(true)}>{t('q.another')}</Button>}
       {q && <><Switch label={t('q.rest')} hint={t('q.restHint')} on={!!q.suspended} onChange={(v) => { void app.a.study.updateQuestion(q.id, { suspended: v ? 1 : 0 }); onClose(); }} /><Button kind="ghost" className="wide danger" icon={TrashIcon} onClick={drop}>{t('q.remove')}</Button></>}
     </Sheet>
   );

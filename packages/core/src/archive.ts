@@ -5,6 +5,7 @@ import { Clock, uuid } from './ids.ts';
 import { migrate } from './schema.ts';
 import { ME, Store, SYSTEM, type Actor, type Change, type ChangeEvent } from './store.ts';
 import { nameKey, noteLinks, plain } from './markdown.ts';
+import { findQuote, readQuestion } from './reply.ts';
 import { Study } from './study.ts';
 import { canonicalUrl, findUrl, firstLine, fold, ftsQuery, indexable, queryParts, snippet, terms, type Snippet } from './text.ts';
 
@@ -388,6 +389,15 @@ export class Archive {
     if (s.kind === 'tag') await this.setTags(s.note_id, [...(await this.noteTags(s.note_id)).map((t) => t.name), p.name!], by);
     if (s.kind === 'link') await this.link(s.note_id, p.to!, { type: (p.type as LinkType) ?? 'related', remark: s.reason ?? undefined }, by);
     if (s.kind === 'title' || s.kind === 'summary') await this.setDerived(s.note_id, s.kind, p.value!, { kind: s.actor_kind, id: s.actor_id, model: s.model, source: `suggestion:${id}` });
+    if (s.kind === 'question') {
+      const q = readQuestion(p), n = await this.note(s.note_id), topic = p.topic ?? (await this.study.topicsOf(s.note_id)).find((t) => !t.archived)?.id;
+      if (!n) return;
+      if (typeof q === 'string') throw new Error('QUESTION_INCOMPLETE');
+      if (!topic) throw new Error('NO_PLACE');
+      // L'argomento l'ha scelto la persona: annullare la domanda non toglie la nota, che può averne altre.
+      if (p.topic) await this.study.putNotes(topic, [s.note_id]);
+      await this.study.addQuestion({ note_id: s.note_id, topic_id: topic, ...q.draft, range: (q.quote && findQuote(n.body, q.quote)) || undefined, verify: 1 }, by.source ?? undefined);
+    }
     if (s.kind === 'note') await this.updateNote(s.note_id, { body: `${(await this.note(s.note_id))!.body}\n\n${p.value}`.trim() }, by);
     await this.store.mutate([{ entity: 'suggestions', id, patch: { status: 'accepted' } }], by);
     // Scelta la categoria, le proposte alternative per la stessa nota non servono più.

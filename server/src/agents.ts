@@ -1,4 +1,4 @@
-import { Clock, cleanTags, dedupeKey, ftsQuery, indexable, queryParts, reblock, canonicalUrl, uuid, type SuggestionKind } from '@nodario/core';
+import { Clock, cleanTags, dedupeKey, ftsQuery, indexable, queryParts, reblock, canonicalUrl, readQuestion, uuid, type SuggestionKind } from '@nodario/core';
 import type { Env } from './http.ts';
 
 /** I permessi sul Diario sono separati: una chiave creata per le note non ci arriva da sola. */
@@ -99,9 +99,11 @@ export async function createNote(env: Env, a: Agent, o: { text: string; title?: 
   ]);
   return { id, status: pending ? 'da_rivedere' : 'salvata' };
 }
-export const PROPOSALS = ['category', 'new_category', 'tag', 'link', 'title', 'summary', 'note'] as const;
+export const PROPOSALS = ['category', 'new_category', 'tag', 'link', 'title', 'summary', 'note', 'question', 'remark'] as const;
+/** I campi di una domanda proposta: gli stessi del ponte copia e incolla. */
+export interface QuestionFields { question_kind?: string; answer?: string; wrong?: string[]; steps?: string[]; why?: string; quote?: string }
 /** Una proposta su una nota esistente. Non cambia nulla finché la persona non accetta. */
-export async function propose(env: Env, a: Agent, o: { note_id: string; kind: (typeof PROPOSALS)[number]; value: string; link_type?: string; reason?: string }) {
+export async function propose(env: Env, a: Agent, o: { note_id: string; kind: (typeof PROPOSALS)[number]; value: string; link_type?: string; reason?: string } & QuestionFields) {
   need(a, 'propose');
   await doc(env, a, o.note_id);
   let payload: Record<string, unknown>;
@@ -109,6 +111,12 @@ export async function propose(env: Env, a: Agent, o: { note_id: string; kind: (t
   else if (o.kind === 'link') { if (o.value === o.note_id) throw new Denied(400, 'Una nota non si collega a se stessa'); await doc(env, a, o.value); payload = { to: o.value, type: ['related', 'deepens', 'contradicts', 'source', 'example'].includes(o.link_type ?? '') ? o.link_type : 'related' }; }
   else if (o.kind === 'tag') { const [name] = cleanTags([o.value]); if (!name) throw new Denied(400, 'Tag vuoto'); payload = { name }; }
   else if (o.kind === 'new_category') payload = { name: text(o.value, 40, 'Categoria') };
+  else if (o.kind === 'question') {
+    const kind = o.question_kind ?? 'open', value = text(o.value, 1000, 'Domanda'), list = (x: unknown) => (Array.isArray(x) ? x.slice(0, 12).map((v) => String(v).slice(0, 500)) : undefined);
+    payload = { kind, value, [kind === 'cloze' ? 'text' : 'prompt']: value, answer: String(o.answer ?? '').slice(0, 4000), wrong: list(o.wrong), steps: list(o.steps), why: o.why === undefined ? undefined : String(o.why).slice(0, 2000), quote: o.quote === undefined ? undefined : String(o.quote).slice(0, 1000) };
+    const q = readQuestion(payload); if (typeof q === 'string') throw new Denied(400, `Domanda incompleta: ${q}`);
+  }
+  else if (o.kind === 'remark') payload = { value: text(o.value, 2000, 'Osservazione'), ...(o.quote ? { quote: String(o.quote).slice(0, 1000) } : {}) };
   else payload = { value: text(o.value, o.kind === 'title' ? 200 : o.kind === 'summary' ? 2000 : 20_000, 'Contenuto') };
   const x = event(a, 'suggestions', uuid(), o.note_id, { note_id: o.note_id, kind: o.kind, dedupe: dedupeKey(o.note_id, o.kind as SuggestionKind, payload), payload: JSON.stringify(payload), reason: o.reason?.replace(/\s+/g, ' ').trim().slice(0, 200) ?? null, confidence: 0.6, status: 'pending' });
   await env.DB.prepare(x.sql.q).bind(...x.sql.p).run();
