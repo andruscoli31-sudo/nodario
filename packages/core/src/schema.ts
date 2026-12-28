@@ -60,8 +60,49 @@ export const MIGRATIONS: string[][] = [
   ],
   // L'avvio cerca l'orologio più recente: senza indice leggerebbe tutta la cronologia.
   [`CREATE INDEX events_hlc ON events(hlc)`],
+  // Nodario 2: lo studio. Il modello e il posto delle fasi successive sono in docs/nodario2/DATI.md.
+  [
+    `CREATE TABLE courses (rid INTEGER PRIMARY KEY, ${META},
+      name TEXT NOT NULL, goal TEXT, color TEXT NOT NULL, icon TEXT NOT NULL, category_id TEXT, position INTEGER NOT NULL DEFAULT 0,
+      archived INTEGER NOT NULL DEFAULT 0, exam_at INTEGER)`,
+    `CREATE TABLE topics (rid INTEGER PRIMARY KEY, ${META}, course_id TEXT NOT NULL, name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE INDEX topics_course ON topics(course_id)`,
+    // Una nota è materiale di studio solo se la persona l'ha messa in un argomento.
+    `CREATE TABLE topic_notes (rid INTEGER PRIMARY KEY, ${META}, topic_id TEXT NOT NULL, note_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE INDEX topic_notes_topic ON topic_notes(topic_id)`,
+    `CREATE INDEX topic_notes_note ON topic_notes(note_id)`,
+    `CREATE TABLE questions (rid INTEGER PRIMARY KEY, ${META},
+      note_id TEXT, topic_id TEXT, kind TEXT NOT NULL DEFAULT 'open', prompt TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', extra TEXT,
+      origin TEXT NOT NULL DEFAULT 'manual', block TEXT, anchor TEXT, stale TEXT, suspended INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE INDEX questions_note ON questions(note_id)`,
+    `CREATE INDEX questions_topic ON questions(topic_id)`,
+    // Registro dei ripassi: non si riscrive. Un voto annullato resta, con la data di annullamento.
+    `CREATE TABLE reviews (rid INTEGER PRIMARY KEY, ${META},
+      question_id TEXT NOT NULL, note_id TEXT, rating INTEGER NOT NULL, answer TEXT, ms INTEGER, mode TEXT NOT NULL DEFAULT 'review')`,
+    `CREATE INDEX reviews_question ON reviews(question_id, created_at)`,
+    `CREATE INDEX reviews_at ON reviews(created_at)`,
+    // Da qui in giù tutto si ricalcola: memoria di ogni domanda, nomi delle note e collegamenti scritti nel testo.
+    `CREATE TABLE memory (question_id TEXT PRIMARY KEY, due INTEGER NOT NULL, stability REAL NOT NULL, difficulty REAL NOT NULL, state INTEGER NOT NULL,
+      steps INTEGER NOT NULL, reps INTEGER NOT NULL, lapses INTEGER NOT NULL, days INTEGER NOT NULL, last_at INTEGER NOT NULL) WITHOUT ROWID`,
+    `CREATE INDEX memory_due ON memory(due)`,
+    `CREATE TABLE dirty_questions (question_id TEXT PRIMARY KEY) WITHOUT ROWID`,
+    `CREATE TABLE names (key TEXT NOT NULL, note_id TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (key, note_id)) WITHOUT ROWID`,
+    `CREATE INDEX names_note ON names(note_id)`,
+    `CREATE TABLE mentions (note_id TEXT NOT NULL, key TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY (note_id, key)) WITHOUT ROWID`,
+    `CREATE INDEX mentions_key ON mentions(key)`,
+    `CREATE INDEX events_source ON events(source) WHERE source IS NOT NULL`,
+    `INSERT OR IGNORE INTO dirty(note_id) SELECT id FROM notes`,
+    // La 0.2.0 scartava corsi e domande arrivati da un altro telefono già aggiornato: si rilegge il registro dall'inizio. Ciò che c'è si riconosce e si salta.
+    `UPDATE settings SET value = json_set(value, '$.cursor', 0) WHERE key = 'sync_state' AND json_valid(value)`,
+  ],
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
+
+/** Versione dell'archivio così com'è sul telefono, prima di qualunque modifica. Zero se è nuovo. */
+export async function schemaVersion(db: SqlDriver): Promise<number> {
+  if (!(await db.query(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'`)).length) return 0;
+  return (await db.query<{ version: number }>(`SELECT version FROM schema_version WHERE id = 1`))[0]?.version ?? 0;
+}
 
 /** Porta il database all'ultima versione; ogni passo è atomico e registra la versione raggiunta. */
 export async function migrate(db: SqlDriver, target = SCHEMA_VERSION): Promise<{ from: number; to: number }> {

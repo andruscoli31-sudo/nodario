@@ -1,9 +1,10 @@
 # Stato
 
 ## Fatto
+- **Nodario 2, fase 1**, versione 0.3.0: Oggi, Corsi, note formattate, domande, ripasso con FSRS, importazione. Piano in `docs/nodario2/PIANO.md`, modello dei dati in `docs/nodario2/DATI.md`, scelte in `docs/DECISIONI.md`.
 - **Diario 6** accanto a Nodario, versione 0.2.0: funzioni della 5.1.0, aspetto Almanacco, proposte, sincronizzazione cifrata, AI collegate, ponte con Nodario, widget, importazione guidata. Riepilogo e limiti: `docs/diario/RIEPILOGO.md`.
 - Nucleo: archivio, cronologia, ricerca, coda, suggerimenti locali, collegamenti tra passaggi, regole di unione.
-- Interfaccia "Linee": note, cattura, nota, ricerca, da rivedere, rete, impostazioni. Italiano, inglese, cinese.
+- Interfaccia "Linee": note, cattura, nota, ricerca, da smistare, rete, impostazioni. Italiano, inglese, cinese.
 - Android: database, condivisione, OCR, archivio sicuro, widget, scorciatoie, icona. Avvio e condivisione verificati su emulatore.
 - Backup, ripristino, esportazione Markdown.
 - AI facoltativa (Gemini o servizio compatibile OpenAI), "Chiedi all'archivio", ricerca per significato.
@@ -26,10 +27,12 @@
 - Niente. Ciò che dipende da Andrea è in `docs/DA_FARE_ANDREA.md`.
 
 ## Mai verificato
+- L'aggiornamento sulle note vere di Andrea: provato con un archivio 0.2.0 inventato e, nell'emulatore, con 5.000 note. L'importazione da un'app vera: provata con file costruiti a imitazione di Obsidian e Notion.
 - Telefono Xiaomi vero: Gboard, dettatura, gesti, impronta, fotocamera, avvio automatico, widget sulla schermata iniziale.
 - Server pubblicato su Cloudflare: provato solo in locale, con lo stesso motore.
 - Claude e ChatGPT collegati con account veri; chiamate vere a Gemini.
 - Importazione dei dati veri di Andrea: provata con archivi inventati.
 
 ## Prossimo passo
+- Nodario 2, fase 2, dopo le prime impressioni di Andrea sulla 0.3.0.
 - Correggere ciò che Andrea nota usando le due app. Se scrive che il server è attivo, controllare insieme il primo collegamento di Claude.

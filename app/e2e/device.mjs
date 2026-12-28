@@ -35,6 +35,16 @@ await test('modello di significato sul telefono', async () => {
   const r = await inside(async () => { const { app, meaning } = window.nodario; const id = await app.a.createNote({ body: 'Il mio gatto dorme sul divano tutto il giorno' }); await app.a.createNote({ body: 'Ricetta della focaccia con olio e sale grosso' }); await app.a.createNote({ body: 'Orari dei treni per Trieste' }); await app.a.createNote({ body: 'Appunti di fisica quantistica' }); const e = await meaning.embedder(); for (const n of await app.a.list({}, 50)) await app.mean.index(n.id, e); const t = performance.now(), q = await app.mean.search('un felino che riposa', e, 5), ms = performance.now() - t, zh = await app.mean.search('一只睡觉的猫', e, 5); return { first: q[0]?.id === id, zh: zh[0]?.id === id, ricerca_ms: Math.round(ms) }; }, null, 180_000);
   assert.ok(r.first); assert.ok(r.zh); return { scaricamento_ms: download, ricerca_ms: r.ricerca_ms };
 });
+await test('studio: corso, domande, voto, importazione', async () => {
+  const r = await inside(async () => {
+    const { app, core } = window.nodario, a = app.a, s = a.study, c = await s.createCourse({ name: 'Prova', color: 'blue', icon: 'code', topics: ['Uno'] }), [x] = await s.topics(c);
+    const id = await a.createNote({ body: 'Strati\n\nChi instrada? :: Il router\nChi traduce i nomi? :: Il DNS' }); await s.putNotes(x.id, [id]);
+    const l = await s.session(10), g = await s.grade(l[0], 3, { answer: null, ms: 900, mode: 'review' }), left = (await s.session(10)).length; await s.ungrade(g.review); const back = (await s.session(10)).length;
+    const f = await app.p.storeFile(new TextEncoder().encode('# Importata\n\nTesto con `codice`'), 'i.md', 'text/markdown'), p = await core.planImport(a, [{ name: 'i.md', source: { size: f.size, read: (o, n) => app.p.files.read(f.sha256, o, n) } }]);
+    const rec = await core.runImport(a, app.p.files, p, { name: 'i.md', folders: true }), undone = await core.undoImport(a, rec.id); await s.removeCourse(c);
+    return [l.length, left, back, rec.notes, undone];
+  }); assert.deepEqual(r, [2, 1, 2, 1, 1]);
+});
 await test('5.000 note', () => inside(async () => { const { app, core } = window.nodario; await core.seedDemo(app.a, 5000); await app.a.flushIndex(); const r = {}; for (const q of ['farina', 'perch', '汉字', 'grafia', 'neuroni sonno']) { const t = performance.now(); await app.a.search(q); r[q] = Math.round(performance.now() - t); } const t = performance.now(); await app.a.createNote({ body: 'misura' }); r.salvataggio = Math.round(performance.now() - t); return r; }, null, 240_000));
 writeFileSync(`${out}/parti-native.json`, JSON.stringify(report, null, 1));
 ws.close(); await mf.dispose();

@@ -44,7 +44,7 @@ export async function autoBackup(force = false): Promise<void> {
 export const exportMarkdown = (onProgress?: Progress): Promise<boolean> => alone(async () => {
   let first = true;
   await writeMarkdown(app.a, app.p.files, async (c) => { await app.p.workWrite('markdown', c, first); first = false; },
-    { noCategory: t('noCategory'), files: t('md.files'), links: t('md.links'), extracted: t('md.extracted'), untitled: t('md.untitled'), type: (x) => t(`link.${x}`), kind: (k) => t(`derived.${k}`) }, onProgress);
+    { noCategory: t('noCategory'), files: t('md.files'), links: t('md.links'), extracted: t('md.extracted'), untitled: t('md.untitled'), courses: t('courses'), questions: t('questions'), type: (x) => t(`link.${x}`), kind: (k) => t(`derived.${k}`) }, onProgress);
   return app.p.saveAs({ work: 'markdown', title: `nodario-markdown-${stamp()}.zip`, mime: 'application/zip' });
 });
 export async function openBackup(file: { sha256: string; size: number }, password?: string): Promise<Prepared> {

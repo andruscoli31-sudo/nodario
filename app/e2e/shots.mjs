@@ -34,10 +34,10 @@ const run = async (theme) => {
   await p.click('.row:has-text("Come funziona la memoria")'); await shot('06-nota');
   await p.evaluate(() => { document.querySelectorAll('.scroll')[1].scrollTop = 620; }); await shot('07-nota-giu');
   await p.click('[aria-label="Indietro"]');
-  await p.click('.bar button:nth-child(2)'); await shot('08-cerca'); await p.fill('input[type=search]', 'memoria'); await shot('09-risultati');
+  await p.click('.bar button:nth-child(5)'); await shot('08-cerca'); await p.fill('input[type=search]', 'memoria'); await shot('09-risultati');
   await p.click('[aria-label="Filtri"]'); await shot('10-filtri'); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
-  await p.click('.bar button:nth-child(4)'); await shot('11-rivedi');
-  await p.click('.bar button:nth-child(5)'); await p.waitForTimeout(700); await shot('12-rete');
+  await p.click('.bar button:nth-child(1)'); await p.click('.to-sort'); await shot('11-rivedi');
+  await p.click('.bar button:nth-child(4)'); await p.click('[aria-label="Rete"]'); await p.waitForTimeout(700); await shot('12-rete');
   await p.click('.bar button:nth-child(1)'); await p.click('[aria-label="Impostazioni"]'); await shot('13-impostazioni');
   await p.click('.item:nth-child(1)'); await shot('14-categorie'); await p.click('.btn.wide'); await shot('15-nuova-categoria');
   await c.close();

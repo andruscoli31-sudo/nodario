@@ -5,10 +5,10 @@ Un backup è un normale file ZIP, apribile anche senza Nodario.
 | File | Contenuto |
 | --- | --- |
 | `nodario.json` | versione del formato, data, conteggi |
-| `data/<tabella>.jsonl` | una riga JSON per ogni elemento: `notes`, `attachments`, `derived` (testo estratto o generato), `categories`, `tags`, `links`, `suggestions`, `events` (cronologia completa), `clocks`, `conflicts`, `jobs`, `positions` (mappa), `settings` |
+| `data/<tabella>.jsonl` | una riga JSON per ogni elemento: `notes`, `attachments`, `derived` (testo estratto o generato), `categories`, `tags`, `links`, `suggestions`, `events` (cronologia completa), `clocks`, `conflicts`, `jobs`, `positions` (mappa), `settings`, e lo studio: `courses`, `topics`, `topic_notes` (note di un argomento), `questions`, `reviews` (ogni giudizio dato) |
 | `files/<sha256>` | gli allegati; il nome originale è in `attachments.jsonl` |
 
-Le date sono millisecondi dal 1970. Restano fuori: chiavi, password, identificativo del telefono, consensi e consumi dell'AI. Limite: 3,9 GB di allegati.
+Le date sono millisecondi dal 1970. La memoria di ogni domanda non è nel backup: si ricalcola da `reviews`. Un backup della 0.2.0, senza le tabelle dello studio, si ripristina. Restano fuori: chiavi, password, identificativo del telefono, consensi e consumi dell'AI. Limite: 3,9 GB di allegati.
 
 ## Con password (`.nodario`)
 

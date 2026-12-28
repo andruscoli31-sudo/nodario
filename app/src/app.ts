@@ -34,10 +34,12 @@ export const cats = new Observable<Cat[]>([]);
 export const catOf = (id: string | null | undefined): Cat | undefined => cats.value.find((c) => c.id === id);
 
 // ---------- navigazione
-export type Tab = 'home' | 'search' | 'review' | 'network';
+/** `network` non ha un posto nella barra: è l'altra vista delle note. */
+export type Tab = 'today' | 'courses' | 'home' | 'search' | 'network';
 export type View =
-  | { name: 'capture' } | { name: 'note'; id: string; at?: string } | { name: 'settings'; page?: string } | { name: 'line'; id: string | 'none' } | { name: 'ask'; q?: string };
-export const tab = new Observable<Tab>('home');
+  | { name: 'capture'; topic?: { id: string; name: string } } | { name: 'note'; id: string; at?: [number, number] } | { name: 'settings'; page?: string } | { name: 'ask'; q?: string }
+  | { name: 'sort' } | { name: 'check' } | { name: 'course'; id: string } | { name: 'topic'; id: string } | { name: 'session'; size: number; course?: string; topic?: string; ahead?: boolean };
+export const tab = new Observable<Tab>('today');
 export const stack = new Observable<View[]>([]);
 export const open = (v: View): void => stack.set([...stack.value, v]);
 export const close = (): void => {
@@ -67,7 +69,8 @@ export function goBack(): boolean {
   if (h) { h.run(); return true; }
   if (stack.value.length) { close(); return true; }
   fromDiary.set(false);
-  if (tab.value !== 'home') { tab.set('home'); return true; }
+  if (tab.value === 'network') { tab.set('home'); return true; }
+  if (tab.value !== 'today') { tab.set('today'); return true; }
   return false;
 }
 

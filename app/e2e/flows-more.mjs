@@ -44,15 +44,15 @@ export function register({ test, save, db, assert, BASE }) {
     await p.click('[aria-label="Indietro"] >> nth=-1'); await p.waitForTimeout(150); await p.click('[aria-label="Indietro"] >> nth=-1');
     await db(p, () => window.nodario.app.a.createNote({ body: 'segretissimo gatto', private: true }));
     await save(p, 'Il mio gatto si chiama Tofu e dorme tutto il giorno sul divano vicino alla finestra. '.repeat(6));
-    await p.click('.bar button:nth-child(4)'); await p.waitForSelector('.ticket:has-text("Animali")'); await p.click('.deck-btns >> text=Accetta');
-    await p.click('.bar button:nth-child(2)'); await p.fill('input[type=search]', 'felino'); await p.waitForSelector('h2:has-text("significato")'); await p.waitForSelector('.row:has-text("Tofu")');
+    await p.click('.bar button:nth-child(1)'); await p.click('.to-sort'); await p.waitForSelector('.ticket:has-text("Animali")'); await p.click('.deck-btns >> text=Accetta'); await p.keyboard.press('Escape');
+    await p.click('.bar button:nth-child(5)'); await p.fill('input[type=search]', 'felino'); await p.waitForSelector('h2:has-text("significato")'); await p.waitForSelector('.row:has-text("Tofu")');
     await p.fill('input[type=search]', 'come si chiama il gatto?'); await p.click('.ask-row'); await p.waitForSelector('.answer:has-text("si chiama Tofu")'); await p.click('.cite'); await p.waitForSelector('text=Un gatto che dorme'); await p.keyboard.press('Escape');
     await p.fill('.askbar input', 'segretissimo?'); await p.click('.send'); await p.waitForSelector('text=Nelle tue note non c’è la risposta');
     assert.ok(!log.some((l) => l.includes('segretissimo gatto')));
     const where = await db(p, async () => JSON.stringify(await window.nodario.app.a.db.query('SELECT * FROM settings')) + JSON.stringify(localStorage)); assert.ok(!where.includes('chiave-giusta'));
   });
   test('chiedi all’archivio senza AI mostra le note vicine', async ({ p }) => {
-    await save(p, 'La ricetta della focaccia di Marta'); await p.click('.bar button:nth-child(2)'); await p.fill('input[type=search]', 'dove ho scritto della focaccia?'); await p.click('.ask-row');
+    await save(p, 'La ricetta della focaccia di Marta'); await p.click('.bar button:nth-child(5)'); await p.fill('input[type=search]', 'dove ho scritto della focaccia?'); await p.click('.ask-row');
     await p.waitForSelector('.screen.over .row:has-text("focaccia")'); await p.waitForSelector('text=Attiva l’AI per avere una risposta');
   });
   test('due telefoni con il server, agente creato, usato e revocato', async ({ p, b }) => {
@@ -74,7 +74,7 @@ export function register({ test, save, db, assert, BASE }) {
       assert.equal((await call({ method: 'POST', body: JSON.stringify({ text: 'Scritta da un assistente' }) })).status, 201);
       await p.click('text=Sincronizza ora'); await p.waitForTimeout(600); await p.click('.item:has-text("Assistente") >> text=Revoca'); await p.click('.item:has-text("Assistente") >> text=Conferma'); await p.waitForSelector('.item:has-text("Assistente")', { state: 'detached' });
       assert.equal((await call()).status, 401);
-      await home(p); await p.click('.bar button:nth-child(4)'); await p.waitForSelector('.ticket:has-text("Agente Assistente")'); await p.click('.deck-btns >> text=Accetta'); await p.click('.bar button:nth-child(1)'); await p.waitForSelector('.row:has-text("Scritta da un assistente")');
+      await home(p); await p.click('.bar button:nth-child(1)'); await p.click('.to-sort'); await p.waitForSelector('.ticket:has-text("Agente Assistente")'); await p.click('.deck-btns >> text=Accetta'); await p.keyboard.press('Escape'); await p.click('.bar button:nth-child(1)'); await p.waitForSelector('.row:has-text("Scritta da un assistente")');
     } finally { await second.close(); await mf.dispose(); }
   });
 }

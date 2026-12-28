@@ -60,6 +60,10 @@
   "license": "OFL-1.1"
  },
  {
+  "name": "@fontsource/roboto",
+  "license": "OFL-1.1"
+ },
+ {
   "name": "@huggingface/jinja",
   "license": "MIT"
  },
@@ -140,7 +144,47 @@
   "license": "Apache-2.0"
  },
  {
+  "name": "@types/debug",
+  "license": "MIT"
+ },
+ {
+  "name": "@types/hast",
+  "license": "MIT"
+ },
+ {
+  "name": "@types/mdast",
+  "license": "MIT"
+ },
+ {
+  "name": "@types/ms",
+  "license": "MIT"
+ },
+ {
   "name": "@types/node",
+  "license": "MIT"
+ },
+ {
+  "name": "@types/unist",
+  "license": "MIT"
+ },
+ {
+  "name": "character-entities",
+  "license": "MIT"
+ },
+ {
+  "name": "debug",
+  "license": "MIT"
+ },
+ {
+  "name": "decode-named-character-reference",
+  "license": "MIT"
+ },
+ {
+  "name": "dequal",
+  "license": "MIT"
+ },
+ {
+  "name": "devlop",
   "license": "MIT"
  },
  {
@@ -156,6 +200,10 @@
   "license": "ISC"
  },
  {
+  "name": "highlight.js",
+  "license": "BSD-3-Clause"
+ },
+ {
   "name": "leaflet",
   "license": "BSD-2-Clause"
  },
@@ -164,8 +212,152 @@
   "license": "Apache-2.0"
  },
  {
+  "name": "longest-streak",
+  "license": "MIT"
+ },
+ {
+  "name": "lowlight",
+  "license": "MIT"
+ },
+ {
   "name": "lucide-preact",
   "license": "ISC"
+ },
+ {
+  "name": "markdown-table",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-from-markdown",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-gfm-strikethrough",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-gfm-table",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-gfm-task-list-item",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-phrasing",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-to-markdown",
+  "license": "MIT"
+ },
+ {
+  "name": "mdast-util-to-string",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-core-commonmark",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-extension-gfm-strikethrough",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-extension-gfm-table",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-extension-gfm-task-list-item",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-factory-destination",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-factory-label",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-factory-space",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-factory-title",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-factory-whitespace",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-character",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-chunked",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-classify-character",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-combine-extensions",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-decode-numeric-character-reference",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-decode-string",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-edit-map",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-encode",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-html-tag-name",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-normalize-identifier",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-resolve-all",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-sanitize-uri",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-subtokenize",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-symbol",
+  "license": "MIT"
+ },
+ {
+  "name": "micromark-util-types",
+  "license": "MIT"
+ },
+ {
+  "name": "ms",
+  "license": "MIT"
  },
  {
   "name": "onnxruntime-common",
@@ -204,6 +396,10 @@
   "license": "MIT"
  },
  {
+  "name": "ts-fsrs",
+  "license": "MIT"
+ },
+ {
   "name": "tslib",
   "license": "0BSD"
  },
@@ -212,7 +408,27 @@
   "license": "MIT"
  },
  {
+  "name": "unist-util-is",
+  "license": "MIT"
+ },
+ {
+  "name": "unist-util-stringify-position",
+  "license": "MIT"
+ },
+ {
+  "name": "unist-util-visit",
+  "license": "MIT"
+ },
+ {
+  "name": "unist-util-visit-parents",
+  "license": "MIT"
+ },
+ {
   "name": "zod",
+  "license": "MIT"
+ },
+ {
+  "name": "zwitch",
   "license": "MIT"
  }
 ]

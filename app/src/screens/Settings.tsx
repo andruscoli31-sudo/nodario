@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, CloudIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, CloudIcon, FileArrowDownIcon, GraduationCapIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { app, cats, close, open, say, useLive, type Cat } from '../app';
 import { jobError, setLang, t, useLang, type Lang } from '../i18n';
@@ -7,6 +7,7 @@ import { theme, type Theme } from '../theme';
 import { Bullet, Button, Empty, NoteRow, Segmented, Top } from '../ui';
 import { AiPage } from './AiPage';
 import { Backup } from './Backup';
+import { Import } from './Import';
 import { SyncPage } from './SyncPage';
 import { CategoryEditor } from './Sheets';
 
@@ -22,6 +23,8 @@ function Main() {
   const go = (page: string) => open({ name: 'settings', page });
   return <>
     <Item icon={StackIcon} label={t('categories')} hint={t('n.categories', { n: cats.use().length })} onClick={() => go('categories')} />
+    <Item icon={GraduationCapIcon} label={t('study')} hint={t('study.hint')} onClick={() => go('study')} />
+    <Item icon={FileArrowDownIcon} label={t('import')} hint={t('import.hint')} onClick={() => go('import')} />
     <Item icon={SparkleIcon} label={t('ai')} hint={ai?.on ? t('ai.onHint') : t('ai.offHint')} onClick={() => go('ai')} />
     <Item icon={ArchiveIcon} label={t('backup')} hint={t('backup.hint')} onClick={() => go('backup')} />
     <Item icon={CloudIcon} label={t('sync')} hint={sync?.on ? t('ai.onHint') : t('sync.offHint')} onClick={() => go('sync')} />
@@ -59,7 +62,13 @@ function QueuePage() {
 }
 const Licenses = () => <><p className="p">{t('licenses.text')}</p>{licenses.map((l) => <div key={l.name} className="log"><span>{l.name}<small>{l.license}</small></span></div>)}</>;
 
-const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, sync: SyncPage, licenses: Licenses };
+function StudyPage() {
+  const n = useLive(() => app.a.study.daily(), []);
+  return <><p className="p">{t('study.text')}</p><h2 className="sec-h">{t('study.daily')}</h2>
+    <div className="chips wrap" role="radiogroup" aria-label={t('study.daily')}>{[5, 10, 15, 20, 30, 50, 80].map((x) => <button key={x} type="button" role="radio" aria-checked={x === n} className={`chip text${x === n ? ' on' : ''}`} onClick={() => void app.a.study.setDaily(x)}>{x}</button>)}</div>
+    <p className="p">{t('study.dailyText')}</p><h2 className="sec-h">{t('study.how')}</h2><p className="p">{t('study.howText')}</p></>;
+}
+const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, sync: SyncPage, study: StudyPage, import: Import, licenses: Licenses };
 export function Settings({ page }: { page?: string }) {
   useLang();
   const P = page ? PAGES[page]! : Main;

@@ -1,5 +1,18 @@
 # Novità
 
+## 0.3.0
+- **Nodario ora serve anche a studiare.** Metti le note che vuoi imparare in un corso, scrivi qualche domanda e l'app te le ripropone poco prima che tu le dimentichi. Tutto resta sul telefono, senza rete e senza AI.
+- **Oggi**, la nuova prima schermata: quante domande ti aspettano e quanto tempo serve, le proposte da smistare, l'ultima nota aperta. Scegli tu se farne poche, il giusto o tante. Saltare un giorno non crea arretrati da smaltire.
+- **Corsi**: ogni corso è una linea, ogni argomento una fermata. Vedi subito che cosa è saldo e che cosa ti sta sfuggendo.
+- **Ripasso** a tutto schermo: prima rispondi, scrivendo solo se ti va, poi vedi la soluzione e il punto della nota da cui viene. L'ultimo giudizio si annulla.
+- **Domande** da un passaggio selezionato, oppure scritte nella nota come `domanda :: risposta`. Se la nota cambia, l'app te lo dice.
+- **Note formattate**: titoli, elenchi, tabelle, caselle da spuntare e codice colorato, con una barra sopra la tastiera. Con `[[` colleghi un'altra nota.
+- **Importa note** da file .md, .txt o .zip: prima vedi che cosa arriva, i doppioni sono segnalati e puoi annullare tutto.
+- Corsi e argomenti eliminati si riprendono quando vuoi, in fondo alla loro schermata.
+- Una nota cambiata in due posti insieme conserva sempre entrambe le versioni.
+- La Rete si apre dall'icona in alto nella schermata Note. «Da rivedere» ora si chiama «Da smistare» e sta in Oggi.
+- Prima dell'aggiornamento l'app mette da parte una copia delle note: la trovi in Impostazioni, Backup ed esportazione.
+
 ## 0.2.0
 - **Arriva il Diario**, con la sua icona: giornate, impegni, umore, ricordi, contatori, foto e luoghi. Si installa insieme a Nodario e porta con sé tutto dal vecchio Diario, con un controllo dei conteggi.
 - Nuovo aspetto «Almanacco»: il foglio del giorno prende la tinta del mese. La settimana si legge senza titoli tagliati.

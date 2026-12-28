@@ -1,5 +1,5 @@
 import { ArchiveIcon, ExportIcon, FolderOpenIcon, UploadSimpleIcon } from '@phosphor-icons/react';
-import { BackupError, type Prepared } from '@nodario/core';
+import { BackupError, type Prepared, type SafetyCopy } from '@nodario/core';
 import { useState } from 'react';
 import { app, say, useLive } from '../app';
 import { autoBackup, backupError, backupNow, exportMarkdown, openBackup, type AutoBackup, type LastBackup } from '../backup';
@@ -26,6 +26,7 @@ export function Backup() {
   const last = useLive(() => app.a.setting<LastBackup | null>('backup_last', null), []);
   const auto = useLive(() => app.a.setting<AutoBackup | null>('backup_auto', null), []);
   const autoLast = useLive(() => app.a.setting<LastBackup | null>('backup_auto_last', null), []);
+  const before = useLive(() => app.a.setting<SafetyCopy | null>('backup_before', null), []);
   const [work, setWork] = useState<{ label: string; at: number | null } | null>(null);
   const [ask, setAsk] = useState<null | 'save' | 'auto' | { sha256: string; size: number }>(null);
   const [error, setError] = useState<string>();
@@ -77,6 +78,9 @@ export function Backup() {
     <h2 className="sec-h">{t('md')}</h2>
     <p className="p">{t('md.text')}</p>
     <Button icon={ExportIcon} disabled={!!work} onClick={() => void run(t('md.saving'), async (p) => { if (await exportMarkdown(p)) say(t('md.done')); })}>{t('md.export')}</Button>
+
+    {before && <><h2 className="sec-h">{t('backup.before')}</h2><p className="p">{t('backup.beforeText', { when: dateTime(before.at), size: bytes(before.size) })}</p>
+      <Button icon={ArchiveIcon} disabled={!!work} onClick={() => void run(t('backup.saving'), async () => { await app.p.workWrite('before', await app.p.files.read(before.sha256, 0, before.size), true); if (await app.p.saveAs({ work: 'before', title: 'nodario-prima-dell-aggiornamento.zip', mime: 'application/zip' })) say(t('backup.done')); })}>{t('backup.beforeSave')}</Button></>}
 
     {ask && <Sheet title={t('pw.title')} onClose={() => { setAsk(null); setError(undefined); }}><Password create={typeof ask === 'string'} busy={!!work} error={error} action={ask === 'save' ? t('backup.now') : ask === 'auto' ? t('save') : t('openIt')} onDone={(pw) => {
       if (ask === 'save') void save(pw); else if (ask === 'auto') void app.p.secretSet('backup_password', pw).then(() => setAuto({ ...auto!, locked: true })).then(() => { setAsk(null); return autoBackup(true); }); else void openFile(ask, pw);

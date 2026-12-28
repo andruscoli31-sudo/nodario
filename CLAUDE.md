@@ -15,8 +15,8 @@ Due app Android nella stessa APK (Capacitor + TypeScript): **Nodario** (note e c
 - Branch `claude/<tema>`, PR piccole, squash su `main` solo con i controlli verdi, mai force push su `main`. Aggiornare `docs/STATO.md` e `CHANGELOG.md`.
 
 ## Struttura
-- `packages/core`: logica pura, senza interfaccia. Schema, store con cronologia e unione, ricerca, coda, suggerimenti, mappa. Gira identica su telefono, browser, Node e server.
-- `app/src`: interfaccia. `platform/` isola il telefono (`native.ts`) dal browser di prova (`web.ts`). `screens/netdraw.ts` disegna la Rete.
+- `packages/core`: logica pura, senza interfaccia. Schema, store con cronologia e unione, ricerca, coda, suggerimenti, mappa, studio (`study.ts`), Markdown, importazione. Modello: `docs/nodario2/DATI.md`. Gira identica su telefono, browser, Node e server.
+- `app/src`: interfaccia. `platform/` isola il telefono (`native.ts`) dal browser di prova (`web.ts`). `screens/netdraw.ts` disegna la Rete. Studio: `screens/Today|Courses|Session|Check|Import`, testo formattato in `Markdown.tsx`, scrittura in `editor.tsx` (il campo non si riscrive mai da fuori: prova in `app/e2e/flows-studio.mjs`).
 - `diario/`: il Diario. `src/model` logica pura, `src/platform` archivio e telefono, `src/sync` sincronizzazione cifrata, `src/features` schermate. Si compila in `app/dist/diario`.
 - `app/android` (Diario): `DiarioActivity`, `DiarioPlugin`, widget (`docs/diario/WIDGET.md`), `ProposalWorker`.
 - `app/android`: `NodarioPlugin` (SQLite incluso, file, OCR, chiavi), `ShareActivity` (salva subito in `files/inbox`, l'app importa all'apertura), widget.
@@ -26,7 +26,7 @@ Due app Android nella stessa APK (Capacitor + TypeScript): **Nodario** (note e c
 ## Comandi (Node 24)
 - `npm run typecheck && npm run lint && npm test`
 - `npm run dev` apre l'app nel browser su :5199
-- `cd app && npx vite build --mode test --outDir dist-test && (cd ../diario && npx vite build --outDir ../app/dist-test/diario) && npx vite preview --outDir dist-test --port 5198`, poi `node app/e2e/flows.mjs [filtro]` (percorsi), `node app/e2e/perf.mjs 5000 http://localhost:5198/` (misure), `node app/e2e/shots.mjs /tmp/shots` (schermate, con `npm run dev`), `node app/e2e/a11y.mjs` (accessibilità), `node app/e2e/store.mjs` (grafica del Play Store in `docs/play`). Pagina dei componenti: `#componenti` nella versione di prova
+- `cd app && npx vite build --mode test --outDir dist-test && (cd ../diario && npx vite build --outDir ../app/dist-test/diario) && npx vite preview --outDir dist-test --port 5198`, poi `node app/e2e/flows.mjs [filtro]` (percorsi), `node app/e2e/perf.mjs 5000 http://localhost:5198/` (misure), `node app/e2e/shots.mjs /tmp/shots` (schermate, con `npm run dev`), `node app/e2e/shots-studio.mjs <cartella> [chiaro|scuro] [filtro]` (schermate dello studio), `node app/e2e/a11y.mjs` (accessibilità), `node app/e2e/store.mjs` (grafica del Play Store in `docs/play`). Pagina dei componenti: `#componenti` nella versione di prova
 - Diario: `cd diario && npx vitest run` e `npx playwright test --project telefono --trace off` (dopo `npm run build -w diario`); schermate `node diario/tests/shots.mjs <cartella> [chiaro|scuro] [filtro]`
 - APK: `npm run build && cd app && npx cap sync android && cd android && ./gradlew :app:assembleDebug`
 - Prove dentro Android: `app/e2e/device.sh`, `device.mjs`, `device-diario.mjs`, solo in GitHub Actions. Schermate e misure finiscono nel ramo `prove-android`.

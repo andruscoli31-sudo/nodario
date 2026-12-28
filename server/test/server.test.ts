@@ -2,7 +2,7 @@ import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Archive, Remote, sha256, Sync, type FileStore, type Http } from '@nodario/core';
 import { NodeDriver } from '../../packages/core/test/node-driver.ts';
-import { startServer } from './local.mjs';
+import { query, startServer } from './local.mjs';
 
 const KEY = 'prova-prova-prova-prova-prova-prova-1234', URL_ = 'http://server';
 let mf: Miniflare;
@@ -10,7 +10,7 @@ const http: Http = async (url, o) => {
   const r = await mf.dispatchFetch(url, { method: o.method, headers: o.headers, body: o.body as never });
   return { status: r.status, headers: Object.fromEntries(r.headers), bytes: new Uint8Array(await r.arrayBuffer()) } as never;
 };
-const sql = async <T>(q: string) => (await (await mf.getD1Database('DB')).prepare(q).all<T>()).results;
+const sql = async <T>(q: string) => (await query(mf, q)) as T[];
 beforeAll(async () => { mf = await startServer({ key: KEY }); }, 60_000);
 afterAll(() => mf.dispose());
 

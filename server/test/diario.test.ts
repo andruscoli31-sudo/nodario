@@ -10,7 +10,7 @@ import { connect, DiaryRemote, syncOnce, type DiaryPerm, type Http } from '../..
 import { fromCode, toCode, type Server } from '../../diario/src/sync/seal';
 import { openRepo } from '../../diario/tests/unit/env';
 import type { Repo } from '../../diario/src/storage/repo';
-import { startServer } from './local.mjs';
+import { query, startServer } from './local.mjs';
 
 const KEY = 'prova-prova-prova-prova-prova-prova-1234', URL_ = 'https://server';
 let mf: Miniflare, n = 0, S: Server;
@@ -18,7 +18,7 @@ const http: Http = async (url, o) => {
   const r = await mf.dispatchFetch(url, { method: o.method, headers: o.headers, body: o.body as never });
   return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
 };
-const sql = async <T>(q: string) => (await (await mf.getD1Database('DB')).prepare(q).all<T>()).results;
+const sql = async <T>(q: string) => (await query(mf, q)) as T[];
 const owner = () => new DiaryRemote(http, URL_, KEY);
 const phone = () => openRepo('srv' + n++);
 const go = (r: Repo, photos = false) => syncOnce(r, http, S, { photos });

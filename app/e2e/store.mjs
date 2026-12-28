@@ -32,9 +32,9 @@ await Promise.all(['light', 'dark'].map(async (scheme) => {
     await app.a.flushIndex(); app.a.store.notify();
   }, { CATS, NOTES, LINKS });
   await p.waitForTimeout(500); await shot('note');
-  await p.click('.bar button:nth-child(5)'); await shot('rete', 1200);
-  await p.click('.bar button:nth-child(2)'); await p.fill('input[type=search]', 'tè'); await shot('cerca');
-  await p.click('.bar button:nth-child(4)'); await shot('rivedi');
+  await p.click('.bar button:nth-child(4)'); await p.click('[aria-label="Rete"]'); await shot('rete', 1200);
+  await p.click('.bar button:nth-child(5)'); await p.fill('input[type=search]', 'tè'); await shot('cerca');
+  await p.click('.bar button:nth-child(1)'); await p.click('.to-sort'); await shot('rivedi');
   await p.click('.bar button:nth-child(1)'); await p.click('.row:has-text("Il sonno fissa")'); await shot('nota');
   await p.evaluate(async () => { const { app, open } = window.nodario; await app.ai.setConfig({ on: true, consentAt: 1, model: 'm' }); const l = await app.a.list({}, 60), at = (s) => l.find((n) => n.title.startsWith(s)).id; app.ai.ask = async () => ({ found: true, sources: [at('Il sonno'), at('Ripasso a'), at('La curva')], text: 'Ripassa a intervalli crescenti: dopo 1, 3, 7 e 21 giorni [2]. Senza ripasso, dopo un giorno resta circa un terzo [3]. Fallo la sera, perché il sonno profondo fissa i ricordi [1].' }); open({ name: 'ask', q: 'Come faccio a ricordare meglio?' }); });
   await p.waitForSelector('.cite'); await shot('chiedi');
