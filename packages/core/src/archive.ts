@@ -130,7 +130,35 @@ export class Archive {
     await this.store.mutate(changes, actor, jobs);
     return id;
   }
-  async updateNote(id: string, patch: { title?: string | null; body?: string; category_id?: string | null; private?: boolean; pinned?: boolean; pending?: boolean }, actor: Actor = ME): Promise<void> {
+  // Leggere una nota, calcolare che cosa cambia e scriverlo è un'operazione sola: due di fila non si pestano i piedi.
+  private turn: Promise<unknown> = Promise.resolve();
+  serial<T>(fn: () => Promise<T>): Promise<T> { const p = this.turn.then(fn, fn); this.turn = p.catch(() => undefined); return p; }
+  updateNote(id: string, patch: Parameters<Archive['change']>[1], actor: Actor = ME): Promise<void> { return this.serial(() => this.change(id, patch, actor)); }
+  /**
+   * Salva una modifica cominciata su `was`. Ciò che non è stato toccato non si scrive. Se nel frattempo il testo è cambiato
+   * altrove, vale quello appena scritto e l'altra versione resta visibile sulla nota, da scegliere.
+   */
+  saveEdit(id: string, was: { title: string; body: string }, next: { title: string; body: string }): Promise<void> {
+    return this.serial(async () => {
+      const n = await this.note(id), patch: { title?: string; body?: string } = {};
+      if (!n) return;
+      if (next.title !== was.title) patch.title = next.title;
+      if (next.body !== was.body && next.body !== n.body) patch.body = next.body;
+      if (!Object.keys(patch).length) return;
+      await this.change(id, patch, ME);
+      if (patch.body === undefined || n.body === was.body) return;
+      await this.db.batch([{ sql: `INSERT INTO conflicts(id,entity,entity_id,note_id,field,kept,lost,lost_actor,lost_device,at) VALUES (?,'notes',?,?,'body',?,?,?,?,?)`, params: [uuid(), id, id, next.body, n.body, 'user', this.store.clock.device, this.now()] }]);
+      this.store.notify();
+    });
+  }
+  /** Spunta o libera una casella `[ ]` nel testo com'è adesso, non com'era sullo schermo. */
+  setCheck(id: string, at: number, on: boolean): Promise<void> {
+    return this.serial(async () => {
+      const b = (await this.note(id))?.body;
+      if (b && /^\[[ xX]\]$/.test(b.slice(at - 1, at + 2))) await this.change(id, { body: b.slice(0, at) + (on ? 'x' : ' ') + b.slice(at + 1) }, ME);
+    });
+  }
+  private async change(id: string, patch: { title?: string | null; body?: string; category_id?: string | null; private?: boolean; pinned?: boolean; pending?: boolean }, actor: Actor): Promise<void> {
     const p: Record<string, SqlValue> = {};
     const extra: Stmt[] = [], more: Change[] = [];
     if (patch.title !== undefined) p.title = patch.title?.trim() || null;
@@ -378,7 +406,7 @@ export class Archive {
   async resolveConflict(id: string, choice: 'kept' | 'lost' | 'both'): Promise<void> {
     const c = (await this.db.query<Conflict>(`SELECT * FROM conflicts WHERE id = ?`, [id]))[0];
     if (!c) return;
-    const value = choice === 'lost' ? c.lost : choice === 'both' ? `${c.kept ?? ''}\n\n———\n\n${c.lost ?? ''}` : c.kept;
+    const value = choice === 'lost' ? c.lost : choice === 'both' ? `${(c.entity === 'notes' && c.field === 'body' ? (await this.note(c.entity_id))?.body : null) ?? c.kept ?? ''}\n\n———\n\n${c.lost ?? ''}` : c.kept;
     if (choice !== 'kept') {
       if (c.entity === 'notes') await this.updateNote(c.entity_id, c.field === 'body' ? { body: value ?? '' } : { title: value });
       else await this.store.mutate([{ entity: c.entity as 'derived', id: c.entity_id, patch: { [c.field]: value } }]);

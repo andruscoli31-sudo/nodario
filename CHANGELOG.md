@@ -8,6 +8,8 @@
 - **Domande** da un passaggio selezionato, oppure scritte nella nota come `domanda :: risposta`. Se la nota cambia, l'app te lo dice.
 - **Note formattate**: titoli, elenchi, tabelle, caselle da spuntare e codice colorato, con una barra sopra la tastiera. Con `[[` colleghi un'altra nota.
 - **Importa note** da file .md, .txt o .zip: prima vedi che cosa arriva, i doppioni sono segnalati e puoi annullare tutto.
+- Corsi e argomenti eliminati si riprendono quando vuoi, in fondo alla loro schermata.
+- Una nota cambiata in due posti insieme conserva sempre entrambe le versioni.
 - La Rete si apre dall'icona in alto nella schermata Note. «Da rivedere» ora si chiama «Da smistare» e sta in Oggi.
 - Prima dell'aggiornamento l'app mette da parte una copia delle note: la trovi in Impostazioni, Backup ed esportazione.
 

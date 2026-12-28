@@ -36,9 +36,9 @@ test('Diario: una nota diventa un impegno e un impegno ha la sua nota', async ({
   assert.equal(await db(p, () => window.nodario.app.a.list().then((l) => l.length)), 2);
 });
 test('Diario: le note private non passano', async ({ p }) => {
-  await save(p, 'Segreto da non mostrare'); await p.click('.row'); await p.click('.chip:has-text("Privata")'); await p.waitForTimeout(500);
-  assert.equal(await p.locator('text=Crea un impegno').count(), 0);
-  assert.equal(await p.evaluate(() => localStorage.getItem('ponte.note')), '[]');
+  await save(p, 'Segreto da non mostrare'); await p.click('.row'); await p.waitForSelector('text=Crea un impegno'); await p.click('.chip:has-text("Privata")');
+  await p.waitForSelector('text=Crea un impegno', { state: 'detached' }); await p.waitForFunction(() => localStorage.getItem('ponte.note') === '[]');
+  await p.waitForTimeout(500); assert.equal(await p.locator('text=Crea un impegno').count(), 0); assert.equal(await p.evaluate(() => localStorage.getItem('ponte.note')), '[]');
 });
 test('la bozza sopravvive a una chiusura improvvisa', async ({ p, c }) => {
   await p.click('.plus'); await p.fill('.capture textarea', 'non perdermi'); await p.waitForTimeout(450);
@@ -82,7 +82,7 @@ test('collega due note e accetta un suggerimento, poi annulla', async ({ p }) =>
   await p.click('[aria-label="Indietro"] >> nth=-1'); await p.waitForTimeout(200); await p.click('[aria-label="Indietro"] >> nth=-1');
   await db(p, async () => { const { app } = window.nodario; const id = (await app.a.list())[0].id; const c = await app.a.createCategory({ name: 'Greco', color: 'blue', icon: 'book' }); await app.a.suggest({ note_id: id, kind: 'category', payload: { category_id: c } }); });
   await p.click('.bar button:nth-child(1)'); await p.click('.to-sort'); await p.waitForSelector('.ticket:has-text("Greco")'); await p.click('.deck-btns >> text=Accetta'); await p.waitForSelector('text=Tutto in ordine');
-  const cat = () => db(p, () => window.nodario.app.a.list().then((l) => l[0].category_id)); await p.waitForSelector('.toast >> text=Annulla'); assert.ok(await cat());
+  const cat = () => db(p, () => window.nodario.app.a.list().then((l) => l[0].category_id)); await p.waitForFunction(() => window.nodario.app.a.list().then((l) => !!l[0].category_id)); await p.waitForSelector('.toast:has-text("Accettat") >> text=Annulla');
   await p.click('.toast >> text=Annulla'); await p.waitForSelector('.ticket:has-text("Greco")'); assert.equal(await cat(), null);
 });
 test('cestino e ripristino', async ({ p }) => {

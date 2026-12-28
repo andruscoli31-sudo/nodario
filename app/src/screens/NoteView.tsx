@@ -34,8 +34,7 @@ const DerivedBox = ({ d, onEdit }: { d: Derived; onEdit: () => void }) => {
     </div>
   );
 };
-/** I voti dei ripassi non sono modifiche alla nota. */
-const read = async (id: string) => (await app.a.history(id)).filter((e) => e.entity !== 'reviews');
+const read = (id: string) => app.a.history(id);
 const eventText = (e: ChangeEvent): string => {
   if (e.op === 'create') return t(`event.create.${e.entity}`);
   if (e.source?.startsWith('undo:')) return t('event.undo');
@@ -44,22 +43,32 @@ const eventText = (e: ChangeEvent): string => {
   return t('event.update', { what: f.map((k) => t(`field.${k}`)).join(', ') });
 };
 
-/** Modifica in corso, messa al sicuro mentre si scrive. */
-export interface EditDraft { id: string; body: string; at: number }
-function Edit({ id, title, body, files, names, onSave, onClose }: { id: string; title: string; body: string; files: Attachment[]; names: Map<string, string>; onSave: (title: string, body: string) => Promise<void>; onClose: () => void }) {
-  const text = useRef(body), head = useRef(title), timer = useRef<ReturnType<typeof setTimeout>>(undefined), [look, setLook] = useState<string | null>(null);
-  const keep = () => { clearTimeout(timer.current); timer.current = setTimeout(() => void app.a.setSetting('draft_edit', { id, body: text.current, at: Date.now() } satisfies EditDraft), 400); };
-  const ed = useEditor({ initial: body, not: id, onText: (v) => { text.current = v; keep(); } });
-  const save = async () => { clearTimeout(timer.current); await onSave(head.current, text.current); await app.a.setSetting('draft_edit', null); };
-  const leave = () => { void save(); onClose(); };
+/** Modifica in corso, messa al sicuro mentre si scrive. `was` è ciò da cui si è partiti. */
+export interface EditDraft { id: string; was: { title: string; body: string }; next: { title: string; body: string } }
+function Edit({ id, title, body, files, names, onClose }: { id: string; title: string; body: string; files: Attachment[]; names: Map<string, string>; onClose: () => void }) {
+  const was = useRef({ title, body }), next = useRef({ title, body }), timer = useRef<ReturnType<typeof setTimeout>>(undefined), [look, setLook] = useState<string | null>(null);
+  const keep = () => { clearTimeout(timer.current); timer.current = setTimeout(() => void app.a.setSetting('draft_edit', { id, was: was.current, next: next.current } satisfies EditDraft), 400); };
+  const put = (p: { title?: string; body?: string }) => { next.current = { ...next.current, ...p }; keep(); };
+  const ed = useEditor({ initial: body, not: id, onText: (v) => put({ body: v }) });
+  const save = async () => {
+    clearTimeout(timer.current);
+    const from = was.current, to = next.current;
+    was.current = to; // il prossimo salvataggio riparte da qui
+    if (from.title === to.title && from.body === to.body) return;
+    try { await app.a.saveEdit(id, from, to); } catch (e) { was.current = from; say(t('saveError')); throw e; }
+    if (next.current === to) await app.a.setSetting('draft_edit', null);
+    void app.q.run();
+  };
+  const leave = () => { save().then(onClose, (e: Error) => console.warn('modifica', e.message)); };
   useBack(true, () => { if (look !== null) setLook(null); else leave(); });
   // Se l'app passa in secondo piano si salva, ma si resta dov'era: al ritorno si continua a scrivere.
-  useEffect(() => { const f = () => { if (document.hidden) void save(); }; document.addEventListener('visibilitychange', f); return () => { document.removeEventListener('visibilitychange', f); clearTimeout(timer.current); }; });
+  const saver = useRef(save); saver.current = save;
+  useEffect(() => { const f = () => { if (document.hidden) void saver.current().catch(() => undefined); }; document.addEventListener('visibilitychange', f); return () => { document.removeEventListener('visibilitychange', f); clearTimeout(timer.current); }; }, []);
   useEffect(() => { ed.box.current?.focus(); }, []);
   return <main className="screen over editing">
-    <Top onBack={leave} title={look !== null ? t('preview') : ''}><IconButton icon={EyeIcon} label={t('preview')} on={look !== null} onMouseDown={(e) => e.preventDefault()} onClick={() => setLook(look === null ? text.current : null)} /><Button kind="ghost" icon={CheckIcon} onClick={leave}>{t('done')}</Button></Top>
+    <Top onBack={leave} title={look !== null ? t('preview') : ''}><IconButton icon={EyeIcon} label={t('preview')} on={look !== null} onMouseDown={(e) => e.preventDefault()} onClick={() => setLook(look === null ? next.current.body : null)} /><Button kind="ghost" icon={CheckIcon} onClick={leave}>{t('done')}</Button></Top>
     {look !== null && <div className="scroll"><div className="body md"><Markdown src={look} files={files} names={names} /></div></div>}
-    <div className="edit-box" hidden={look !== null}><input className="edit-title" defaultValue={title} placeholder={t('title')} aria-label={t('title')} autoCapitalize="sentences" onChange={(e) => { head.current = e.target.value; }} /><textarea className="editor" {...ed.bind} aria-label={t('text')} /></div>
+    <div className="edit-box" hidden={look !== null}><input className="edit-title" defaultValue={title} placeholder={t('title')} aria-label={t('title')} autoCapitalize="sentences" onChange={(e) => put({ title: e.target.value })} /><textarea className="editor" {...ed.bind} aria-label={t('text')} /></div>
     {look === null && <FormatBar ed={ed} />}
   </main>;
 }
@@ -96,12 +105,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
   if (data === undefined) return <main className="screen over"><Top onBack={close} /><div className="scroll"><div className="loading" /></div></main>;
   if (data === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('noteGone')}</p></div></main>;
   const { n, card, files, der, tags, links, near, sugg, jobs, conflicts, priv, diary, cited, topics, asked, names } = data;
-  if (edit) return <Edit id={id} title={card.title} body={n.body} files={files} names={names} onClose={() => setEdit(false)} onSave={async (title, text) => {
-    const was = (await app.a.note(id))!;
-    if (text === was.body && title === card.title) return;
-    await app.a.updateNote(id, { ...(text !== was.body ? { body: text } : {}), ...(title !== card.title ? { title } : {}) });
-    void app.q.run();
-  }} />;
+  if (edit) return <Edit id={id} title={card.title} body={n.body} files={files} names={names} onClose={() => setEdit(false)} />;
   const cat = catOf(n.category_id);
   const blocks = JSON.parse(n.blocks) as Block[];
   const marks: Range[] = at ? [at] : links.flatMap((l): Range[] => { const a = l.outgoing ? l.link.from_anchor : l.link.to_anchor; if (!a) return []; const r = resolveAnchor(n.body, blocks, JSON.parse(a) as Anchor); return r.state === 'lost' ? [] : [[r.start, r.end]]; });
@@ -113,7 +117,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
   // Un'immagine già mostrata nel testo non si ripete in fondo.
   const inside = new Set([...wikiLinks(n.body).filter((l) => l.embed).map((l) => l.target), ...[...n.body.matchAll(/!\[[^\]\n]*\]\(<?([^)>\n]+?)>?(?:\s+"[^"]*")?\)/g)].map((m) => m[1]!)].map((p) => fileFor(files, p)?.id)), outside = files.filter((x) => !inside.has(x.id));
   const goTo = (to: string | null, title: string) => { if (to) open({ name: 'note', id: to }); else setAbsent(title); };
-  const check = (p: number) => { const on = n.body[p] !== ' '; app.p.haptic('light'); void app.a.updateNote(id, { body: n.body.slice(0, p) + (on ? ' ' : 'x') + n.body.slice(p + 1) }); };
+  const check = (p: number) => { const on = n.body[p] !== ' '; app.p.haptic('light'); void app.a.setCheck(id, p, !on); };
   const redundant = n.body.trim() === n.source_url;
   return (
     <main className="screen over" style={lineStyle(cat?.color)}>
@@ -172,7 +176,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
       {sheet === 'place' && <PlaceSheet chosen={topics.map((x) => x.id)} onClose={() => setSheet(null)} onPick={async (x, on) => { await (on ? app.a.study.putNotes(x, [id]) : app.a.study.takeNote(x, id)); app.p.haptic('light'); }} />}
       {ask && <QuestionSheet note={id} range={ask.range} quote={ask.quote} onClose={() => setAsk(null)} />}
       {q && <QuestionSheet q={q} onClose={() => setQ(null)} />}
-      {absent && <Sheet title={absent} onClose={() => setAbsent(null)}><p className="p">{t('wiki.none')}</p><Button kind="primary" className="wide" onClick={() => { const title = absent; setAbsent(null); void app.a.createNote({ title, body: '', category_id: n.category_id }).then((x) => open({ name: 'note', id: x })); }}>{t('wiki.make')}</Button></Sheet>}
+      {absent && <Sheet title={absent} onClose={() => setAbsent(null)}><p className="p">{t('wiki.none')}</p><Button kind="primary" className="wide" onClick={() => { const title = absent; setAbsent(null); void app.a.createNote({ title, body: '', category_id: n.category_id, private: !!n.private }).then((x) => open({ name: 'note', id: x })); }}>{t('wiki.make')}</Button></Sheet>}
       {linkTo && <LinkSheet from={id} range={linkTo.range} onClose={() => setLinkTo(null)} />}
       {fix && <TextSheet title={t(`derived.${fix.kind}`)} value={fix.value} multiline={!fix.kind.includes('title')} onClose={() => setFix(null)} onSave={(v) => void app.a.store.mutate([{ entity: 'derived', id: fix.id, patch: { value: v } }])} />}
     </main>

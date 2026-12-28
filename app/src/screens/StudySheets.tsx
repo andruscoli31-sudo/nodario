@@ -20,7 +20,7 @@ export function CourseSheet({ course, onClose, onDone }: { course?: CourseCard |
     setBusy(true);
     const s = app.a.study;
     if (course) { await s.updateCourse(course.id, { name: name.trim(), goal: goal.trim() || null, color: hue, icon }); onClose(); return; }
-    const notes = cat && each !== 'none' ? (await app.a.list({ category: cat.id }, 500)).reverse() : [], typed = topics.split('\n').map((x) => x.trim()).filter(Boolean);
+    const notes = cat && each !== 'none' ? (await app.a.list({ category: cat.id }, 100_000)).reverse() : [], typed = topics.split('\n').map((x) => x.trim()).filter(Boolean);
     const single = each === 'one' && notes.length ? [cat!.name] : [], own = each === 'each' ? notes : [];
     const id = await s.createCourse({ name, goal, color: hue, icon, category_id: cat?.id ?? null, topics: [...single, ...own.map((n) => n.title.slice(0, 80) || t(`kind.${n.kind}`)), ...typed] });
     const made = await s.topics(id);
@@ -70,21 +70,25 @@ export function PlaceSheet({ chosen, onPick, onClose }: { chosen: string[]; onPi
   );
 }
 
+/** Domande lasciate a metà: chiudere il foglio per sbaglio non le perde. */
+const halves = new Map<string, { prompt: string; answer: string; range?: [number, number] }>();
 /** Scrive una domanda nuova su una nota, o ne corregge una. */
 export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?: string; range?: [number, number]; quote?: string; q?: Asked; topic?: string; onClose: () => void }) {
-  const [prompt, setPrompt] = useState(q?.prompt ?? ''), [answer, setAnswer] = useState(q?.answer ?? quote ?? ''), [place, setPlace] = useState<string | null>(q?.topic_id ?? topic ?? null), [pick, setPick] = useState(false), [busy, setBusy] = useState(false);
+  const key = q ? `q:${q.id}` : `n:${note}`, half = halves.get(key), mine = half && (!range || String(half.range) === String(range)) ? half : undefined, span = range ?? mine?.range;
+  const [prompt, setPrompt] = useState(mine?.prompt ?? q?.prompt ?? ''), [answer, setAnswer] = useState(mine?.answer ?? q?.answer ?? quote ?? ''), [place, setPlace] = useState<string | null>(q?.topic_id ?? topic ?? null), [pick, setPick] = useState(false), [busy, setBusy] = useState(false);
   const places = useLive(() => app.a.study.places(), []);
   useEffect(() => { if (!place && note) void app.a.study.topicsOf(note).then((x) => { if (x[0]) setPlace((p) => p ?? x[0]!.id); }); }, [note]);
   const at = places?.find((p) => p.id === place);
   const save = async (again: boolean) => {
     if (busy || !prompt.trim() || !answer.trim() || !place) return;
-    setBusy(true);
+    setBusy(true); halves.delete(key);
     if (q) { await app.a.study.updateQuestion(q.id, { prompt: prompt.trim(), answer: answer.trim(), topic_id: place }); if (q.stale) await app.a.study.confirm(q.id); onClose(); return; }
-    await app.a.study.addQuestion({ note_id: note!, topic_id: place, prompt, answer, range });
+    await app.a.study.addQuestion({ note_id: note!, topic_id: place, prompt, answer, range: span });
     app.p.haptic('success'); say(t('q.saved'));
     if (again) { setPrompt(''); setAnswer(''); setBusy(false); } else onClose();
   };
-  const drop = () => { void app.a.study.removeQuestion(q!.id); onClose(); say(t('q.removed'), t('undo'), () => { void app.a.study.restoreQuestion(q!.id); }); };
+  const shut = () => { if (q ? prompt !== q.prompt || answer !== q.answer : prompt.trim() || (answer.trim() && answer !== quote)) halves.set(key, { prompt, answer, range: span }); else halves.delete(key); onClose(); };
+  const drop = () => { halves.delete(key); void app.a.study.removeQuestion(q!.id); onClose(); say(t('q.removed'), t('undo'), () => { void app.a.study.restoreQuestion(q!.id); }); };
   if (pick) return <PlaceSheet chosen={place ? [place] : []} onPick={(id) => { setPlace(id); setPick(false); }} onClose={() => setPick(false)} />;
   // Le domande scritte nella nota si correggono là: il testo della nota resta l'unico originale.
   if (q?.origin === 'inline') return (
@@ -96,9 +100,9 @@ export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?
     </Sheet>
   );
   return (
-    <Sheet title={q ? t('q.edit') : t('q.new')} onClose={onClose}>
+    <Sheet title={q ? t('q.edit') : t('q.new')} onClose={shut}>
       <label className="field"><span>{t('q.prompt')}</span><textarea className="input" autoFocus={!q} value={prompt} placeholder={t('q.promptPh')} autoCapitalize="sentences" onChange={(e) => setPrompt(e.target.value)} /></label>
-      <label className="field"><span>{t('q.answer')}</span><textarea className="input" value={answer} placeholder={t('q.answerPh')} autoCapitalize="sentences" onChange={(e) => setAnswer(e.target.value)} />{range && <small>{t('q.fromPassage')}</small>}</label>
+      <label className="field"><span>{t('q.answer')}</span><textarea className="input" value={answer} placeholder={t('q.answerPh')} autoCapitalize="sentences" onChange={(e) => setAnswer(e.target.value)} />{span && <small>{t('q.fromPassage')}</small>}</label>
       <button type="button" className={cx('item', !at && 'ask')} onClick={() => setPick(true)}><Bullet cat={at} size={32} /><span>{at ? at.name : t('q.where')}{at && <small>{at.course}</small>}</span></button>
       <p style={{ marginTop: 20 }}><Button kind="primary" className="wide" disabled={busy || !prompt.trim() || !answer.trim() || !place} onClick={() => void save(false)}>{t('save')}</Button></p>
       {!q && <Button kind="ghost" className="wide" disabled={busy || !prompt.trim() || !answer.trim() || !place} onClick={() => void save(true)}>{t('q.another')}</Button>}

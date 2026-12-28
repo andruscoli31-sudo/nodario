@@ -324,6 +324,7 @@ export async function prepareRestore(a: Archive, files: FileStore, source: Sourc
     await db.batch(drop());
     const isLocal = new Set((await db.query<{ entity_id: string }>(`SELECT DISTINCT entity_id FROM events WHERE entity = 'categories' AND device = ?`, [a.store.clock.device])).map((r) => r.entity_id));
     await joinCategories(a, (x, y) => Number(isLocal.has(y.id)) - Number(isLocal.has(x.id)));
+    await a.study.alignAll();
   };
   return {
     manifest, fresh: p.fresh ?? 0, changed: p.changed ?? 0, same: (p.total ?? 0) - (p.fresh ?? 0) - (p.changed ?? 0),

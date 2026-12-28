@@ -37,7 +37,7 @@ function Write({ first }: { first: Draft }) {
 
   useEffect(() => { requestAnimationFrame(() => { const el = ed.box.current; el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); }); }, []);
   // La bozza si scrive mentre si digita: se l'app viene chiusa di colpo, alla riapertura è ancora qui.
-  const persist = useCallback(() => app.a.setSetting('draft', latest.current), []);
+  const persist = useCallback(() => app.a.setSetting('draft', latest.current.body.trim() || latest.current.files.length ? latest.current : { ...latest.current, topic: null }), []);
   useEffect(() => { const id = setTimeout(() => void persist(), 250); return () => clearTimeout(id); }, [d, persist]);
   useEffect(() => { const f = () => { if (document.hidden) void persist(); }; document.addEventListener('visibilitychange', f); return () => { document.removeEventListener('visibilitychange', f); if (rec.current) { rec.current.keep = false; rec.current.r.stop(); } }; }, [persist]);
   const url = findUrl(d.body);

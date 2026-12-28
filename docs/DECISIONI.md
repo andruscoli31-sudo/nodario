@@ -64,7 +64,7 @@
 
 **Studio**
 - **Solo ciò che si sceglie.** Una nota diventa materiale di studio quando la persona la mette in un argomento. Una riga con `::` in una nota qualunque resta testo.
-- **Ogni domanda ha una nota e un argomento.** Se la nota va nel cestino, o esce dall'argomento, la domanda si ferma e riprende se la nota torna. Solo l'eliminazione definitiva della nota porta via le domande.
+- **Ogni domanda ha una nota e un argomento.** Se la nota va nel cestino, o esce dall'argomento, la domanda si ferma e riprende se la nota torna. Se la nota sta anche in un altro argomento, la domanda passa là. Solo l'eliminazione definitiva della nota porta via le domande.
 - **Le domande `::` si correggono nella nota**, che resta l'unico originale. Se il testo cambia poco, la domanda conserva la sua memoria.
 - **FSRS** con `ts-fsrs`, libreria libera. La memoria si ricalcola dal registro dei giudizi, che non si riscrive: annullare un giudizio, unire due telefoni e ripristinare un backup danno sempre lo stesso risultato.
 - **Quantità a piacere**: poche, giuste, tante, e poi ancora. Il numero al giorno (15 di partenza) è una proposta superabile. Gli arretrati non si mostrano: si riparte dalle domande che si ricordano ancora, alternando gli argomenti. Le nuove sono al massimo un terzo.
@@ -75,9 +75,12 @@
 **Note**
 - **Markdown salvato com'è scritto.** L'app lo mostra formattato ma non lo converte: l'originale resta della persona.
 - **Il campo di scrittura non si riscrive mai da fuori**, come nel Diario. La barra scrive come farebbe la tastiera, quindi l'annulla del telefono funziona.
-- **Una modifica interrotta** si salva mentre si scrive e torna all'avvio successivo.
+- **Una modifica interrotta** si salva mentre si scrive e torna all'avvio successivo. Se intanto la nota è cambiata altrove, vale quella appena scritta e l'altra resta visibile sulla nota, da scegliere.
 - **Le immagini su internet non si caricano da sole**: aprire una nota importata non deve avvisare nessuno. L'HTML dentro le note si vede come testo.
 - **Formule matematiche** rimandate: la libreria pesa e nessuno le ha chieste.
+
+**Privato**
+- Un argomento che contiene solo note private, o ne porta il titolo, non parte verso il server.
 
 **Importazione**
 - Le cartelle diventano categorie, e si può dire di no nell'anteprima. Un testo identico è un doppione e resta fuori; uno con lo stesso titolo arriva accanto, senza sostituire nulla.

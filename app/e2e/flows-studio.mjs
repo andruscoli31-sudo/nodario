@@ -58,7 +58,7 @@ export function register({ test, save, db, assert, BASE }) {
   });
   test('formattazione: grassetto, codice, casella e anteprima', async ({ p }) => {
     await save(p, 'Appunti'); await p.click('.row'); await p.click('[aria-label="Modifica"]'); const box = p.locator('.editor'); await box.fill('');
-    await p.keyboard.type('una parola'); await box.evaluate((e) => e.setSelectionRange(4, 10)); await p.click('.format [aria-label="Grassetto"]'); assert.equal(await box.inputValue(), 'una **parola**');
+    await p.keyboard.type('una parola'); await box.evaluate((e) => e.setSelectionRange(4, 10)); await p.click('.format [aria-label="Grassetto"]'); assert.equal(await box.inputValue(), 'una **parola**'); await p.click('.format [aria-label="Corsivo"]'); assert.equal(await box.inputValue(), 'una ***parola***'); await p.click('.format [aria-label="Corsivo"]'); assert.equal(await box.inputValue(), 'una **parola**');
     await box.evaluate((e) => e.setSelectionRange(e.value.length, e.value.length)); await p.keyboard.press('Enter'); await p.click('.format [aria-label="Codice"]'); await p.click('.format .chip:has-text("Python")'); await p.keyboard.type('def f():'); await p.keyboard.press('Enter'); await p.keyboard.type('return 1');
     assert.equal(await box.inputValue(), 'una **parola**\n```python\ndef f():\n    return 1\n```\n'); await p.keyboard.press('Control+End'); await p.keyboard.press('Enter'); await p.click('.format [aria-label="Cose da spuntare"]'); await p.keyboard.type('fatto');
     await p.click('[aria-label="Anteprima"]'); await p.waitForSelector('.md strong:has-text("parola")'); await p.waitForSelector('.hljs-keyword:has-text("def")'); await p.keyboard.press('Escape'); await p.click('text=Fine');
@@ -86,5 +86,29 @@ export function register({ test, save, db, assert, BASE }) {
     await go(); assert.ok(await p.isDisabled('.sheet-foot button'), 'la seconda volta sono tutti doppioni'); await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' });
     await p.click('.item:has-text("archivio.zip") >> text=Annulla'); await p.waitForSelector('.item:has-text("archivio.zip"):has-text("Annullata")');
     assert.deepEqual(await db(p, () => window.nodario.app.a.list().then((l) => l.map((x) => x.title))), ['Mia nota di prima']); assert.equal(await db(p, () => window.nodario.app.a.categories().then((l) => l.length)), 0);
+  });
+  /** Finge che l'app passi in secondo piano e torni. */
+  const away = (p) => p.evaluate(async () => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); await new Promise((r) => setTimeout(r, 300)); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+  test('uscire e tornare mentre si modifica non inventa titoli e non cancella versioni', async ({ p }) => {
+    await save(p, 'Prima riga vecchia'); await p.click('.row'); await p.click('[aria-label="Modifica"]'); await p.fill('.editor', 'Riga nuova'); await away(p); await p.click('text=Fine'); await p.waitForSelector('.over .body:has-text("Riga nuova")');
+    assert.equal(await db(p, async () => { const a = window.nodario.app.a; return (await a.note((await a.list())[0].id)).title; }), null);
+    await p.click('[aria-label="Modifica"]'); await db(p, async () => { const a = window.nodario.app.a; await a.updateNote((await a.list())[0].id, { body: 'arrivata da fuori' }); }); await p.click('text=Fine'); await p.waitForSelector('.over .body:has-text("arrivata da fuori")');
+    await p.click('[aria-label="Modifica"]'); await db(p, async () => { const a = window.nodario.app.a; await a.updateNote((await a.list())[0].id, { body: 'altra versione' }); }); await p.fill('.editor', 'la mia'); await p.click('text=Fine'); await p.waitForSelector('.derived:has-text("altra versione")'); await p.waitForSelector('.over .body.md:has-text("la mia")');
+  });
+  test('la bozza si salva anche se intanto cambia altro, titolo compreso', async ({ p, c }) => {
+    await save(p, 'Testo'); await p.click('.row'); await p.click('[aria-label="Modifica"]'); await p.fill('.edit-title', 'Titolo nuovo'); await p.fill('.editor', 'Testo lungo'); await p.waitForTimeout(150); await db(p, () => { window.nodario.app.a.createNote({ body: 'altro' }); }); await p.waitForTimeout(900); await p.close();
+    const q = await c.newPage(); await q.goto(BASE); await q.click('.row:has-text("Titolo nuovo")'); await q.waitForSelector('.over .body:has-text("Testo lungo")');
+  });
+  test('correggere la nota durante il ripasso aggiorna la soluzione', async ({ p }) => {
+    await course(p); await db(p, async () => { const { a } = window.nodario.app, s = a.study, [c] = await s.courses(), [t] = await s.topics(c.id); await s.putNotes(t.id, [await a.createNote({ body: 'Quanto fa? :: sbagliato' })]); });
+    await view(p, { name: 'session', size: 5 }); await p.click('.show'); await p.waitForSelector('.solution:has-text("sbagliato")'); await p.click('.from'); await p.click('.over [aria-label="Modifica"]'); await p.fill('.editor', 'Quanto fa? :: giusto'); await p.click('text=Fine'); await p.waitForSelector('.editor', { state: 'detached' }); await p.keyboard.press('Escape'); await p.waitForSelector('.solution:has-text("giusto")');
+  });
+  test('niente si perde per un tocco sbagliato: domanda a metà, ordine, argomento, corso eliminato', async ({ p }) => {
+    await course(p); await p.click('[aria-label="Riordina gli argomenti"]'); await p.locator('.grip').first().focus(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('.stops b')?.textContent === 'Secondo');
+    await p.click('.stop-row:has-text("Primo")'); await p.click('text=Scrivi una nota qui'); await p.waitForSelector('.capture .chip:has-text("Primo")'); await p.keyboard.press('Escape'); await p.waitForSelector('.capture', { state: 'detached' });
+    await view(p, { name: 'capture' }); await p.waitForSelector('.capture textarea'); assert.equal(await p.locator('.capture .chip:has-text("Primo")').count(), 0); await p.fill('.capture textarea', 'Lista della spesa'); await p.click('.capture .save'); await p.waitForSelector('.capture', { state: 'detached' });
+    const id = await db(p, async () => { const { a } = window.nodario.app, [c] = await a.study.courses(), [t] = await a.study.topics(c.id), [n] = await a.list(); if ((await a.study.topicsOf(n.id)).length) throw new Error('nota finita nel corso'); await a.study.putNotes(t.id, [n.id]); return t.id; });
+    await view(p, { name: 'topic', id }); await p.click('text=Nuova domanda'); await p.fill('.sheet textarea >> nth=0', 'Scritta a metà'); await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' }); await p.click('text=Nuova domanda'); assert.equal(await p.inputValue('.sheet textarea >> nth=0'), 'Scritta a metà');
+    await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached' }); await db(p, async () => { const s = window.nodario.app.a.study; await s.removeCourse((await s.courses())[0].id); }); await p.goto(BASE); await bar(p, 2); await p.click('text=Un corso eliminato'); await p.click('text=Ripristina'); await p.waitForSelector('.course:has-text("Prova")');
   });
 }

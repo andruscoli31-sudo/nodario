@@ -11,9 +11,9 @@ import { CourseSheet, NotesSheet, QuestionSheet } from './StudySheets';
 const stateText = (x: Pick<TopicCard, 'state' | 'questions'>) => (x.state === 'none' ? t('state.none') : t('state.with', { state: t(`state.${x.state}`), n: x.questions }));
 
 export function Courses() {
-  const [make, setMake] = useState(false), [old, setOld] = useState(false);
+  const [make, setMake] = useState(false), [old, setOld] = useState(false), [bin, setBin] = useState(false);
   const list = useLive(async () => Promise.all((await app.a.study.courses()).map(async (c) => ({ ...c, due: await app.a.study.plan(c.id).then((p) => (p.due + p.fresh ? p.right || p.few : 0)), stops: (await app.a.study.topics(c.id)).map((x) => x.state) }))), []);
-  const past = useLive(() => app.a.study.courses(true), []);
+  const past = useLive(() => app.a.study.courses(true), []), gone = useLive(() => app.a.study.removedCourses(), []);
   return (
     <main className="screen tabbed">
       <header className="head"><h1>{t('courses')}</h1>{!!list?.length && <IconButton icon={PlusIcon} label={t('course.new')} onClick={() => setMake(true)} />}</header>
@@ -28,6 +28,8 @@ export function Courses() {
           </button>); })}
         {!!past?.length && <><Button kind="ghost" icon={ArchiveIcon} onClick={() => setOld(!old)}>{t('courses.archived', { n: past.length })}</Button>
           {old && past.map((c) => <div key={c.id} className="item"><span>{c.name}</span><Button kind="ghost" onClick={() => void app.a.study.updateCourse(c.id, { archived: 0 })}>{t('course.unarchive')}</Button></div>)}</>}
+        {!!gone?.length && <><Button kind="ghost" icon={TrashIcon} onClick={() => setBin(!bin)}>{t('courses.removed', { n: gone.length })}</Button>
+          {bin && gone.map((c) => <div key={c.id} className="item"><span>{c.name}</span><Button kind="ghost" onClick={() => void app.a.study.restoreCourse(c.id)}>{t('restore')}</Button></div>)}</>}
       </div>
       {make && <CourseSheet onClose={() => setMake(false)} onDone={(id) => open({ name: 'course', id })} />}
     </main>
@@ -42,22 +44,23 @@ function StudyButton({ course, topic }: { course: string; topic?: string }) {
 }
 
 export function Course({ id }: { id: string }) {
-  const d = useLive(async () => { const c = await app.a.study.course(id); if (!c || c.deleted_at) return null; return { c, topics: await app.a.study.topics(id), plan: await app.a.study.plan(id) }; }, [id]);
-  const [edit, setEdit] = useState(false), [order, setOrder] = useState<TopicCard[] | null>(null), [name, setName] = useState('');
+  const d = useLive(async () => { const c = await app.a.study.course(id); if (!c || c.deleted_at) return null; return { c, topics: await app.a.study.topics(id), plan: await app.a.study.plan(id), gone: await app.a.study.removedTopics(id) }; }, [id]);
+  const [edit, setEdit] = useState(false), [order, setOrder] = useState<TopicCard[] | null>(null), [name, setName] = useState(''), [bin, setBin] = useState(false);
+  const settle = () => { if (order) void app.a.study.orderTopics(order.map((x) => x.id)); setOrder(null); };
   useHeader(d ? d.c.color : undefined);
-  useBack(!!order, () => setOrder(null));
+  useBack(!!order, settle);
   const drag = useRef<{ i: number; y: number } | null>(null), box = useRef<HTMLOListElement>(null);
   if (d === undefined) return <main className="screen over"><Top onBack={close} /></main>;
   if (d === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('course.gone')}</p></div></main>;
-  const { c, topics, plan } = d, solid = topics.filter((x) => x.state === 'solid').length, list = order ?? topics;
+  const { c, topics, plan, gone } = d, solid = topics.filter((x) => x.state === 'solid').length, list = order ?? topics;
   const move = (from: number, to: number) => { if (to < 0 || to >= list.length || from === to) return; const x = [...list]; x.splice(to, 0, x.splice(from, 1)[0]!); setOrder(x); };
   const add = () => { const names = name.split('\n').filter((x) => x.trim()); if (!names.length) return; setName(''); void app.a.study.addTopics(id, names); };
   return (
     <main className="screen over" style={lineStyle(c.color)}>
       <div className="scroll flat">
         <header className="chead">
-          <Top onBack={() => (order ? setOrder(null) : close())}>
-            {order ? <Button kind="ghost" icon={CheckIcon} onClick={() => { void app.a.study.orderTopics(order.map((x) => x.id)); setOrder(null); }}>{t('done')}</Button> : <>
+          <Top onBack={() => (order ? settle() : close())}>
+            {order ? <Button kind="ghost" icon={CheckIcon} onClick={settle}>{t('done')}</Button> : <>
               {topics.length > 1 && <IconButton icon={ArrowsDownUpIcon} label={t('topic.order')} onClick={() => setOrder(topics)} />}
               <IconButton icon={PencilSimpleIcon} label={t('course.edit')} onClick={() => setEdit(true)} /></>}
           </Top>
@@ -78,6 +81,7 @@ export function Course({ id }: { id: string }) {
         {!order && <div className="pad">
           {!topics.length && <p className="p">{t('course.topicsEmpty')}</p>}
           <form className="add-row" onSubmit={(e) => { e.preventDefault(); add(); }}><input className="input" value={name} placeholder={t('topic.new')} aria-label={t('topic.new')} autoCapitalize="sentences" enterKeyHint="done" onChange={(e) => setName(e.target.value)} /><IconButton icon={PlusIcon} label={t('add')} type="submit" disabled={!name.trim()} /></form>
+          {gone.length > 0 && <><Button kind="ghost" icon={TrashIcon} onClick={() => setBin(!bin)}>{t('topics.removed', { n: gone.length })}</Button>{bin && gone.map((x) => <div key={x.id} className="item"><span>{x.name}</span><Button kind="ghost" onClick={() => void app.a.study.restoreTopic(x.id)}>{t('restore')}</Button></div>)}</>}
         </div>}
       </div>
       {edit && <CourseSheet course={c} onClose={() => setEdit(false)} />}

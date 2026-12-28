@@ -30,7 +30,7 @@ async function boot() {
   if (copy) await app.a.setSetting('backup_before', copy);
   // Testo di una modifica interrotta di colpo: torna nella sua nota, e la versione di prima resta nella cronologia.
   const left = await app.a.setting<EditDraft | null>('draft_edit', null);
-  if (left) { const n = await app.a.note(left.id); if (n && !n.deleted_at && n.body !== left.body && n.updated_at <= left.at) await app.a.updateNote(left.id, { body: left.body }); await app.a.setSetting('draft_edit', null); }
+  if (left) { await app.a.saveEdit(left.id, left.was, left.next); await app.a.setSetting('draft_edit', null); }
   app.ai = new Ai(app.a, connect);
   app.mean = new Meaning(app.a);
   app.sync = new Sync(app.a, app.p.files, remote);

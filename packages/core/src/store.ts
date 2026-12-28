@@ -275,7 +275,7 @@ export class Store {
 
   async history(noteId: string, limit = 200): Promise<ChangeEvent[]> {
     return (await this.db.query<RawEvent>(
-      `SELECT * FROM events WHERE note_id = ?1 OR (entity = 'links' AND entity_id IN (SELECT id FROM links WHERE to_id = ?1)) ORDER BY hlc DESC LIMIT ?2`,
+      `SELECT * FROM events WHERE (note_id = ?1 AND entity <> 'reviews') OR (entity = 'links' AND entity_id IN (SELECT id FROM links WHERE to_id = ?1)) ORDER BY hlc DESC LIMIT ?2`,
       [noteId, limit])).map(parseEvent);
   }
   /** Annulla una modifica creando una nuova modifica inversa: la cronologia non si riscrive. */

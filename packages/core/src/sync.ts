@@ -16,9 +16,12 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const REF = '$grande';
 const HIDDEN = `(n.private = 1 OR EXISTS (SELECT 1 FROM categories c WHERE c.id = n.category_id AND c.private = 1))`;
 
-/** Una categoria privata, e i corsi nati da lei con i loro argomenti, non lasciano il telefono. */
+/** Non lasciano il telefono: una categoria privata, i corsi nati da lei con i loro argomenti, e gli argomenti che contengono solo note private o ne portano il titolo. */
 const HIDDEN_NAMES = `(e.entity = 'categories' AND EXISTS (SELECT 1 FROM categories c WHERE c.id = e.entity_id AND c.private = 1))
-  OR (e.entity IN ('courses','topics') AND EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE c.private = 1 AND k.id IN (e.entity_id, (SELECT course_id FROM topics t WHERE t.id = e.entity_id))))`;
+  OR (e.entity IN ('courses','topics') AND EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE c.private = 1 AND k.id IN (e.entity_id, (SELECT course_id FROM topics t WHERE t.id = e.entity_id))))
+  OR (e.entity = 'topics' AND EXISTS (SELECT 1 FROM topic_notes x JOIN notes n ON n.id = x.note_id JOIN topics t ON t.id = x.topic_id WHERE x.topic_id = e.entity_id AND ${HIDDEN}
+    AND (instr(coalesce(n.title, '') || char(10) || n.body, coalesce(json_extract(e.patch, '$.name'), t.name)) > 0
+      OR NOT EXISTS (SELECT 1 FROM topic_notes y JOIN notes v ON v.id = y.note_id LEFT JOIN categories k ON k.id = v.category_id WHERE y.topic_id = x.topic_id AND y.deleted_at IS NULL AND v.private = 0 AND coalesce(k.private, 0) = 0))))`;
 
 /** Collegamento con il server personale. Non decide nulla sul contenuto: l'unione la fa sempre `Store.applyRemote`. */
 export class Remote {
@@ -82,7 +85,7 @@ export class Sync {
   }
 
   private async pull(r: Remote, s: SyncState): Promise<void> {
-    const made = new Set<string>();
+    const made = new Set<string>(), study = new Set<string>();
     let any = false;
     for (;;) {
       const p = await r.json<{ events: (ChangeEvent | { [REF]: string })[]; next: number | null }>(`/sync/pull?after=${s.cursor}`);
@@ -92,6 +95,7 @@ export class Sync {
       // Ciò che è nato qui torna indietro identico: si riconosce e si salta.
       for (const e of await this.a.store.applyMany(page)) {
         any = true;
+        if (e.note_id && ['notes', 'topic_notes', 'questions'].includes(e.entity)) study.add(e.note_id);
         if (e.op === 'create' && e.entity === 'notes') made.add(e.entity_id);
         if (e.op === 'create' && e.entity === 'attachments') s.down.push(String(e.patch.sha256));
         if (e.entity === 'derived' && /^[0-9a-f]{64}$/.test(String(e.patch.value ?? ''))) s.down.push(String(e.patch.value));
@@ -104,6 +108,7 @@ export class Sync {
     // Una proposta già valutata non si ripresenta, nemmeno se un agente la rifà.
     const again = await this.a.db.query<{ id: string }>(`SELECT s.id FROM suggestions s WHERE s.status = 'pending' AND s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM suggestions o WHERE o.dedupe = s.dedupe AND o.id <> s.id AND o.deleted_at IS NULL AND (o.status <> 'pending' OR o.id < s.id))`);
     if (again.length) await this.a.store.mutate(again.map((x) => ({ entity: 'suggestions', id: x.id, patch: { deleted_at: this.a.now() } })), { kind: 'system', id: 'device' });
+    if (study.size) await this.a.study.alignAll([...study]);
     await this.a.ensureJobs([...made]);
     await this.a.flushIndex();
   }

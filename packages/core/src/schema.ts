@@ -92,6 +92,8 @@ export const MIGRATIONS: string[][] = [
     `CREATE INDEX mentions_key ON mentions(key)`,
     `CREATE INDEX events_source ON events(source) WHERE source IS NOT NULL`,
     `INSERT OR IGNORE INTO dirty(note_id) SELECT id FROM notes`,
+    // La 0.2.0 scartava corsi e domande arrivati da un altro telefono già aggiornato: si rilegge il registro dall'inizio. Ciò che c'è si riconosce e si salta.
+    `UPDATE settings SET value = json_set(value, '$.cursor', 0) WHERE key = 'sync_state' AND json_valid(value)`,
   ],
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;

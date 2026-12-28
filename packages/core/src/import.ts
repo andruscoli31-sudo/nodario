@@ -90,7 +90,9 @@ export async function planImport(a: Archive, files: { name: string; source: Sour
     for (const m of masked.matchAll(/!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]|!\[[^\]\n]*\]\(<?([^)>\n]+?)>?(?:\s+"[^"]*")?\)/g)) {
       let p = (m[1] ?? m[2]!).trim();
       try { p = decodeURIComponent(p); } catch { /* resta com'è */ }
-      const near = new URL(p.replace(/[?#].*$/, ''), `https://x/${dir(f.path).split('/').map(encodeURIComponent).join('/')}`), full = near.hostname === 'x' ? decodeURIComponent(near.pathname.slice(1)) : '';
+      // Un nome che non si riesce a leggere vale come immagine mancante: non deve fermare le altre note.
+      let full = '';
+      try { const near = new URL(p.replace(/[?#].*$/, ''), `https://x/${dir(f.path).split('/').map(encodeURIComponent).join('/')}`); if (near.hostname === 'x') full = decodeURIComponent(near.pathname.slice(1)); } catch { /* si cerca solo per nome */ }
       const hit = found.has(full) ? full : /^https?:/i.test(p) ? undefined : byName.get(base(p).toLowerCase());
       if (hit) images.add(hit);
     }

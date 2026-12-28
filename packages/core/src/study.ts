@@ -46,7 +46,8 @@ export function replay(id: string, votes: { rating: number; at: number }[]): Mem
 }
 /** Quando tornerebbe la domanda con ciascuno dei quattro voti. */
 export function preview(m: Memory | null, now: number): Record<Vote, number> {
-  const c = toCard(m, now), at = new Date(now);
+  // Se l'orologio del telefono è tornato indietro, l'ultimo voto sembra nel futuro: si parte da lì.
+  const c = toCard(m, now), at = new Date(Math.max(now, m?.last_at ?? now));
   return Object.fromEntries(([1, 2, 3, 4] as const).map((v) => [v, F.next(c, at, v as Grade).card.due.getTime()])) as Record<Vote, number>;
 }
 /** Probabilità di ricordare adesso, da 0 a 1. */
@@ -96,7 +97,11 @@ export class Study {
   }
   updateCourse(id: string, patch: { name?: string; goal?: string | null; color?: string; icon?: string; category_id?: string | null; archived?: 0 | 1 }) { return this.a.store.mutate([{ entity: 'courses', id, patch }]); }
   /** Il corso si toglie, le note e le domande restano: rimettendolo tutto torna com'era. */
-  removeCourse(id: string) { return this.a.store.mutate([{ entity: 'courses', id, patch: { deleted_at: this.now } }]); }
+  async removeCourse(id: string): Promise<void> {
+    const topics = await this.db.query<{ id: string }>(`SELECT id FROM topics WHERE course_id = ? AND deleted_at IS NULL`, [id]);
+    await this.a.store.mutate([{ entity: 'courses', id, patch: { deleted_at: this.now } }]);
+    for (const x of topics) await this.settle(x.id);
+  }
   restoreCourse(id: string) { return this.a.store.mutate([{ entity: 'courses', id, patch: { deleted_at: null } }]); }
   course(id: string) { return this.a.store.get<Course>('courses', id); }
   topic(id: string) { return this.a.store.get<Topic>('topics', id); }
@@ -105,7 +110,14 @@ export class Study {
     return this.a.store.mutate(names.map((n) => n.trim()).filter(Boolean).map((name, i): Change => ({ entity: 'topics', patch: { course_id: courseId, name, position: pos + 1 + i } })));
   }
   renameTopic(id: string, name: string) { return this.a.store.mutate([{ entity: 'topics', id, patch: { name: name.trim() } }]); }
-  removeTopic(id: string) { return this.a.store.mutate([{ entity: 'topics', id, patch: { deleted_at: this.now } }]); }
+  async removeTopic(id: string): Promise<void> { await this.a.store.mutate([{ entity: 'topics', id, patch: { deleted_at: this.now } }]); await this.settle(id); }
+  /** Corsi e argomenti eliminati, i più recenti prima. Si possono sempre riprendere. */
+  removedCourses(): Promise<Course[]> { return this.db.query(`SELECT * FROM courses WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`); }
+  removedTopics(courseId: string): Promise<Topic[]> { return this.db.query(`SELECT * FROM topics WHERE course_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC`, [courseId]); }
+  /** Un argomento non c'è più: le domande delle note che stanno anche altrove passano là, le altre aspettano. */
+  private async settle(topicId: string): Promise<void> {
+    for (const x of await this.db.query<{ note_id: string }>(`SELECT DISTINCT note_id FROM questions WHERE topic_id = ? AND deleted_at IS NULL`, [topicId])) await this.align(x.note_id);
+  }
   restoreTopic(id: string) { return this.a.store.mutate([{ entity: 'topics', id, patch: { deleted_at: null } }]); }
   orderTopics(ids: string[]) { return this.a.store.mutate(ids.map((id, position): Change => ({ entity: 'topics', id, patch: { position } }))); }
 
@@ -135,31 +147,29 @@ export class Study {
   }
 
   // ---------- note negli argomenti
-  topicsOf(noteId: string): Promise<{ id: string; name: string; course_id: string; course: string; color: string }[]> {
-    return this.db.query(`SELECT t.id, t.name, c.id AS course_id, c.name AS course, c.color FROM topic_notes x JOIN topics t ON t.id = x.topic_id JOIN courses c ON c.id = t.course_id
-      WHERE x.note_id = ? AND x.deleted_at IS NULL AND t.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY x.created_at`, [noteId]);
+  topicsOf(noteId: string): Promise<{ id: string; name: string; course_id: string; course: string; color: string; archived: 0 | 1 }[]> {
+    return this.db.query(`SELECT t.id, t.name, c.id AS course_id, c.name AS course, c.color, c.archived FROM topic_notes x JOIN topics t ON t.id = x.topic_id JOIN courses c ON c.id = t.course_id
+      WHERE x.note_id = ? AND x.deleted_at IS NULL AND t.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY c.archived, x.created_at, x.id`, [noteId]);
   }
   async topicNotes(topicId: string): Promise<Card[]> {
     const r = await this.db.query<{ id: string }>(`SELECT x.note_id AS id FROM topic_notes x JOIN notes n ON n.id = x.note_id WHERE x.topic_id = ? AND x.deleted_at IS NULL AND n.deleted_at IS NULL AND n.pending = 0 ORDER BY x.position, x.created_at, x.id`, [topicId]);
     return this.a.cards(r.map((x) => x.id));
   }
   /** Mette le note in un argomento. Da qui le loro righe `domanda :: risposta` diventano domande. */
-  async putNotes(topicId: string, noteIds: string[], source?: string): Promise<void> {
+  putNotes(topicId: string, noteIds: string[], source?: string): Promise<void> { return this.a.serial(() => this.put(topicId, noteIds, source)); }
+  private async put(topicId: string, noteIds: string[], source?: string): Promise<void> {
     const pos = (await this.db.query<{ p: number | null }>(`SELECT max(position) AS p FROM topic_notes WHERE topic_id = ?`, [topicId]))[0]?.p ?? -1;
     const changes: Change[] = [];
     for (const [i, note] of noteIds.entries()) {
       const id = `tn-${topicId}-${note}`, old = await this.a.store.get<{ deleted_at: number | null }>('topic_notes', id);
       if (old) { if (old.deleted_at) changes.push({ entity: 'topic_notes', id, patch: { deleted_at: null } }); } else changes.push({ entity: 'topic_notes', id, create: true, patch: { topic_id: topicId, note_id: note, position: pos + 1 + i } });
-      const homes = new Set((await this.topicsOf(note)).map((t) => t.id));
-      // Domande rimaste senza un argomento vivo: seguono la nota in quello nuovo.
-      for (const q of await this.db.query<{ id: string; topic_id: string | null }>(`SELECT id, topic_id FROM questions WHERE note_id = ? AND deleted_at IS NULL`, [note])) if (!q.topic_id || (!homes.has(q.topic_id) && q.topic_id !== topicId)) changes.push({ entity: 'questions', id: q.id, patch: { topic_id: topicId } });
       const n = await this.a.note(note);
       if (n) changes.push(...(await this.fromText(note, n.body, JSON.parse(n.blocks) as Block[], topicId)));
     }
     if (changes.length) await this.a.store.mutate(changes, { kind: 'user', id: 'me', source });
   }
-  /** La nota esce dall'argomento; le sue domande aspettano, con la loro storia, che ci torni. */
-  takeNote(topicId: string, noteId: string) { return this.a.store.mutate([{ entity: 'topic_notes', id: `tn-${topicId}-${noteId}`, patch: { deleted_at: this.now } }]); }
+  /** La nota esce dall'argomento; le sue domande passano in un altro in cui sta, o aspettano, con la loro storia, che ci torni. */
+  async takeNote(topicId: string, noteId: string): Promise<void> { await this.a.store.mutate([{ entity: 'topic_notes', id: `tn-${topicId}-${noteId}`, patch: { deleted_at: this.now } }]); await this.align(noteId); }
 
   // ---------- domande
   /**
@@ -167,7 +177,11 @@ export class Study {
    * quelle legate a un passaggio si segnano da controllare se quel passaggio non c'è più com'era.
    */
   async fromText(noteId: string, body: string, blocks: Block[], topicId?: string): Promise<Change[]> {
-    const topic = topicId ?? (await this.topicsOf(noteId))[0]?.id;
+    // I posti dove la nota si studia davvero; quelli dei corsi archiviati contano solo se non ce ne sono altri.
+    const all_ = await this.topicsOf(noteId), active = all_.filter((t) => !t.archived), homes = new Set((active.length || topicId ? active : all_).map((t) => t.id));
+    if (topicId) homes.add(topicId);
+    const topic = topicId ?? [...homes][0];
+    const moved = (q: Question): Record<string, SqlValue> => (topic && !homes.has(q.topic_id ?? '') ? { topic_id: topic } : {});
     const all = await this.db.query<Question>(`SELECT * FROM questions WHERE note_id = ?`, [noteId]), have = new Map(all.map((q) => [q.id, q]));
     const out: Change[] = [], seen = new Set<string>();
     if (topic) {
@@ -178,10 +192,11 @@ export class Study {
         const id = `q-${noteId}-${block.id}`, old = have.get(id);
         seen.add(id);
         if (!old) out.push({ entity: 'questions', id, create: true, patch: { note_id: noteId, topic_id: topic, kind: 'open', prompt: q.prompt, answer: q.answer, origin: 'inline', block: block.id, suspended: 0 } });
-        else if (old.deleted_at || old.prompt !== q.prompt || old.answer !== q.answer) out.push({ entity: 'questions', id, patch: { prompt: q.prompt, answer: q.answer, deleted_at: null } });
+        else if (old.deleted_at || old.prompt !== q.prompt || old.answer !== q.answer || moved(old).topic_id) out.push({ entity: 'questions', id, patch: { prompt: q.prompt, answer: q.answer, deleted_at: null, ...moved(old) } });
       }
       for (const q of all) if (q.origin === 'inline' && !q.deleted_at && !seen.has(q.id)) out.push({ entity: 'questions', id: q.id, patch: { deleted_at: this.now } });
     }
+    for (const q of all) if (q.origin === 'manual' && !q.deleted_at && moved(q).topic_id) out.push({ entity: 'questions', id: q.id, patch: moved(q) });
     for (const q of all) if (q.origin === 'manual' && !q.deleted_at && q.anchor) {
       const { state } = resolveAnchor(body, blocks, JSON.parse(q.anchor) as Anchor), stale = state === 'changed' || state === 'lost' ? state : null;
       if (stale !== q.stale) out.push({ entity: 'questions', id: q.id, patch: { stale } });
@@ -189,11 +204,18 @@ export class Study {
     return out;
   }
   /** Riallinea le domande al testo attuale, per esempio dopo un annullamento. */
-  async align(noteId: string): Promise<void> {
-    const n = await this.a.note(noteId);
-    if (!n) return;
-    const c = await this.fromText(noteId, n.body, JSON.parse(n.blocks) as Block[]);
-    if (c.length) await this.a.store.mutate(c, { kind: 'system', id: 'device' });
+  align(noteId: string): Promise<void> {
+    return this.a.serial(async () => {
+      const n = await this.a.note(noteId);
+      if (!n) return;
+      const c = await this.fromText(noteId, n.body, JSON.parse(n.blocks) as Block[]);
+      if (c.length) await this.a.store.mutate(c, { kind: 'system', id: 'device' });
+    });
+  }
+  /** Dopo un'unione tra telefoni o con un backup: domande e testo sono arrivati da strade diverse e si rimettono d'accordo. */
+  async alignAll(noteIds?: string[]): Promise<void> {
+    const list = await this.db.query<{ id: string }>(`SELECT DISTINCT note_id AS id FROM topic_notes WHERE ${noteIds ? 'note_id IN (SELECT value FROM json_each(?))' : '1'}`, noteIds ? [JSON.stringify(noteIds)] : []);
+    for (const x of list) await this.align(x.id);
   }
   /** Una domanda nasce sempre da una nota e sta in un argomento; se la nota non c'è ancora, ci entra. */
   async addQuestion(q: { note_id: string; topic_id: string; prompt: string; answer: string; range?: [number, number] }): Promise<string> {
@@ -202,7 +224,12 @@ export class Study {
     if (!(await this.topicsOf(q.note_id)).some((t) => t.id === q.topic_id)) await this.putNotes(q.topic_id, [q.note_id]);
     return (await this.a.store.mutate([{ entity: 'questions', patch: { note_id: q.note_id, topic_id: q.topic_id, kind: 'open', prompt: q.prompt.trim(), answer: q.answer.trim(), origin: 'manual', anchor, suspended: 0 } }]))[0]!;
   }
-  updateQuestion(id: string, patch: { prompt?: string; answer?: string; topic_id?: string; suspended?: 0 | 1 }) { return this.a.store.mutate([{ entity: 'questions', id, patch }]); }
+  /** Se cambia argomento, ci entra anche la sua nota: senza, la domanda non si studierebbe più. */
+  async updateQuestion(id: string, patch: { prompt?: string; answer?: string; topic_id?: string; suspended?: 0 | 1 }): Promise<void> {
+    const q = patch.topic_id ? await this.a.store.get<Question>('questions', id) : undefined;
+    if (q && !(await this.topicsOf(q.note_id)).some((t) => t.id === patch.topic_id)) await this.putNotes(patch.topic_id!, [q.note_id]);
+    await this.a.store.mutate([{ entity: 'questions', id, patch }]);
+  }
   removeQuestion(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { deleted_at: this.now } }]); }
   restoreQuestion(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { deleted_at: null } }]); }
   /** «Va bene così»: la domanda si aggancia al passaggio com'è adesso. */
@@ -236,7 +263,8 @@ export class Study {
 
   // ---------- ripasso
   /** Ricalcola la memoria delle domande con voti nuovi, annullati o arrivati da un altro telefono. */
-  async flush(): Promise<void> {
+  flush(): Promise<void> { return this.a.store.exclusive(() => this.refresh()); }
+  private async refresh(): Promise<void> {
     for (;;) {
       const ids = (await this.db.query<{ id: string }>(`SELECT question_id AS id FROM dirty_questions LIMIT 200`)).map((r) => r.id);
       if (!ids.length) return;

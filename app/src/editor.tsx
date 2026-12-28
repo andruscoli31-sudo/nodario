@@ -57,7 +57,9 @@ export function useEditor({ initial, onText, not }: { initial: string; onText: (
     insert: (text, back = 0) => { const el = box.current!; type(el.selectionStart, el.selectionEnd, text); if (back) { const p = el.selectionStart - back; el.setSelectionRange(p, p); } look(); },
     wrap: (mark) => {
       const el = box.current!, [a, b] = [el.selectionStart, el.selectionEnd], s = el.value.slice(a, b), n = mark.length;
-      if (el.value.slice(a - n, a) === mark && el.value.slice(b, b + n) === mark) { type(a - n, b + n, s); el.setSelectionRange(a - n, b - n); return; }
+      // Quanti asterischi ci sono intorno: due sono grassetto, uno corsivo, tre entrambi.
+      const run = mark[0] === '*' ? Math.min(/\**$/.exec(el.value.slice(0, a))![0].length, /^\**/.exec(el.value.slice(b))![0].length) : 0, on = mark[0] === '*' ? (n === 1 ? run === 1 || run > 2 : run > 1) : el.value.slice(a - n, a) === mark && el.value.slice(b, b + n) === mark;
+      if (on) { type(a - n, b + n, s); el.setSelectionRange(a - n, b - n); return; }
       // Gli spazi ai bordi restano fuori: con lo spazio dentro il grassetto non vale.
       const [, l, mid, r] = /^(\s*)([\s\S]*?)(\s*)$/.exec(s)!;
       type(a, b, l! + mark + mid + mark + r);

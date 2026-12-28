@@ -1,7 +1,7 @@
 import { ArrowCounterClockwiseIcon, CaretRightIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
 import { plain, preview, SOON, type Asked, type Vote } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
-import { app, close, open, useLive } from '../app';
+import { app, close, open, say, useLive } from '../app';
 import { t } from '../i18n';
 import { Markdown } from '../Markdown';
 import { spot, until, useHeader, VOTES } from '../study';
@@ -17,7 +17,10 @@ export function Session({ size, course, topic, ahead }: { size: number; course?:
   const started = useRef(Date.now()), field = useRef<HTMLTextAreaElement>(null), busy = useRef(false), sheet = useRef<HTMLDivElement>(null);
   const load = async (n: number, o: { ahead?: boolean } = { ahead }) => { const l = await app.a.study.session(n, { course, topic, ...o }); setLog([]); setCount(0); setTotal(l.length); setQueue(l.map((q) => ({ q, again: false }))); setOpen(false); started.current = Date.now(); };
   useEffect(() => { void load(size); }, []);
-  const step = queue?.[0], q = step?.q;
+  const step = queue?.[0];
+  // Se intanto la nota è stata corretta, si vede subito il testo nuovo.
+  const now_ = useLive(async () => (step ? await app.a.study.question(step.q.id) : undefined), [step?.q.id]);
+  const q = step && now_?.id === step.q.id ? { ...now_, color: now_.color || step.q.color, topic: now_.topic || step.q.topic, memory: step.q.memory } : step?.q;
   useHeader(q ? q.color : queue ? 'done' : undefined, q ? undefined : '#fff');
   const show = () => { setWrote(field.current?.value.trim() ?? ''); field.current?.blur(); setOpen(true); };
   useEffect(() => { if (open_) sheet.current?.focus({ preventScroll: true }); }, [open_]);
@@ -25,12 +28,14 @@ export function Session({ size, course, topic, ahead }: { size: number; course?:
     if (busy.current || !queue || !step) return;
     busy.current = true;
     app.p.haptic('light');
+    try {
     const now = Date.now(), { review, memory } = await app.a.study.grade(step.q, rating, { answer: wrote, ms: Math.min(now - started.current, 600_000), mode: ahead ? 'ahead' : 'review' });
     const rest = queue.slice(1);
     // Ciò che non si sapeva torna tra poco, ma non subito: qualche domanda più in là, o in fondo.
     if (memory.due - now < SOON) rest.splice(Math.min(rest.length, 4), 0, { q: { ...step.q, memory }, again: true });
     setLog([...log, { step, review, rating, answer: wrote, queue, count }]);
-    setCount(count + (step.again ? 0 : 1)); setQueue(rest); setOpen(false); setWrote(''); setFirst(''); started.current = Date.now(); busy.current = false;
+    setCount(count + (step.again ? 0 : 1)); setQueue(rest); setOpen(false); setWrote(''); setFirst(''); started.current = Date.now();
+    } catch (e) { console.warn('voto', (e as Error).message); say(t('saveError')); } finally { busy.current = false; }
   };
   const undo = async () => {
     const d = log.at(-1);
