@@ -5,7 +5,7 @@ import { inlineQuestions, maskCode, plain } from './markdown.ts';
 import { hardQuestions } from './progress.ts';
 import type { Asked } from './study.ts';
 import { HIDDEN } from './sync.ts';
-import { groupBy, terms } from './text.ts';
+import { firstLine, fold, groupBy, terms } from './text.ts';
 
 /**
  * Che cosa manca a un corso per poterlo studiare. Si calcola sul telefono, senza AI, a ogni apertura: una lacuna colmata sparisce da sola.
@@ -75,9 +75,20 @@ export async function hiddenCourse(a: Archive, id: string): Promise<boolean> {
 }
 /** Argomenti il cui nome direbbe qualcosa di una nota privata: contengono solo note private, o ne portano il titolo o un titoletto. */
 export async function hiddenTopics(a: Archive, courseId: string): Promise<Set<string>> {
-  return new Set((await a.db.query<{ id: string }>(`SELECT DISTINCT t.id FROM topics t JOIN topic_notes x ON x.topic_id = t.id JOIN notes n ON n.id = x.note_id WHERE t.course_id = ? AND ${HIDDEN}
-    AND (lower(trim(coalesce(n.title, ''))) = lower(trim(t.name)) OR instr(lower(n.body) || char(10), '# ' || lower(trim(t.name)) || char(10)) > 0 OR NOT EXISTS (SELECT 1 FROM topic_notes y JOIN notes v ON v.id = y.note_id LEFT JOIN categories k ON k.id = v.category_id
-      WHERE y.topic_id = t.id AND y.deleted_at IS NULL AND v.deleted_at IS NULL AND v.private = 0 AND coalesce(k.private, 0) = 0))`, [courseId])).map((r) => r.id));
+  const rows = await a.db.query<{ topic: string; name: string; title: string | null; body: string; given: string | null; open: number }>(`SELECT t.id AS topic, t.name, n.title, n.body,
+      (SELECT json_group_array(d.value) FROM derived d WHERE d.note_id = n.id AND d.kind IN ('title','page_title')) AS given,
+      EXISTS (SELECT 1 FROM topic_notes y JOIN notes v ON v.id = y.note_id LEFT JOIN categories k ON k.id = v.category_id
+        WHERE y.topic_id = t.id AND y.deleted_at IS NULL AND v.deleted_at IS NULL AND v.private = 0 AND coalesce(k.private, 0) = 0) AS open
+    FROM topics t JOIN topic_notes x ON x.topic_id = t.id JOIN notes n ON n.id = x.note_id WHERE t.course_id = ? AND ${HIDDEN}`, [courseId]);
+  const key = (x: string) => fold(plain(x)).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), out = new Set<string>();
+  for (const r of rows) {
+    if (out.has(r.topic)) continue;
+    const name = key(r.name), heads = maskCode(r.body).split('\n').filter((l) => /^\s*#{1,6}\s/.test(l));
+    // Il nome di un argomento nato da una nota è il suo titolo tagliato a 80 caratteri.
+    const said = [r.title ?? '', firstLine(r.body), ...(JSON.parse(r.given ?? '[]') as (string | null)[]).map((x) => x ?? ''), ...heads].flatMap((x) => [key(x), key(x.slice(0, 80)), key(plain(x).slice(0, 80))]);
+    if (!r.open || (name && said.includes(name))) out.add(r.topic);
+  }
+  return out;
 }
 
 export async function gaps(a: Archive, courseId: string): Promise<Gaps> {

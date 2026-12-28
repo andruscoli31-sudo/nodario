@@ -1,5 +1,5 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretRightIcon, CheckIcon, ClipboardTextIcon, CopyIcon, EyeIcon, EyeSlashIcon, LightbulbIcon, LockSimpleIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, PlugsConnectedIcon, QuestionIcon, ShapesIcon, ShareNetworkIcon, SignpostIcon, SparkleIcon, TextboxIcon, TicketIcon, WarningIcon, XIcon, type Icon } from '@phosphor-icons/react';
-import { applyRequest, closeRequest, dropBad, editProposal, fixPrompt, gapped, gaps, gapsOf, groupBy, ignoreGap, importReply, KINDS, markCopied, markFixing, outcome, plain, planRequest, promptOf, proposals, request, requests, saveRequest, setProposals, undoRequest, uuid, waiting, WANT, type Draft, type Gap, type GapKind, type Kind, type Lang3, type Level, type Proposal, type Request, type RequestKind, type TopicState, type Want } from '@nodario/core';
+import { applyRequest, closeRequest, dropBad, editProposal, fixPrompt, gapped, gaps, gapsOf, groupBy, ignoreGap, importReply, KINDS, markCopied, markFixing, outcome, plain, planRequest, promptOf, proposals, request, requests, saveRequest, stuck, setProposals, undoRequest, uuid, waiting, WANT, type Draft, type Gap, type GapKind, type Kind, type Lang3, type Level, type Proposal, type Request, type RequestKind, type TopicState, type Want } from '@nodario/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { aiError } from '../ai';
 import { app, close, open, say, stack, useBack, useLive, type View } from '../app';
@@ -133,6 +133,7 @@ function PasteStep({ r, list, color, auto, onCheck }: { r: Request; list: Propos
     try {
       const got = await importReply(app.a, r.id, text);
       if (got.status === 'none') { say(t('reply.none')); return false; }
+      if (got.status === 'prompt') { say(t('reply.prompt')); return false; }
       if (got.status === 'other') { if (got.other) say(t('reply.other'), t('open'), () => swap({ name: 'request', id: got.other! })); else say(t('reply.unknown')); return false; }
       app.p.haptic('success');
       if (!got.added && got.again) say(t('reply.again')); else say(t('reply.got', { n: got.added }));
@@ -169,12 +170,12 @@ const HandSheet = ({ onClose, onRead }: { onClose: () => void; onRead: (text: st
 // ---------- controllare
 const answerOf = (d: Draft): ReactNode => (d.kind === 'order' ? <ol>{d.extra?.steps?.map((x, i) => <li key={i}>{plain(x)}</li>)}</ol> : d.kind === 'cloze' ? <p>{gapsOf(d.extra?.text ?? '').join(', ')}</p> : <p>{plain(d.answer)}</p>);
 function Prop({ p, onTap, onEdit }: { p: Proposal; onTap: () => void; onEdit: () => void }) {
-  const on = p.status !== 'rejected' && !p.warn.includes('needs'), done = p.status === 'accepted', d = p.draft, name = p.kind === 'question' ? t(`kindq.${d!.kind}`) : t(`prop.${p.kind}`), title = d ? plain(d.kind === 'cloze' ? gapped(d.extra?.text ?? '') : d.prompt) : p.kind === 'explain' ? plain(p.question!.prompt) : p.kind === 'grade' ? plain(p.question!.prompt) : p.title ?? p.text ?? '';
+  const on = p.status !== 'rejected' && !stuck(p), done = p.status === 'accepted', d = p.draft, name = p.kind === 'question' ? t(`kindq.${d!.kind}`) : t(`prop.${p.kind}`), title = d ? plain(d.kind === 'cloze' ? gapped(d.extra?.text ?? '') : d.prompt) : p.kind === 'explain' ? plain(p.question!.prompt) : p.kind === 'grade' ? plain(p.question!.prompt) : p.title ?? p.text ?? '';
   const editable = !done && ['question', 'study_note', 'explain', 'topic'].includes(p.kind);
   return <article className={cx('prop', !on && 'dim')}>
     <header><em className={p.kind === 'study_note' ? 'ai' : undefined}>{name}</em>{p.kind === 'grade' && <em className={`s${(p.score ?? 0) * 2}`}>{p.score === p.before ? t(`score.${p.score}`) : t('grade.from', { a: t(`score.${p.before}`).toLowerCase(), b: t(`score.${p.score}`).toLowerCase() })}</em>}
       {editable && <IconButton icon={PencilSimpleIcon} label={`${t('edit')}: ${title.slice(0, 60)}`} onClick={onEdit} />}
-      {done ? <span className="tick on" role="img" aria-label={t('prop.added')}><CheckIcon size={18} weight="bold" /></span> : <button type="button" className="tap" role="checkbox" aria-checked={on} aria-label={title.slice(0, 80)} disabled={p.warn.includes('needs')} onClick={onTap}><span className={cx('tick', on && 'on')} aria-hidden>{on && <CheckIcon size={18} weight="bold" />}</span></button>}</header>
+      {done ? <span className="tick on" role="img" aria-label={t('prop.added')}><CheckIcon size={18} weight="bold" /></span> : <button type="button" className="tap" role="checkbox" aria-checked={on} aria-label={title.slice(0, 80)} disabled={stuck(p)} onClick={onTap}><span className={cx('tick', on && 'on')} aria-hidden>{on && <CheckIcon size={18} weight="bold" />}</span></button>}</header>
     <h3>{title}</h3>
     {d && answerOf(d)}{d?.kind === 'choice' && <p className="quiet">{t('prop.wrong', { list: d.extra?.wrong?.map(plain).join(', ') ?? '' })}</p>}{d?.extra?.note && <p className="quiet">{plain(d.extra.note)}</p>}
     {p.kind === 'study_note' && <NoteBody body={p.body!} />}
@@ -191,13 +192,13 @@ export const Feedback = ({ f }: { f: NonNullable<Proposal['feedback']> }) => <se
 function CheckStep({ r, list, color, onPaste, onEnd }: { r: Request; list: Proposal[]; color: string; onPaste: () => void; onEnd: () => void }) {
   const [edit, setEdit] = useState<Proposal | null>(null), [busy, setBusy] = useState(false), [seen, setSeen] = useState<string | null>(null), { payload: p } = r;
   const states = useLive(async () => new Map(r.course_id ? (await app.a.study.topics(r.course_id)).map((x) => [x.id, x.state] as const) : []), [r.course_id]) ?? new Map<string, TopicState>();
-  const items = list.filter((x) => x.kind !== 'feedback'), feedback = list.find((x) => x.kind === 'feedback')?.feedback, ready = items.filter((x) => x.status === 'pending' && !x.warn.includes('needs')), twins = items.filter((x) => x.warn.includes('twin')).length, left = p.rounds.filter((x) => x.state !== 'done').length, cut = p.cut !== null && p.cut !== undefined;
+  const items = list.filter((x) => x.kind !== 'feedback'), feedback = list.find((x) => x.kind === 'feedback')?.feedback, ready = items.filter((x) => x.status === 'pending' && !stuck(x)), twins = items.filter((x) => x.warn.includes('twin')).length, left = p.rounds.filter((x) => x.state !== 'done').length, cut = p.cut !== null && p.cut !== undefined;
   const groups = useMemo(() => [...groupBy(items, (x) => x.topic_id ?? '')], [list]);
   // Togliere la nota nuova toglie anche le domande che si appoggiano a lei: tornano con lei.
   const tap = (x: Proposal) => { app.p.haptic('light'); void setProposals(app.a, [x.id], x.status === 'rejected'); };
   const all = (l: Proposal[], on: boolean) => void setProposals(app.a, l.filter((x) => x.status !== 'accepted').map((x) => x.id), on);
   const add = async () => { if (busy) return; setBusy(true); try { const n = await applyRequest(app.a, r.id); if (n) { app.p.haptic('success'); onEnd(); } } catch (e) { console.warn('aggiungi', (e as Error).message); say(t('saveError')); } finally { setBusy(false); } };
-  const fix = async () => { const text = fixPrompt(r); if (await copyText(text)) { await markFixing(app.a, r.id); setSeen(text); say(t('bad.copied')); } };
+  const fix = async () => { try { const text = await fixPrompt(app.a, r); if (await copyText(text)) { await markFixing(app.a, r.id); setSeen(text); say(t('bad.copied')); } } catch { say(t('gap.locked')); } };
   const nothing = !items.length && !p.bad.length && !cut;
   return (
     <main className="screen over" style={lineStyle(color)}>
@@ -229,7 +230,7 @@ function CheckStep({ r, list, color, onPaste, onEnd }: { r: Request; list: Propo
 function Arrival({ r, out, color, course }: { r: Request; out: Awaited<ReturnType<typeof outcome>>; color: string; course?: string }) {
   const [busy, setBusy] = useState(false), n = out.questions || out.notes || out.explained || out.made || out.remarks || out.grades, main = out.questions ? 'questions' : out.notes ? 'notes' : out.explained ? 'whys' : out.made ? 'topics' : out.remarks ? 'remarks' : 'grades', rest = tally({ ...out, ...(main === 'questions' ? { questions: 0 } : main === 'notes' ? { notes: 0 } : main === 'whys' ? { explained: 0 } : main === 'topics' ? { made: 0 } : main === 'remarks' ? { remarks: 0 } : { grades: 0 }) }), left = r.payload.rounds.some((x) => x.state !== 'done') || r.payload.bad.length > 0;
   useBack(true, close);
-  const undo = async () => { if (busy) return; setBusy(true); try { const { kept } = await undoRequest(app.a, r.id); say(t(kept ? 'arrival.kept' : 'arrival.undone', { n: kept }), t('undo'), () => void applyRequest(app.a, r.id)); close(); } catch (e) { console.warn('annulla', (e as Error).message); say(t('saveError')); } finally { setBusy(false); } };
+  const undo = async () => { if (busy) return; setBusy(true); try { const { kept, ids } = await undoRequest(app.a, r.id); say(t(kept ? 'arrival.kept' : 'arrival.undone', { n: kept }), t('undo'), () => void applyRequest(app.a, r.id, ids)); close(); } catch (e) { console.warn('annulla', (e as Error).message); say(t('saveError')); } finally { setBusy(false); } };
   return (
     <main className="screen over arrival" style={lineStyle(color)}>
       <header className="top"><IconButton icon={XIcon} label={t('close')} onClick={close} /><h1><small>{course}</small></h1></header>
@@ -246,14 +247,16 @@ function Arrival({ r, out, color, course }: { r: Request; out: Awaited<ReturnTyp
 /** «Spiegalo tu»: si spiega con parole proprie, l'AI dice che cosa manca. Il testo resta mentre si scrive. */
 export function Explain({ topic }: { topic: string }) {
   const key = `explain:${topic}`, d = useLive(async () => { const x = await app.a.study.topic(topic), c = x && await app.a.study.course(x.course_id); return x && c ? { x, c, half: await app.a.setting<string>(key, ''), past: (await Promise.all((await requests(app.a, { kind: 'explain', topic })).map(async (r) => ({ r, f: (await proposals(app.a, r.id)).find((p) => p.kind === 'feedback')?.feedback })))).filter((y) => y.f) } : null; }, [topic]);
-  const box = useRef<HTMLTextAreaElement>(null), [n, setN] = useState<number | null>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const box = useRef<HTMLTextAreaElement>(null), [n, setN] = useState<number | null>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined), typed = useRef<string | null>(null);
   useHeader(d ? d.c.color : undefined);
+  // Uscendo in qualunque modo si salva ciò che è scritto. Quando il campo non c'è più non si tocca nulla.
+  useEffect(() => () => { clearTimeout(timer.current); if (typed.current !== null) void app.a.setSetting(key, typed.current); }, []);
   if (!d) return <main className="screen over"><Top onBack={close} /></main>;
-  const size = n ?? (d.half ?? '').trim().length, keep = () => { clearTimeout(timer.current); void app.a.setSetting(key, box.current?.value ?? ''); };
+  const size = n ?? (d.half ?? '').trim().length, keep = () => { clearTimeout(timer.current); const text = typed.current; typed.current = null; if (text !== null) void app.a.setSetting(key, text); };
   return (
     <main className="screen over" style={lineStyle(d.c.color)}>
       <div className="scroll flat"><header className="chead small"><Top onBack={() => { keep(); close(); }} title={<small>{d.x.name}</small>} /><h1>{t('explain')}</h1><p>{t('explain.text')}</p></header>
-        <div className="pad"><textarea ref={box} className="input tale" defaultValue={d.half ?? ''} aria-label={t('explain')} placeholder={t('explain.ph', { name: d.x.name })} autoCapitalize="sentences" onChange={(e) => { setN(e.target.value.trim().length); clearTimeout(timer.current); timer.current = setTimeout(keep, 500); }} onBlur={keep} />
+        <div className="pad"><textarea ref={box} className="input tale" defaultValue={d.half ?? ''} aria-label={t('explain')} placeholder={t('explain.ph', { name: d.x.name })} autoCapitalize="sentences" onChange={(e) => { typed.current = e.target.value; setN(e.target.value.trim().length); clearTimeout(timer.current); timer.current = setTimeout(keep, 500); }} onBlur={keep} />
           {d.past.length > 0 && <><h2 className="sec-h">{t('explain.past')}</h2>{d.past.slice(0, 5).map(({ r, f }) => <details key={r.id} className="card"><summary>{ago(r.created_at)}</summary><Feedback f={f!} /><p className="quiet">{r.payload.text}</p></details>)}</>}</div></div>
       <div className="footbar"><Button className="main" disabled={size < 40} onClick={() => { const text = box.current!.value.trim(); keep(); swap({ name: 'fill', kind: 'explain', course: d.c.id, topic, text }); }}>{t(size < 40 ? 'explain.short' : 'explain.go')}</Button></div>
     </main>

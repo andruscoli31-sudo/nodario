@@ -10,7 +10,7 @@ let n = 0; const wait = new Map(); ws.onmessage = (m) => { const d = JSON.parse(
 /** Esegue una funzione dentro l'app e ne restituisce il risultato. */
 const inside = async (fn, arg, ms = 60_000) => {
   const id = ++n, answer = new Promise((ok, no) => { wait.set(id, ok); setTimeout(() => no(new Error('tempo scaduto')), ms); });
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${fn})(${JSON.stringify(arg ?? null)})`, awaitPromise: true, returnByValue: true } }));
+  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${fn})(${JSON.stringify(arg ?? null)})`, awaitPromise: true, returnByValue: true, userGesture: true } }));
   const r = (await answer).result; if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'errore'); return r.result.value;
 };
 let bad = 0;

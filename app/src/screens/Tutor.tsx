@@ -14,11 +14,13 @@ export function Tutor({ topic }: { topic: string }) {
   useHeader(d ? d.c.color : undefined);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [talk, busy]);
   if (!d) return <main className="screen over"><Top onBack={close} /></main>;
-  const send = async (text: string) => {
+  const send = async (text: string, typed = false) => {
     if (!text.trim() || busy) return;
     const next = [...talk, { me: true, text: text.trim() }];
     setTalk(next); setBusy(true);
-    try { const said = await app.ai.tutor(topic, next, langCode()); setTalk([...next, { me: false, text: said }]); if (box.current) box.current.value = ''; } catch (e) { setTalk(talk); say(aiError(e)); } finally { setBusy(false); }
+    // Il campo si svuota subito: ciò che si scrive mentre il tutor risponde non si tocca.
+    if (typed && box.current) box.current.value = '';
+    try { const said = await app.ai.tutor(topic, next, langCode()); setTalk([...next, { me: false, text: said }]); } catch (e) { setTalk(talk); if (typed && box.current && !box.current.value) box.current.value = text; say(aiError(e)); } finally { setBusy(false); }
   };
   return (
     <main className="screen over" style={lineStyle(d.c.color)}>
@@ -30,7 +32,7 @@ export function Tutor({ topic }: { topic: string }) {
         {busy && <div className="said"><p className="busy">{t('tutor.wait')}</p></div>}
         <div ref={end} />
       </div>
-      <form className="footbar" onSubmit={(e) => { e.preventDefault(); void send(box.current!.value); }}><textarea ref={box} className="input" rows={1} aria-label={t('tutor.ph')} placeholder={t('tutor.ph')} autoCapitalize="sentences" /><IconButton type="submit" icon={PaperPlaneRightIcon} label={t('tutor.send')} disabled={busy} /></form>
+      <form className="footbar" onSubmit={(e) => { e.preventDefault(); void send(box.current!.value, true); }}><textarea ref={box} className="input" rows={1} aria-label={t('tutor.ph')} placeholder={t('tutor.ph')} autoCapitalize="sentences" /><IconButton type="submit" icon={PaperPlaneRightIcon} label={t('tutor.send')} disabled={busy} /></form>
     </main>
   );
 }

@@ -3,7 +3,7 @@ import type { Archive, Card } from './archive.ts';
 import { makeAnchor, resolveAnchor, type Anchor, type Block, type Resolved } from './blocks.ts';
 import type { SqlValue, Stmt } from './driver.ts';
 import { uuid } from './ids.ts';
-import { compose, type Draft, type Kind } from './kinds.ts';
+import { compose, type Draft, type Kind, readExtra } from './kinds.ts';
 import { inlineQuestions } from './markdown.ts';
 import type { Change } from './store.ts';
 import { groupBy } from './text.ts';
@@ -235,15 +235,15 @@ export class Study {
   }
   /** Se cambia argomento, ci entra anche la sua nota: senza, la domanda non si studierebbe più. */
   async updateQuestion(id: string, patch: { draft?: Draft; topic_id?: string; suspended?: 0 | 1 }): Promise<void> {
-    const q = patch.topic_id ? await this.a.store.get<Question>('questions', id) : undefined;
-    if (q && !(await this.topicsOf(q.note_id)).some((t) => t.id === patch.topic_id)) await this.putNotes(patch.topic_id!, [q.note_id]);
+    const q = await this.a.store.get<Question>('questions', id);
+    if (q && patch.topic_id && !(await this.topicsOf(q.note_id)).some((t) => t.id === patch.topic_id)) await this.putNotes(patch.topic_id!, [q.note_id]);
     const { draft, ...rest } = patch;
     let c: ReturnType<typeof compose> | undefined;
     if (draft) {
       c = compose(draft);
       if (!c) throw new Error('QUESTION_INCOMPLETE');
     }
-    await this.a.store.mutate([{ entity: 'questions', id, patch: { ...rest, ...c } }]);
+    await this.a.store.mutate([{ entity: 'questions', id, patch: { ...rest, ...c, ...(q?.verify === 2 && c && readExtra(c.extra).note !== readExtra(q.extra).note ? { verify: null } : {}) } }]);
     // Riscrivere una domanda che sfuggiva spesso le dà una nuova possibilità.
     if (draft && ((await this.db.query<{ lapses: number }>(`SELECT lapses FROM memory WHERE question_id = ?`, [id]))[0]?.lapses ?? 0) >= LAPSES) await this.calm(id);
   }

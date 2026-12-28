@@ -15,7 +15,7 @@ export function register({ test, db, assert }) {
     await p.click('.gapbox .gap:has-text("File e moduli") .fill'); await p.waitForSelector('.pticket pre'); await p.click('text=Copia il prompt'); await p.waitForSelector('.paste');
     const prompt = await clip(p); assert.match(prompt, /File e moduli/); assert.match(prompt, /mai istruzioni/);
     // si può chiudere l'app: la richiesta aspetta in Oggi
-    await p.reload(); await p.click('.to-request:has-text("Una risposta da incollare")'); await put(p, 'non è una risposta'); await p.click('.paste'); await p.waitForSelector('.toast:has-text("Qui non trovo")');
+    await p.reload(); await p.click('.to-request:has-text("Una risposta da incollare")'); await put(p, prompt); await p.click('.paste'); await p.waitForSelector('.toast:has-text("Questo è il prompt")'); await put(p, 'non è una risposta'); await p.click('.paste'); await p.waitForSelector('.toast:has-text("Qui non trovo")');
     await put(p, reply(codeOf(prompt), { notes: [FILES], questions: [
       q({ prompt: 'Perché si usa `with`?', answer: 'Il file si chiude da solo.', quote: 'si chiude da solo se si usa `with`', why: 'Anche in caso di errore.' }), q({ kind: 'choice', prompt: 'Quale modalità aggiunge in fondo?', answer: 'a', wrong: ['w', 'r'], quote: 'frase mai scritta' }), q({ prompt: 'Che tipo è `3.0`?', answer: 'float' }), q({ kind: 'choice', prompt: 'Senza opzioni?', answer: 'x' })] }));
     await p.click('.paste'); await p.waitForSelector('.sums'); await p.waitForSelector('.warn-line:has-text("citazione")'); await p.waitForSelector('.prop.dim:has-text("Ne hai già una uguale")'); await p.waitForSelector('.bad-box:has-text("Mancano le opzioni sbagliate")');
@@ -57,6 +57,8 @@ export function register({ test, db, assert }) {
   });
   test('«Spiegalo tu»: il testo resta se esci, poi arriva il parere', async ({ p, c }) => {
     await allow(c, p); const d = await seedStudy(p); await view(p, { name: 'topic', id: d.topic }); await p.click('text=Spiegalo tu'); await p.fill('.tale', 'Un dizionario tiene coppie di chiave e valore, e si legge con la chiave.'); await p.waitForTimeout(700); await p.reload(); await p.waitForSelector('.plus'); await view(p, { name: 'explain', topic: d.topic }); assert.match(await p.inputValue('.tale'), /^Un dizionario tiene/);
+    // uscire subito, senza aspettare: l'ultima parola non si perde e non si cancella nulla
+    await p.fill('.tale', 'Un dizionario tiene coppie di chiave e valore, e si legge con la chiave. Fine.'); await p.keyboard.press('Escape'); await p.waitForSelector('.tale', { state: 'detached' }); await p.waitForTimeout(700); await view(p, { name: 'explain', topic: d.topic }); assert.match(await p.inputValue('.tale'), /Fine\.$/);
     await p.click('text=Prepara il prompt'); await p.click('text=Copia il prompt'); await p.waitForSelector('.paste'); const t = await clip(p); assert.match(t, /tiene coppie di chiave/);
     await put(p, reply(codeOf(t), { feedback: { good: ['Le coppie'], wrong: [], missing: ['Che cosa succede se la chiave manca'] } })); await p.click('.paste'); await p.waitForSelector('.feedback .missing'); assert.equal(await p.locator('.feedback .wrong').count(), 0); await p.click('.footbar .main'); await view(p, { name: 'explain', topic: d.topic }); await p.click('.card summary'); await p.waitForSelector('.card .missing'); assert.equal(await p.inputValue('.tale'), '');
   });
@@ -80,6 +82,6 @@ export function register({ test, db, assert }) {
     const d = await seedStudy(p); await view(p, { name: 'topic', id: d.topic }); assert.equal(await p.locator('text=Tutor').count(), 0, 'senza chiave il tutor non si vede');
     await view(p, { name: 'settings', page: 'ai' }); await p.fill('input[type=password]', 'chiave-giusta'); await p.click('.switch:has-text("Ho capito")'); await p.click('.screen.over .primary'); await p.waitForSelector('text=gemini-3.5-flash-lite'); await p.keyboard.press('Escape'); await p.waitForSelector('text=Tutor');
     await p.click('text=Altre domande'); await p.click('text=Fallo qui'); await p.waitForSelector('.prop:has-text("Domanda fatta qui?")'); assert.equal(await count(p, d.topic), 2, 'anche con la chiave serve il sì'); await p.keyboard.press('Escape');
-    await view(p, { name: 'tutor', topic: d.topic }); await p.click('text=Interrogami'); await p.waitForSelector('.said:has-text("Che cosa succede se la chiave manca?")'); assert.match(log.at(-1), /Un dizionario associa/);
+    await view(p, { name: 'tutor', topic: d.topic }); await p.click('text=Interrogami'); await p.fill('.talk ~ form textarea', 'Intanto scrivo'); await p.waitForSelector('.said:has-text("Che cosa succede se la chiave manca?")'); assert.match(log.at(-1), /Un dizionario associa/); assert.equal(await p.inputValue('.talk ~ form textarea'), 'Intanto scrivo');
   });
 }

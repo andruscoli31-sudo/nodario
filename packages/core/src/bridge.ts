@@ -61,14 +61,21 @@ async function pieces(a: Archive, ids: string[]): Promise<Piece[]> {
   }
   return out;
 }
+/** Le risposte che si possono far correggere fuori: né la nota, né l'argomento, né il corso sono privati. */
+async function openReviews(a: Archive, ids: string[]): Promise<{ ok: string[]; hidden: number }> {
+  const rows = await a.db.query<{ id: string; note_id: string; topic: string; course: string }>(`SELECT r.id, q.note_id, t.id AS topic, t.course_id AS course FROM reviews r JOIN questions q ON q.id = r.question_id AND q.deleted_at IS NULL JOIN topics t ON t.id = q.topic_id WHERE r.deleted_at IS NULL AND r.answer IS NOT NULL AND r.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(ids)]);
+  const secret = await hiddenNotes(a, rows.map((r) => r.note_id)), ok: string[] = [];
+  let hidden = 0;
+  for (const [course, l] of groupBy(rows, (r) => r.course)) { const shut = await hiddenCourse(a, course), dark = await hiddenTopics(a, course); for (const r of l) if (shut || dark.has(r.topic) || secret.has(r.note_id)) hidden++; else ok.push(r.id); }
+  return { ok, hidden };
+}
 /** Decide che cosa va in ogni giro. Non scrive nulla: la schermata lo rifà a ogni scelta. */
 export async function planRequest(a: Archive, o: Plan0): Promise<Payload> {
   const out: Payload = { want: o.want, gaps: (o.gaps ?? []).map((g) => g.key), rounds: [], hidden: 0, bad: [], ...(o.topic ? { topic: o.topic } : {}), ...(o.text ? { text: o.text } : {}) };
   const round = (p: Partial<Round>): Round => ({ state: 'todo', topics: [], questions: [], replies: [], ...p });
   if (o.kind === 'grade') {
-    const rows = await a.db.query<{ id: string; note_id: string; topic: string; course: string }>(`SELECT r.id, r.note_id, t.id AS topic, t.course_id AS course FROM reviews r JOIN questions q ON q.id = r.question_id AND q.deleted_at IS NULL JOIN topics t ON t.id = q.topic_id WHERE r.deleted_at IS NULL AND r.answer IS NOT NULL AND r.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(o.reviews ?? [])]);
-    const secret = await hiddenNotes(a, rows.map((r) => r.note_id)), ok: string[] = [];
-    for (const [course, l] of groupBy(rows, (r) => r.course)) { const shut = await hiddenCourse(a, course), dark = await hiddenTopics(a, course); for (const r of l) if (shut || dark.has(r.topic) || secret.has(r.note_id)) out.hidden++; else ok.push(r.id); }
+    const { ok, hidden } = await openReviews(a, o.reviews ?? []);
+    out.hidden = hidden;
     const list = (o.reviews ?? []).filter((id) => ok.includes(id));
     for (let i = 0; i < list.length; i += REPLIES) out.rounds.push(round({ replies: list.slice(i, i + REPLIES).map((review, k) => ({ code: `R${i + k + 1}`, review })) }));
     return out;
@@ -141,16 +148,17 @@ const sample = (w: Words, r: Round, kind: RequestKind, want: Want, id: string, n
 export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'course_id' | 'payload'>, n: number): Promise<string> {
   const { payload: p } = r, round = p.rounds[n]!, w = PROMPTS[p.want.lang] ?? PROMPTS.it, course = r.course_id ? await a.study.course(r.course_id) : undefined, out: string[] = [], tasks: string[] = [];
   const shut = r.course_id ? await hiddenCourse(a, r.course_id) : false, dark = r.course_id ? await hiddenTopics(a, r.course_id) : new Set<string>();
-  if (shut) throw new Error('PRIVATE_COURSE');
+  if (shut || (r.kind === 'explain' && p.topic && dark.has(p.topic))) throw new Error('PRIVATE_COURSE');
   out.push(w.role);
   if (course && r.kind !== 'grade') out.push([`${w.course}: ${course.name}`, course.goal ? `${w.goal}: ${course.goal}` : ''].filter(Boolean).join('\n'));
-  const slices = round.topics.flatMap((t) => t.slices), secret = await hiddenNotes(a, slices.map((s) => s.id)), alive = new Set(await live(a, slices.map((s) => s.id))), texts = await a.texts([...new Set(slices.map((s) => s.id))]), told = new Set<string>();
+  const slices = round.topics.flatMap((t) => t.slices), secret = await hiddenNotes(a, p.rounds.flatMap((x) => x.topics.flatMap((t) => t.slices.map((s) => s.id)))), alive = new Set(await live(a, slices.map((s) => s.id))), texts = await a.texts([...new Set(slices.map((s) => s.id))]), told = new Set<string>();
   out.push(w.data);
   for (const t of round.topics) {
     const x = await a.study.topic(t.id);
     if (!x || x.deleted_at || dark.has(t.id)) continue;
     const l = [`${w.topic} ${t.code}: ${x.name}${t.empty ? ` (${w.empty})` : ''}${t.ask && r.kind === 'gaps' ? `. ${w.ask}: ${t.ask}` : ''}`];
-    if (t.focus?.length) l.push(`${w.focus}: ${t.focus.map((f) => `«${f}»`).join(', ')}.`);
+    // I titoletti possono venire da una nota diventata privata: in quel caso si fa senza.
+    if (t.focus?.length && !p.rounds.some((x) => x.topics.some((y) => y.id === t.id && y.slices.some((s) => secret.has(s.id))))) l.push(`${w.focus}: ${t.focus.map((f) => `«${f}»`).join(', ')}.`);
     if (t.avoid) l.push(`${w.avoid}: ${t.avoid}.`);
     if (r.kind === 'gaps') {
       const have = (await a.study.topicQuestions(t.id)), no = await hiddenNotes(a, have.map((q) => q.note_id)), ok = have.filter((q) => !no.has(q.note_id));
@@ -171,8 +179,8 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
     out.push(...round.questions.flatMap(({ code, id }) => { const q = by.get(id); return q && !no.has(q.note_id) && !dark.has(q.topic_id!) ? [data(`${w.question} ${code}`, `${w.topic}: ${q.topic}\n${w.question}: ${q.prompt}\n${w.expected}: ${q.answer}`)] : []; }));
   }
   if (round.replies.length) {
-    const rows = await a.db.query<{ id: string; note_id: string; prompt: string; answer: string; given: string }>(`SELECT r.id, q.note_id, q.prompt, q.answer, r.answer AS given FROM reviews r JOIN questions q ON q.id = r.question_id WHERE r.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(round.replies.map((x) => x.review))]), no = await hiddenNotes(a, rows.map((x) => x.note_id)), by = new Map(rows.map((x) => [x.id, x]));
-    out.push(...round.replies.flatMap(({ code, review }) => { const x = by.get(review); return x && !no.has(x.note_id) ? [data(code, `${w.question}: ${x.prompt}\n${w.expected}: ${x.answer}\n${w.given}: ${x.given}`)] : []; }));
+    const rows = await a.db.query<{ id: string; note_id: string; prompt: string; answer: string; given: string }>(`SELECT r.id, q.note_id, q.prompt, q.answer, r.answer AS given FROM reviews r JOIN questions q ON q.id = r.question_id WHERE r.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(round.replies.map((x) => x.review))]), ok = new Set((await openReviews(a, rows.map((x) => x.id))).ok), by = new Map(rows.map((x) => [x.id, x]));
+    out.push(...round.replies.flatMap(({ code, review }) => { const x = by.get(review); return x && ok.has(x.id) ? [data(code, `${w.question}: ${x.prompt}\n${w.expected}: ${x.answer}\n${w.given}: ${x.given}`)] : []; }));
   }
   if (r.kind === 'explain' && p.text) out.push(data(w.mine, p.text));
   if (round.invent) tasks.push(w.invent);
@@ -186,11 +194,22 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
   out.push(`${w.out}:\n\`\`\`json\n${sample(w, round, r.kind, p.want, r.id, n)}\n\`\`\`\n${w.outRules.map((x) => `- ${x}`).join('\n')}`);
   return out.join('\n\n');
 }
+/** Vero se una nota, una domanda, una risposta o un argomento della richiesta intanto è diventato privato. */
+async function touchesPrivate(a: Archive, r: Pick<Request, 'id' | 'payload' | 'course_id'>): Promise<boolean> {
+  const { rounds, ids } = r.payload, quiz = rounds.flatMap((x) => x.questions.map((q) => q.id)), marks = rounds.flatMap((x) => x.replies.map((q) => q.review)), topics = rounds.flatMap((x) => x.topics.map((t) => t.id));
+  const made = (await suggestionsOf(a, r.id)).filter((s) => s.kind === 'study_note').map((s) => ids?.[`an-${s.id}`] ?? `an-${s.id}`), asked = (await a.db.query<{ note_id: string; topic_id: string | null }>(`SELECT note_id, topic_id FROM questions WHERE id IN (SELECT value FROM json_each(?))`, [JSON.stringify(quiz)]));
+  if ((await hiddenNotes(a, [...rounds.flatMap((x) => x.topics.flatMap((t) => t.slices.map((s) => s.id))), ...made, ...asked.map((q) => q.note_id)])).size) return true;
+  if (marks.length && (await openReviews(a, marks)).hidden) return true;
+  const dark = r.course_id ? await hiddenTopics(a, r.course_id) : new Set<string>();
+  return [...topics, ...asked.map((q) => q.topic_id ?? '')].some((t) => dark.has(t));
+}
 /** Che cosa rimandare all'AI quando qualche elemento non va, o la risposta si è interrotta. */
-export function fixPrompt(r: Pick<Request, 'id' | 'payload' | 'kind'>): string {
-  const { payload: p } = r, w = PROMPTS[p.want.lang] ?? PROMPTS.it, n = p.bad[0]?.round ?? p.cut ?? 0, out: string[] = [];
-  if (p.bad.length) out.push(w.fix, `${w.fixList}:\n${p.bad.map((b) => `- ${b.section} ${b.n}: ${w.reasons[b.why]}\n${data(`${b.section} ${b.n}`, b.text)}`).join('\n')}`);
-  if (p.cut !== null && p.cut !== undefined) out.push(`${w.fixCut}: «${p.last ?? ''}»`);
+export async function fixPrompt(a: Archive, r: Pick<Request, 'id' | 'payload' | 'kind' | 'course_id'>): Promise<string> {
+  if (r.course_id && await hiddenCourse(a, r.course_id)) throw new Error('PRIVATE_COURSE');
+  const { payload: p } = r, w = PROMPTS[p.want.lang] ?? PROMPTS.it, n = p.bad[0]?.round ?? p.cut ?? 0, bad = p.bad.filter((b) => b.round === n), quiet = await touchesPrivate(a, r), out: string[] = [];
+  // Un elemento può citare una nota diventata privata: allora si dice solo quale rifare. Si corregge un giro per volta.
+  if (bad.length) out.push(w.fix, `${w.fixList}:\n${bad.map((b) => `- ${b.section} ${b.n}: ${w.reasons[b.why]}${quiet ? '' : `\n${data(`${b.section} ${b.n}`, b.text)}`}`).join('\n')}`);
+  if (p.cut === n) out.push(`${w.fixCut}: «${quiet ? '' : p.last ?? ''}»`);
   out.push(`${w.fixAgain}:\n\`\`\`json\n${sample(w, p.rounds[n]!, r.kind, p.want, r.id, n)}\n\`\`\`\n${w.outRules.map((x) => `- ${x}`).join('\n')}`);
   return out.join('\n\n');
 }
@@ -224,7 +243,12 @@ export async function closeRequest(a: Archive, id: string, on = true): Promise<v
 
 type Sug = Omit<Suggestion, 'kind'> & { kind: string };
 const suggestionsOf = (a: Archive, id: string): Promise<Sug[]> => a.db.query<Sug>(`SELECT * FROM suggestions WHERE request_id = ? AND deleted_at IS NULL ORDER BY rid`, [id]);
-export interface Arrived { status: 'ok' | 'none' | 'other'; other?: string; added: number; again: number; bad: number; cut: boolean }
+export interface Arrived { status: 'ok' | 'none' | 'other' | 'prompt'; other?: string; added: number; again: number; bad: number; cut: boolean }
+
+/** L'esempio che sta nel prompt, in tutte le lingue: se si incolla il prompt, o tutta la conversazione, non è materiale. */
+const SAMPLES = new Set(Object.values(PROMPTS).flatMap((w) => Object.values(w.sample)));
+const isSample = (o: Record<string, unknown>, ...keys: string[]): boolean => { const l = keys.flatMap((k) => { const v = o[k]; return Array.isArray(v) ? v : [v]; }).filter((x): x is string => typeof x === 'string' && !!x.trim()); return l.length > 0 && l.every((x) => SAMPLES.has(x.trim())); };
+const TELLS: Record<Raw['section'], string[]> = { topics: ['name'], notes: ['title', 'text'], questions: ['prompt', 'text'], explanations: ['why'], remarks: ['text'], grades: ['good', 'missing'] };
 
 /**
  * Trasforma la risposta incollata in proposte. Nulla entra nel corso: ogni elemento resta in attesa finché la persona non lo approva.
@@ -236,9 +260,12 @@ export async function importReply(a: Archive, id: string, text: string, o: { rou
   const reading = readReply(text);
   if (!reading.found) return none;
   if (reading.request && reading.request !== r0.code) { const other = (await requests(a)).find((r) => r.code === reading.request); return { ...none, status: 'other', ...(other ? { other: other.id } : {}) }; }
+  const own = reading.items.filter((x) => !isSample(x.value, ...TELLS[x.section])), sampled = own.length < reading.items.length || (reading.feedback !== null && isSample(reading.feedback, 'good', 'wrong', 'missing'));
+  if (sampled && reading.feedback && isSample(reading.feedback, 'good', 'wrong', 'missing')) reading.feedback = null;
+  reading.items = own;
   return a.serial(async () => {
     const r = (await request(a, id))!, p = r.payload, actor: Actor = { ...(o.actor ?? { kind: 'ai', id: 'paste' }), source: `ai:${id}` };
-    const said = reading.block !== null && p.rounds[reading.block - 1] ? reading.block - 1 : undefined, at = said ?? o.round ?? Math.max(0, p.rounds.findIndex((x) => x.state === 'copied') >= 0 ? p.rounds.findIndex((x) => x.state === 'copied') : p.rounds.findIndex((x) => x.state !== 'done'));
+    const said = reading.block !== null && p.rounds[reading.block - 1] ? reading.block - 1 : undefined, at = said ?? o.round ?? (p.fixing ? p.bad[0]?.round ?? p.cut ?? undefined : undefined) ?? Math.max(0, p.rounds.findIndex((x) => x.state === 'copied') >= 0 ? p.rounds.findIndex((x) => x.state === 'copied') : p.rounds.findIndex((x) => x.state !== 'done'));
     const old = await suggestionsOf(a, id), have = old.map((s) => ({ ...s, p: JSON.parse(s.payload) as Record<string, unknown> })), changes: Change[] = [], bad: (Bad & { round: number })[] = reading.bad.map((b) => ({ ...b, round: at })), topics = new Map(p.rounds.flatMap((x) => x.topics).map((t) => [t.code.toLowerCase(), t])), notes = new Map<string, { id: string; topic: string }>(), quiz = new Map(p.rounds.flatMap((x) => x.questions).map((q) => [q.code.toLowerCase(), q.id])), replies = new Map(p.rounds.flatMap((x) => x.replies).map((x) => [x.code.toLowerCase(), x.review]));
     for (const t of p.rounds.flatMap((x) => x.topics)) for (const s of t.slices) if (!notes.has(s.code.toLowerCase())) notes.set(s.code.toLowerCase(), { id: s.id, topic: t.id });
     const names = new Map<string, string>();
@@ -313,10 +340,12 @@ export async function importReply(a: Archive, id: string, text: string, o: { rou
     for (const x of items) { const why = await handle(x); if (why) bad.push({ section: x.section, n: x.n, why, text: JSON.stringify(x.value).slice(0, 1200), round: at }); }
     const f = reading.feedback, good = f && { good: fieldList(f, 'good').slice(0, 12), wrong: fieldList(f, 'wrong').slice(0, 12), missing: fieldList(f, 'missing').slice(0, 12) };
     if (good && r.kind === 'explain' && !have.some((s) => s.kind === 'feedback') && good.good.length + good.wrong.length + good.missing.length) { put('feedback', null, { topic: p.topic, ...good }); added--; if (!added) again++; }
+    // Solo l'esempio, o gli stessi elementi che si chiedeva di correggere: negli appunti c'è ancora il prompt.
+    if (sampled && !added && !again && !good && bad.every((b) => p.bad.some((x) => x.text === b.text))) return { ...none, status: 'prompt' };
     if (!added && !again && !bad.length && !good) return none;
-    // Una risposta di correzione prende il posto dell'elenco degli errori di prima.
-    p.bad = [...(p.fixing ? [] : p.bad.filter((b) => b.round !== at)), ...bad].slice(0, 60);
-    p.fixing = false; p.cut = reading.cut ? at : p.cut === at || !p.bad.length ? null : p.cut ?? null; if (last) p.last = q1(last, 120);
+    // Una risposta prende il posto degli errori del suo giro; quelli degli altri giri restano da correggere.
+    p.bad = [...p.bad.filter((b) => b.round !== at), ...bad].slice(0, 60);
+    p.fixing = false; p.cut = reading.cut ? at : p.cut === at ? null : p.cut ?? null; if (last) p.last = q1(last, 120);
     const round = p.rounds[at];
     if (round) { round.state = 'done'; round.arrived = (round.arrived ?? 0) + added; }
     changes.push({ entity: 'requests', id, patch: { payload: JSON.stringify(p), status: 'open' } });
@@ -334,14 +363,17 @@ export interface Proposal {
   topic_id: string | null; topic: string;
   title?: string; body?: string; draft?: Draft; quote?: string; note_id?: string; note_title?: string; why?: string; text?: string;
   question?: Asked; score?: 0 | 0.5 | 1; before?: 0 | 0.5 | 1; answer?: string; good?: string; missing?: string; feedback?: { good: string[]; wrong: string[]; missing: string[] };
-  /** Che cosa guardare prima di dire sì. `lost`: la citazione non è nella nota. `needs`: serve una nota proposta che è stata scartata. */
-  warn: ('twin' | 'close' | 'lost' | 'leak' | 'needs')[];
+  /** Che cosa guardare prima di dire sì. `lost`: la citazione non è nella nota. `needs`: serve una nota proposta che è stata scartata. `gone`: argomento o nota eliminati nel frattempo. */
+  warn: ('twin' | 'close' | 'lost' | 'leak' | 'needs' | 'gone')[];
 }
+/** Così com'è non può entrare: aspetta che torni ciò a cui si appoggia. */
+export const stuck = (p: Pick<Proposal, 'warn'>): boolean => p.warn.includes('needs') || p.warn.includes('gone');
 const SCORE = (rating: number): 0 | 0.5 | 1 => (rating === 1 ? 0 : rating === 2 ? 0.5 : 1);
 export async function proposals(a: Archive, id: string): Promise<Proposal[]> {
   const r = await request(a, id);
   if (!r) return [];
   const list = (await suggestionsOf(a, id)).map((s) => ({ s, p: JSON.parse(s.payload) as Record<string, string> & { topic?: string; note?: string; draft?: Draft; quote?: string } })), names = new Map((r.course_id ? await a.db.query<{ id: string; name: string }>(`SELECT id, name FROM topics WHERE course_id = ?`, [r.course_id]) : []).map((t) => [t.id, t.name]));
+  const missing = new Set((await a.db.query<{ id: string }>(`SELECT id FROM topics WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?)) UNION SELECT id FROM notes WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`, [JSON.stringify([...names.keys()]), JSON.stringify(list.filter((x) => x.s.kind === 'study_note' && x.s.status === 'accepted').map((x) => r.payload.ids?.[`an-${x.s.id}`] ?? `an-${x.s.id}`))])).map((x) => x.id));
   const drafts = new Map(list.filter((x) => x.s.kind === 'study_note').map((x) => [`an-${x.s.id}`, x])), real = [...new Set(list.flatMap((x) => (x.p.note && !String(x.p.note).startsWith('an-') ? [String(x.p.note)] : [])))], bodies = new Map((await a.db.query<{ id: string; body: string }>(`SELECT id, body FROM notes WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`, [JSON.stringify(real)])).map((n) => [n.id, n.body])), titles = new Map((await a.cards(real)).map((c) => [c.id, c.title]));
   const texts = await a.texts(real);
   // Le domande nate da questa stessa richiesta non sono doppioni di se stesse.
@@ -350,6 +382,7 @@ export async function proposals(a: Archive, id: string): Promise<Proposal[]> {
   return list.flatMap(({ s, p }): Proposal[] => {
     const topic_id = p.topic ?? null, base = { id: s.id, status: s.status, topic_id, topic: names.get(topic_id ?? '') ?? '', warn: [] as Proposal['warn'] };
     if (s.kind === 'topic') return [{ ...base, kind: 'topic', title: String(p.name) }];
+    if (s.status !== 'accepted' && ['study_note', 'question'].includes(s.kind) && (missing.has(topic_id ?? '') || (p.note && missing.has(r.payload.ids?.[p.note] ?? p.note)))) base.warn.push('gone');
     if (s.kind === 'study_note') return [{ ...base, kind: 'study_note', title: String(p.title), body: String(p.body) }];
     if (s.kind === 'feedback') return [{ ...base, kind: 'feedback', feedback: p as unknown as Proposal['feedback'] }];
     if (s.kind === 'remark') { const body = bodies.get(String(p.note)); return body === undefined ? [] : [{ ...base, kind: 'remark', text: String(p.text), quote: p.quote, note_id: String(p.note), note_title: titles.get(String(p.note)), warn: p.quote && !findQuote(body, p.quote) ? ['lost'] : [] }]; }
@@ -381,13 +414,13 @@ export async function editProposal(a: Archive, id: string, patch: { draft?: Draf
 // ---------- approvare e tornare indietro
 export interface Outcome { topics: { id: string; name: string; notes: number; questions: number; explained: number }[]; notes: number; questions: number; explained: number; remarks: number; grades: number; made: number; ids: string[] }
 /** Scrive tutto ciò che è rimasto scelto, in un'operazione sola: o entra tutto, o niente. Le scritture sono della persona, che ha detto sì. */
-export function applyRequest(a: Archive, id: string): Promise<number> {
+export function applyRequest(a: Archive, id: string, only?: string[]): Promise<number> {
   return a.serial(async () => {
     const r = await request(a, id);
     if (!r) return 0;
-    const all = await proposals(a, id), go = all.filter((p) => p.status === 'pending' && !p.warn.includes('needs') && p.kind !== 'feedback'), by: Actor = { ...ME, source: `ai:${id}` }, changes: Change[] = [], jobs = [], ids = r.payload.ids ?? {}, now = a.now();
+    const all = await proposals(a, id), go = all.filter((p) => p.status === 'pending' && !stuck(p) && p.kind !== 'feedback' && (!only || only.includes(p.id))), by: Actor = { ...ME, source: `ai:${id}` }, changes: Change[] = [], jobs = [], ids = r.payload.ids ?? {}, now = a.now();
     const have = async <T = Row & { deleted_at: number | null }>(e: Change['entity'], x: string) => a.store.get<T>(e, x), done = (s: string) => changes.push({ entity: 'suggestions', id: s, patch: { status: 'accepted' } });
-    const back = async (entity: 'topics' | 'questions' | 'notes', x: string, patch: Row, same = false): Promise<void> => { changes.push(await have(entity, x) ? { entity, id: x, patch: { ...(same ? {} : patch), deleted_at: null } } : { entity, id: x, create: true, patch }); };
+    const back = async (entity: 'topics' | 'questions' | 'notes', x: string, patch: Row, same = false): Promise<void> => { changes.push(await have(entity, x) ? { entity, id: x, patch: { ...(same ? { title: patch.title! } : patch), deleted_at: null } } : { entity, id: x, create: true, patch }); };
     const course = r.course_id ? await a.study.course(r.course_id) : undefined, places = new Set<string>(), body = new Map<string, { body: string; blocks: Block[] }>();
     let pos = course ? ((await a.db.query<{ p: number | null }>(`SELECT max(position) AS p FROM topics WHERE course_id = ?`, [course.id]))[0]?.p ?? -1) : -1, n = 0;
     const place = async (topic: string, note: string) => {
@@ -450,15 +483,17 @@ export async function outcome(a: Archive, id: string): Promise<Outcome> {
   }
   return out;
 }
+/** Qualcosa che la persona ha fatto su questa nota dopo l'arrivo: etichette, collegamenti, allegati, categoria, puntina, «Va bene». */
+const worked = async (a: Archive, note: string, id: string): Promise<boolean> => (await a.db.query(`SELECT 1 FROM events WHERE (note_id = ? OR (entity = 'links' AND json_extract(patch, '$.to_id') = ?)) AND entity NOT IN ('questions','reviews','topic_notes','suggestions','derived') AND actor_kind = 'user' AND coalesce(source, '') NOT LIKE ? LIMIT 1`, [note, note, `ai:${id}%`])).length > 0;
 /**
  * «Annulla tutto»: ciò che era entrato esce, e le proposte tornano in attesa. Una nota arrivata su cui la persona ha già lavorato resta:
  * il suo testo e le sue domande non si toccano.
  */
-export function undoRequest(a: Archive, id: string): Promise<{ kept: number }> {
+export function undoRequest(a: Archive, id: string): Promise<{ kept: number; ids: string[] }> {
   return a.serial(async () => {
     const r = await request(a, id);
-    if (!r) return { kept: 0 };
-    const list = (await suggestionsOf(a, id)).filter((s) => s.status === 'accepted').map((s) => ({ s, p: JSON.parse(s.payload) as Record<string, string> })), changes: Change[] = [], now = a.now(), out = new Set<string>(), back = (s: string) => changes.push({ entity: 'suggestions', id: s, patch: { status: 'pending' } });
+    if (!r) return { kept: 0, ids: [] };
+    const list = (await suggestionsOf(a, id)).filter((s) => s.status === 'accepted').map((s) => ({ s, p: JSON.parse(s.payload) as Record<string, string> })), changes: Change[] = [], now = a.now(), out = new Set<string>(), undone: string[] = [], back = (s: string) => { undone.push(s); changes.push({ entity: 'suggestions', id: s, patch: { status: 'pending' } }); };
     let kept = 0;
     const drop = async (entity: 'questions' | 'notes' | 'topics' | 'reviews', x: string) => { const row = await a.store.get<{ deleted_at: number | null }>(entity, x); if (row && !row.deleted_at) changes.push({ entity, id: x, patch: { deleted_at: now } }); };
     for (const { s, p } of list.filter((x) => x.s.kind === 'question')) {
@@ -467,16 +502,23 @@ export function undoRequest(a: Archive, id: string): Promise<{ kept: number }> {
       // Se intanto la persona l'aveva corretta, la proposta torna in attesa con le sue parole.
       if (q) changes.push({ entity: 'suggestions', id: s.id, patch: { payload: JSON.stringify({ ...p, draft: { kind: kindOf(q), prompt: q.prompt, answer: q.answer, extra: readExtra(q.extra) } }) } });
     }
+    // Una nota che la persona aveva tolto dall'argomento, e che era rientrata con le domande, ne esce di nuovo.
+    for (const [topic, note] of new Map(list.filter((x) => x.s.kind === 'question' && !String(x.p.note).startsWith('an-')).map((x) => [`${x.p.topic}-${x.p.note}`, [x.p.topic!, x.p.note!] as const])).values()) {
+      const x = `tn-${topic}-${note}`, last = (await a.db.query<{ source: string | null }>(`SELECT source FROM events WHERE entity = 'topic_notes' AND entity_id = ? ORDER BY hlc DESC LIMIT 1`, [x]))[0];
+      const others = (await a.db.query<{ id: string }>(`SELECT id FROM questions WHERE note_id = ? AND topic_id = ? AND deleted_at IS NULL`, [note, topic])).some((q) => !out.has(q.id));
+      if (last?.source === `ai:${id}` && !others) changes.push({ entity: 'topic_notes', id: x, patch: { deleted_at: now } });
+    }
     const left = new Set<string>();
     for (const { s, p } of list.filter((x) => x.s.kind === 'study_note')) {
       const note = r.payload.ids?.[`an-${s.id}`] ?? `an-${s.id}`, n = await a.note(note);
-      const mine = n && (n.body !== p.body || n.title !== p.title || (await a.db.query<{ id: string }>(`SELECT id FROM questions WHERE note_id = ? AND deleted_at IS NULL`, [note])).some((q) => !out.has(q.id)) || (await a.study.topicsOf(note)).some((t) => t.id !== p.topic));
+      const mine = n && (n.body !== p.body || n.title !== p.title || (await a.db.query<{ id: string }>(`SELECT id FROM questions WHERE note_id = ? AND deleted_at IS NULL`, [note])).some((q) => !out.has(q.id)) || (await a.study.topicsOf(note)).some((t) => t.id !== p.topic) || await worked(a, note, id));
       if (mine && !n.deleted_at) { kept++; left.add(p.topic!); continue; }
       await drop('notes', note); out.add(note); back(s.id);
     }
     for (const { s, p } of list.filter((x) => x.s.kind === 'explain')) {
       const q = await a.store.get<Question>('questions', p.question!), e = readExtra(q?.extra);
       if (q && e.note === p.why) { const { note: _n, ...rest } = e; changes.push({ entity: 'questions', id: q.id, patch: { extra: Object.keys(rest).length ? JSON.stringify(rest) : null, ...(q.verify === 2 ? { verify: null } : {}) } }); }
+      else if (q?.verify === 2) changes.push({ entity: 'questions', id: q.id, patch: { verify: null } });
       back(s.id);
     }
     for (const { s } of list.filter((x) => x.s.kind === 'remark')) back(s.id);
@@ -493,7 +535,7 @@ export function undoRequest(a: Archive, id: string): Promise<{ kept: number }> {
     changes.push({ entity: 'requests', id, patch: { status: 'open' } });
     await a.store.mutate(changes, { ...ME, source: `ai:${id}:undo` });
     await a.study.flush(); await a.flushIndex();
-    return { kept };
+    return { kept, ids: undone };
   });
 }
 

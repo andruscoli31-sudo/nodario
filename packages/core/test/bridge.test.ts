@@ -96,7 +96,7 @@ describe('dalla risposta al corso', () => {
     // L'etichetta va via con un tocco, non da sola.
     await s.updateQuestion(qs[0]!.id, { draft: { kind: 'open', prompt: 'Riscritta?', answer: 'sì' } }); expect((await s.question(qs[0]!.id))!.verify).toBe(1); await s.verified(qs[0]!.id); expect((await s.question(qs[0]!.id))!.verify).toBeNull();
     // Annulla tutto: esce ogni cosa, e tornando indietro si ritrova com'era, ripassi compresi.
-    await s.grade(qs[1]!, 3); expect(await undoRequest(a, r.id)).toEqual({ kept: 0 }); expect(await s.topicQuestions(reti)).toEqual([]); expect((await proposals(a, r.id)).map((p) => p.status)).toEqual(['pending', 'pending', 'pending', 'rejected', 'pending', 'pending']);
+    await s.grade(qs[1]!, 3); expect(await undoRequest(a, r.id)).toMatchObject({ kept: 0 }); expect(await s.topicQuestions(reti)).toEqual([]); expect((await proposals(a, r.id)).map((p) => p.status)).toEqual(['pending', 'pending', 'pending', 'rejected', 'pending', 'pending']);
     expect(await applyRequest(a, r.id)).toBe(5); const back = await s.topicQuestions(reti); expect(back.map((q) => q.id)).toEqual(qs.map((q) => q.id)); expect(back[0]!.prompt).toBe('Riscritta?'); expect(back[1]!.memory!.reps).toBe(1);
   });
   it('per un argomento vuoto crea prima la nota, poi le domande', async () => {
@@ -110,12 +110,12 @@ describe('dalla risposta al corso', () => {
     const [card] = await s.topicNotes(file), qs = await s.topicQuestions(file); expect(card).toMatchObject({ title: 'I file', verify: 1 }); expect(qs).toHaveLength(2); expect(qs.every((q) => q.passage?.state === 'exact' && q.origin === 'manual')).toBe(true);
     expect((await a.search('chiude')).map((h) => h.card.id)).toContain(card!.id);
     // Se ci ho già lavorato, la nota arrivata resta anche annullando.
-    await a.updateNote(card!.id, { body: 'Mio testo' }); expect(await undoRequest(a, r.id)).toEqual({ kept: 1 }); expect((await a.note(card!.id))!.body).toBe('Mio testo'); expect(await s.topicQuestions(file)).toEqual([]);
+    await a.updateNote(card!.id, { body: 'Mio testo' }); expect(await undoRequest(a, r.id)).toMatchObject({ kept: 1 }); expect((await a.note(card!.id))!.body).toBe('Mio testo'); expect(await s.topicQuestions(file)).toEqual([]);
   });
   it('rimessa dopo che la nota era stata eliminata per sempre, ne nasce una nuova', async () => {
     const { a, s, file, find, send } = await start(), r = await send({ gaps: [await find(`no_notes:${file}`)] });
     await importReply(a, r.id, reply(r.code, { notes: [{ topic: 'A1', title: 'F', text: 'Testo del file' }], questions: [Q(1, { note: 'NA1', quote: 'Testo del file' })] })); await applyRequest(a, r.id); await undoRequest(a, r.id); await a.emptyTrash();
-    expect(await applyRequest(a, r.id)).toBe(2); expect(await s.topicQuestions(file)).toHaveLength(1); expect(await undoRequest(a, r.id)).toEqual({ kept: 0 }); expect(await s.topicNotes(file)).toEqual([]);
+    expect(await applyRequest(a, r.id)).toBe(2); expect(await s.topicQuestions(file)).toHaveLength(1); expect(await undoRequest(a, r.id)).toMatchObject({ kept: 0 }); expect(await s.topicNotes(file)).toEqual([]);
   });
   it('un corso vuoto riceve gli argomenti', async () => {
     const { a, s, send } = await start(), c = await s.createCourse({ name: 'Nuovo', color: 'red', icon: 'code' }), r = await send({ course: c, gaps: (await gaps(a, c)).open }); expect(await r.text()).toContain('"topics"');
@@ -126,9 +126,9 @@ describe('dalla risposta al corso', () => {
     const g: Gap = { key: `no_questions:${reti}`, kind: 'no_questions', level: 1, course_id: '', topic_id: reti, title: 'Reti', n: 1, notes: [router], parts: {}, questions: [], locked: false }, r = await send({ gaps: [g] }), full = reply(r.code, { questions: [Q(1, { prompt: 'perche 1' }), Q(2), Q(2), Q(3, { kind: 'choice', answer: 'x' }), Q(4, { topic: 'A9', note: 'N9' }), Q(5)] });
     expect(await importReply(a, r.id, full)).toEqual({ status: 'ok', added: 3, again: 1, bad: 2, cut: false });
     expect((await proposals(a, r.id)).map((p) => [p.status, p.warn])).toEqual([['rejected', ['twin']], ['pending', []], ['pending', []]]);
-    const q = (await request(a, r.id))!; expect(q.payload.bad.map((b) => [b.n, b.why])).toEqual([[4, 'NO_WRONG'], [5, 'NO_TOPIC']]); expect(fixPrompt(q)).toMatch(/questions 4: mancano le opzioni[\s\S]*questions 5[\s\S]*nodario\/studio@1/);
+    const q = (await request(a, r.id))!; expect(q.payload.bad.map((b) => [b.n, b.why])).toEqual([[4, 'NO_WRONG'], [5, 'NO_TOPIC']]); expect(await fixPrompt(a, q)).toMatch(/questions 4: mancano le opzioni[\s\S]*questions 5[\s\S]*nodario\/studio@1/);
     expect(await importReply(a, r.id, full)).toMatchObject({ added: 0, again: 4 });
-    expect((await importReply(a, r.id, reply(r.code, { questions: [Q(6), Q(7), Q(8)] }).slice(0, -60)))).toMatchObject({ added: 2, cut: true }); expect(fixPrompt((await request(a, r.id))!)).toContain('«Perché 7?»');
+    expect((await importReply(a, r.id, reply(r.code, { questions: [Q(6), Q(7), Q(8)] }).slice(0, -60)))).toMatchObject({ added: 2, cut: true }); expect(await fixPrompt(a, (await request(a, r.id))!)).toContain('«Perché 7?»');
     expect(await importReply(a, r.id, 'Non posso aiutarti')).toMatchObject({ status: 'none' });
     const two = await send({ gaps: [g] }); expect(await importReply(a, two.id, full)).toMatchObject({ status: 'other', other: r.id }); expect(await importReply(a, two.id, reply('zzzzzz', {}))).toEqual({ status: 'other', added: 0, again: 0, bad: 0, cut: false });
     void find;

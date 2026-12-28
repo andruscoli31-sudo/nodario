@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planRequest, request, saveRequest, WANT, gaps, proposals, Ai, AiError, Archive, chunks, fuse, Gemini, Meaning, NotNow, OpenAiLike, type AiProvider, type Embedder, type GenerateRequest, type Http } from '../src/index.ts';
+import { closeRequest, planRequest, request, saveRequest, WANT, gaps, proposals, Ai, AiError, Archive, chunks, fuse, Gemini, Meaning, NotNow, OpenAiLike, type AiProvider, type Embedder, type GenerateRequest, type Http } from '../src/index.ts';
 import { NodeDriver } from './node-driver.ts';
 
 const open = () => Archive.open(new NodeDriver());
@@ -30,6 +30,11 @@ describe('AI', () => {
     expect(steps).toEqual(payload.rounds.map((_, i) => i)); expect(said()).not.toContain('segretissimo');
     expect((await request(a, 'r-aaaa'))!.payload.rounds.every((r) => r.state === 'done')).toBe(true);
     expect((await proposals(a, 'r-aaaa')).every((p) => p.status === 'pending')).toBe(true); expect(await a.study.topicQuestions(t!.id)).toHaveLength(0);
+  });
+  it('«Fallo qui» si ferma se intanto la richiesta è stata lasciata perdere', async () => {
+    const box: { close?: () => Promise<void> } = {}, { a, ai, on, seen, p } = await setup({}); await on(); const say = p.generate; p.generate = async (...x) => { const r = await say(...x); await box.close!(); return r; };
+    const c = await a.study.createCourse({ name: 'Arte', color: 'red', icon: 'tag', topics: ['Pennelli'] }), payload = await planRequest(a, { course: c, kind: 'gaps', want: WANT, gaps: (await gaps(a, c)).open }); await saveRequest(a, { id: 'r-bbbb', kind: 'gaps', course: c, payload });
+    box.close = () => closeRequest(a, 'r-bbbb'); expect(await ai.fill('r-bbbb')).toEqual({ added: 0, bad: 0 }); expect(seen).toHaveLength(1); expect((await request(a, 'r-bbbb'))!.status).toBe('closed');
   });
   it('il tutor vede solo le note che possono uscire, e un argomento privato non si apre', async () => {
     const { a, ai, on, seen, said } = await setup(() => 'Tutor: Partiamo dal pennello.'); await on();

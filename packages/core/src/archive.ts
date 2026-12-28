@@ -379,7 +379,14 @@ export class Archive {
   suggestedLinks(): Promise<{ id: string; note_id: string; payload: string; reason: string | null; confidence: number }[]> {
     return this.db.query(`SELECT s.id, s.note_id, s.payload, s.reason, s.confidence FROM suggestions s JOIN notes n ON n.id = s.note_id WHERE s.kind = 'link' AND s.status = 'pending' AND s.deleted_at IS NULL AND n.deleted_at IS NULL`);
   }
+  private readonly deciding = new Set<string>();
+  /** Due tocchi veloci valgono uno solo. */
   async accept(id: string, override?: Record<string, unknown>): Promise<void> {
+    if (this.deciding.has(id)) return;
+    this.deciding.add(id);
+    try { await this.settle(id, override); } finally { this.deciding.delete(id); }
+  }
+  private async settle(id: string, override?: Record<string, unknown>): Promise<void> {
     const s = await this.store.get<Suggestion>('suggestions', id);
     if (!s || s.status !== 'pending') return;
     const p = { ...(JSON.parse(s.payload) as Record<string, string>), ...override } as Record<string, string>;

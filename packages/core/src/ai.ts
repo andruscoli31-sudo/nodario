@@ -253,9 +253,12 @@ export class Ai {
     const out = { added: 0, bad: 0 };
     for (;;) {
       const r = await request(this.a, id), n = r?.payload.rounds.findIndex((x) => x.state !== 'done') ?? -1;
-      if (!r || n < 0) return out;
+      // Lasciata perdere mentre si chiedeva: ci si ferma, e non si riapre.
+      if (!r || n < 0 || r.status === 'closed') return out;
       step?.(n, r.payload.rounds.length);
-      const { r: g, actor } = await this.call('bridge', undefined, { system: RULES_BRIDGE, parts: [{ text: await promptOf(this.a, r, n) }], maxTokens: 24_000 }), got = await importReply(this.a, id, g.text, { round: n, actor });
+      const { r: g, actor } = await this.call('bridge', undefined, { system: RULES_BRIDGE, parts: [{ text: await promptOf(this.a, r, n) }], maxTokens: 24_000 });
+      if ((await request(this.a, id))?.status === 'closed') return out;
+      const got = await importReply(this.a, id, g.text, { round: n, actor });
       if (got.status !== 'ok') throw new AiError('BAD_ANSWER');
       // Una risposta che dichiara un altro giro non deve far ripetere questo all'infinito.
       if ((await request(this.a, id))!.payload.rounds[n]!.state !== 'done') throw new AiError('BAD_ANSWER');

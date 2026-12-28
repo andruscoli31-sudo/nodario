@@ -20,10 +20,15 @@ const isCut = (v: unknown): v is Broken => typeof v === 'object' && v !== null &
 const DOUBLE = '"“”„‟«»＂', SPACE = /[\s\u200b\ufeff]/;
 const MAX = 2_000_000;
 
+/** Quanto si è disposti a rileggere: un testo scritto apposta per far girare a vuoto il lettore si abbandona. */
+interface Fuel { left: number }
+class Spent extends Error {}
+
 /** Lettore di JSON che non si arrende. Un oggetto rimasto a metà o illeggibile diventa un segnaposto, e si riparte dal successivo. */
 class Loose {
   ended = false;
-  constructor(private readonly s: string, public i: number) {}
+  constructor(private readonly s: string, public i: number, private readonly fuel: Fuel) {}
+  private burn(n: number) { this.fuel.left -= n; if (this.fuel.left < 0) throw new Spent(); }
   private skip() {
     for (;;) {
       while (this.i < this.s.length && SPACE.test(this.s[this.i]!)) this.i++;
@@ -44,6 +49,7 @@ class Loose {
   private string(): string {
     // Dentro virgolette dritte quelle tipografiche sono testo, e non chiudono nulla.
     const ends = this.s[this.i++] === '"' ? '"' : DOUBLE;
+    const from = this.i;
     let out = '';
     while (this.i < this.s.length) {
       const c = this.s[this.i]!;
@@ -54,9 +60,10 @@ class Loose {
         if (e === 'u') { const h = this.s.slice(this.i, this.i + 4); if (/^[0-9a-f]{4}$/i.test(h)) { out += String.fromCharCode(parseInt(h, 16)); this.i += 4; } else out += '\\u'; } else out += e === 'n' ? '\n' : e === 't' ? '\t' : e === 'r' ? '' : e === 'b' || e === 'f' ? ' ' : DOUBLE.includes(e) || e === '\\' || e === '/' ? e : `\\${e}`;
         continue;
       }
-      if (ends.includes(c) && this.closes(this.i)) { this.i++; return out; }
+      if (ends.includes(c) && this.closes(this.i)) { this.i++; this.burn(this.i - from); return out; }
       out += c; this.i++;
     }
+    this.burn(this.i - from);
     this.ended = true;
     return out;
   }
@@ -84,9 +91,11 @@ class Loose {
       const c = this.s[j]!;
       if (inside) { if (c === '\\') j++; else if (c === '"') inside = false; continue; }
       if (c === '"') inside = true; else if (c === '{' || c === '[') deep++; else if ((c === '}' || c === ']') && !--deep) {
+        this.burn(j - this.i);
         try { const v = JSON.parse(this.s.slice(this.i, j + 1), (_, x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k.trim().toLowerCase(), y])) : x)) as unknown; this.i = j + 1; return v; } catch { return undefined; }
       }
     }
+    this.burn(this.s.length - this.i);
     return undefined;
   }
   private object(depth: number): unknown {
@@ -107,6 +116,22 @@ class Loose {
       if (this.ended) return Object.assign(out, { [CUT]: true, from, to: this.i });
     }
   }
+  /** Dove ricomincia un elemento dopo una parentesi chiusa, oppure la fine dell'elenco. Ogni carattere si guarda una volta sola. */
+  private next(from: number): number {
+    const { s } = this;
+    for (let j = from; j < s.length; j++) {
+      const c = s[j]!;
+      if (c !== '}' && c !== ']') continue;
+      let k = j + 1;
+      while (k < s.length && SPACE.test(s[k]!)) k++;
+      const end = c === '}' && s[k] === ']';
+      if (!end && s[k] === ',') { k++; while (k < s.length && SPACE.test(s[k]!)) k++; }
+      if (end || s[k] === '{') { this.burn(k - from); return k; }
+      j = k - 1;
+    }
+    this.burn(s.length - from);
+    return -1;
+  }
   private array(depth: number): unknown[] {
     this.i++;
     const out: unknown[] = [];
@@ -119,11 +144,8 @@ class Loose {
       try { const v = this.value(depth + 1); if (v !== undefined) out.push(v); } catch (e) {
         if (!(e instanceof SyntaxError) || this.s[from] !== '{') throw e;
         // Elemento illeggibile: si salta fino al prossimo che comincia, senza buttare gli altri.
-        const next = /[}\]]\s*,?\s*(?=\{)|\}\s*(?=\])/g; next.lastIndex = from + 1;
-        this.ended = false;
-        const m = next.exec(this.s);
-        this.i = m ? m.index + m[0].length : this.s.length;
-        if (!m) this.ended = true;
+        const next = this.next(from + 1);
+        this.ended = next < 0; this.i = next < 0 ? this.s.length : next;
         out.push({ [CUT]: true, from, to: this.i, wrong: true });
       }
     }
@@ -156,11 +178,12 @@ export function readReply(text: string): Reading {
   };
   const starts = /[{[]\s*[{["“”„«\w]/g;
   // Oltre un certo numero di tentativi a vuoto quello non è una risposta.
-  for (let i = 0, tries = 0; tries < 400;) {
+  const fuel: Fuel = { left: 15 * s.length + 10_000_000 };
+  for (let i = 0, tries = 0; tries < 400 && fuel.left > 0;) {
     starts.lastIndex = i;
     const at = starts.exec(s)?.index;
     if (at === undefined) break;
-    const p = new Loose(s, at);
+    const p = new Loose(s, at, fuel);
     let ok = false;
     try { const v = p.value(); ok = use(v); if (ok && p.ended) out.cut = true; } catch { /* non era JSON: si prova più avanti */ }
     if (ok) { out.found = true; i = p.i; } else { i = at + 1; tries++; }

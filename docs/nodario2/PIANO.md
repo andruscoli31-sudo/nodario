@@ -17,7 +17,7 @@ Regole che valgono in ogni fase:
 | --- | --- | --- |
 | 1 | Design, Oggi, Corsi, note formattate, domande a mano, ripasso FSRS, importazione | Fatta, versione 0.3.0 |
 | 2 | Tipi di domanda, modalità esame, progressi, carte difficili, promemoria, import ed export delle carte | Fatta, versione 0.4.0 |
-| 3 | Lacune e ponte con l'AI: che cosa manca in un corso, prompt da copiare, risposta incollata e controllata. Poi correzione delle risposte, Spiegalo tu, controllo delle note, agenti esterni, tutor | Tappa A, design: in attesa del sì |
+| 3 | Lacune e ponte con l'AI: che cosa manca in un corso, prompt da copiare, risposta incollata e controllata. Poi correzione delle risposte, Spiegalo tu, controllo delle note, agenti esterni, tutor | Fatta, versione 0.5.0 |
 | 4 | Laboratorio: codice eseguibile in riquadro isolato, simulatori, strumenti su misura, progetti pratici | |
 | 5 | Mappa di padronanza, prerequisiti, collegamenti tra concetti | |
 | 6 | Prodotto finito 1.0 | |
@@ -56,7 +56,7 @@ Controlli, test, percorsi e prove Android verdi. Schermate guardate davvero, chi
 ## Fase 3 (versione 0.5.0): lacune e ponte con l'AI
 Aprendo un corso Nodario dice che cosa manca. Scelgo che cosa colmare, l'app prepara un prompt da copiare in un'AI qualsiasi, incollo la risposta e ritrovo tutto nel corso e nell'argomento giusti. Funziona senza chiave e senza spese. Le schermate stanno in `docs/nodario2/design/fase3.mjs`.
 
-Si procede a tappe, ognuna usabile. Il codice comincia dopo il sì di Andrea alle schermate.
+Fatta. Schermate approvate da Andrea, poi tappe B, C, D ed E.
 
 - **A. Design**: lacune, preparazione del prompt, anteprima dell'importazione. Coerente con «Linee» e con il colore del corso.
 - **B. Lacune**, calcolate sul telefono, senza AI:
