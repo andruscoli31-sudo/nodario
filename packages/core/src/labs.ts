@@ -15,6 +15,8 @@ export interface LabExtra {
   step?: string;
   /** Codice: righe da dare a `input()`. */
   input?: string;
+  /** Nato da una nota privata che non esiste più: resta sul telefono. */
+  hidden?: 1;
   /** Strumento: che cosa si è chiesto, e l'ultima modifica chiesta. */
   ask?: string; change?: string;
 }
@@ -91,6 +93,8 @@ export function readTool(text: string): { html: string; title: string; cut: bool
   for (const [i, from] of starts.entries()) {
     const part = text.slice(from, starts[i + 1] ?? text.length), end = part.toLowerCase().lastIndexOf('</html>');
     const x = end < 0 ? { html: part.replace(/\n(`{3,}|~{3,})[\s\S]*$/, ''), cut: true } : { html: part.slice(0, end + 7), cut: false };
+    // «da <!doctype html> a </html>» è una frase del prompt, non una pagina.
+    if (!/<(?:body|div|main|script|section|button|canvas|svg|style|p|h1|table|form|input)[\s>]/i.test(x.html)) continue;
     if (!best || best.cut || !x.cut) best = x;
   }
   if (!best) {

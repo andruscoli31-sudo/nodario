@@ -420,7 +420,9 @@ export async function proposals(a: Archive, id: string): Promise<Proposal[]> {
   });
 }
 export async function setProposals(a: Archive, ids: string[], on: boolean): Promise<void> {
-  if (ids.length) await a.store.mutate(ids.map((id): Change => ({ entity: 'suggestions', id, patch: { status: on ? 'pending' : 'rejected' } })));
+  // Ciò che è già entrato non si tocca da qui: per toglierlo c'è l'annullamento.
+  const free = ids.length ? (await a.db.query<{ id: string }>(`SELECT id FROM suggestions WHERE status <> 'accepted' AND id IN (SELECT value FROM json_each(?))`, [JSON.stringify(ids)])).map((x) => x.id) : [];
+  if (free.length) await a.store.mutate(free.map((id): Change => ({ entity: 'suggestions', id, patch: { status: on ? 'pending' : 'rejected' } })));
 }
 /** Corregge una proposta prima di approvarla: domanda, nota, spiegazione o nome dell'argomento. */
 export async function editProposal(a: Archive, id: string, patch: { draft?: Draft; topic?: string; title?: string; body?: string; why?: string; name?: string; goal?: string; steps?: StepDraft[] }): Promise<void> {
@@ -474,9 +476,11 @@ export function applyRequest(a: Archive, id: string, only?: string[]): Promise<n
       if (!e.note) { changes.push({ entity: 'questions', id: q.id, patch: { extra: JSON.stringify({ ...e, note: p.why! }), ...(q.verify ? {} : { verify: 2 }) } }); done(p.id); n++; }
     }
     for (const p of go.filter((x) => x.kind === 'project')) {
-      const x = `al-${p.id}`, was = await have('labs', x), old = was ? new Set((await a.db.query<{ id: string }>(`SELECT id FROM lab_steps WHERE lab_id = ?`, [x])).map((s) => s.id)) : new Set<string>();
-      changes.push(was ? { entity: 'labs', id: x, patch: { deleted_at: null } } : { entity: 'labs', id: x, create: true, patch: { kind: 'project', title: p.title!, lang: null, body: p.body!, course_id: r.course_id, topic_id: p.topic_id, from_note: null, extra: null, verify: 1 } });
-      if (!was) p.steps!.forEach((s, i) => { if (!old.has(`${x}-${i}`)) changes.push(stepChange(x, s, i, `${x}-${i}`)); });
+      const x = `al-${p.id}`, was = await have('labs', x), old = new Set(was ? (await a.db.query<{ id: string }>(`SELECT id FROM lab_steps WHERE lab_id = ?`, [x])).map((s) => s.id) : []);
+      changes.push(was ? { entity: 'labs', id: x, patch: { title: p.title!, body: p.body!, deleted_at: null } } : { entity: 'labs', id: x, create: true, patch: { kind: 'project', title: p.title!, lang: null, body: p.body!, course_id: r.course_id, topic_id: p.topic_id, from_note: null, extra: null, verify: 1 } });
+      // Riaccettato dopo una correzione: valgono titolo e passi di adesso, gli appunti già scritti restano.
+      p.steps!.forEach((s, i) => { const k = `${x}-${i}`; changes.push(old.delete(k) ? { entity: 'lab_steps', id: k, patch: { text: s.text.trim(), detail: s.detail?.trim() || null, position: i, deleted_at: null } } : stepChange(x, s, i, k)); });
+      for (const k of old) changes.push({ entity: 'lab_steps', id: k, patch: { deleted_at: now } });
       done(p.id); n++;
     }
     for (const p of go.filter((x) => x.kind === 'remark')) { done(p.id); n++; }

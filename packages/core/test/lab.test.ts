@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addLab, addProject, addSteps, applyRequest, Archive, codeScore, codeTitle, compose, currentProject, fence, importReply, kindOf, lab, labs, langOf, mark, orderSteps, outcome, parseSteps, parseTests, placeName, planRequest, prepareRestore, promptOf, proposals, readExtra, readTool, removeLab, request, safetyCopy, saveRequest, schemaVersion, SCHEMA_VERSION, showTests, stepCode, steps, toolPrompt, undoRequest, unfence, updateLab, updateStep, uuid, WANT, writeBackup, writeMarkdown, type Draft, type FileStore, type Plan0, type Source } from '../src/index.ts';
+import { addLab, addProject, addSteps, applyRequest, Archive, codeScore, codeTitle, compose, currentProject, fence, importReply, kindOf, lab, labs, langOf, mark, orderSteps, outcome, parseSteps, parseTests, placeName, planRequest, prepareRestore, promptOf, editProposal, proposals, readExtra, readQuestion, setProposals, readTool, removeLab, request, safetyCopy, saveRequest, schemaVersion, SCHEMA_VERSION, showTests, stepCode, steps, toolPrompt, undoRequest, unfence, updateLab, updateStep, uuid, WANT, writeBackup, writeMarkdown, type Draft, type FileStore, type Plan0, type Source } from '../src/index.ts';
 import { NodeDriver } from './node-driver.ts';
 
 const src = (b: Uint8Array): Source => ({ size: b.length, read: async (o, n) => b.slice(o, o + n) });
@@ -33,7 +33,7 @@ describe('domande di codice', () => {
     expect(mark({ kind: 'code', prompt: 'x', answer: '```python\ny\n```', extra: '{"lang":"python"}' }, ['y'])).toBeNull();
   });
   it('le prove si scrivono una per riga', () => {
-    const l = parseTests('vocali("casa") → 2\n\n  f("a -> b") -> "x"\nsenza freccia\ng(1) ⇒ True'); expect(l).toEqual([{ run: 'vocali("casa")', want: '2' }, { run: 'f("a', want: 'b") -> "x"' }, { run: 'g(1)', want: 'True' }]);
+    const l = parseTests('vocali("casa") → 2\n\n  f("a -> b") -> "x"\nsenza freccia\ng(1) ⇒ True'); expect(l).toEqual([{ run: 'vocali("casa")', want: '2' }, { run: 'f("a -> b")', want: '"x"' }, { run: 'g(1)', want: 'True' }]);
     expect(parseTests(showTests([l[0]!]))).toEqual([l[0]]);
     expect([codeScore([]), codeScore([true, true]), codeScore([true, false]), codeScore([true, false, false])]).toEqual([0, 1, 0.5, 0]);
     expect(['Python3', 'js', 'SQLite', 'java'].map(langOf)).toEqual(['python', 'javascript', 'sql', undefined]);
@@ -135,5 +135,16 @@ describe('aggiornamento dalla 0.5.0', () => {
   });
   it('un backup della 0.5.0 si ripristina', async () => {
     for (const mode of ['merge', 'replace'] as const) { const a = await Archive.open(new NodeDriver()); await (await prepareRestore(a, files(), src(new Uint8Array(readFileSync(file('backup-0.5.0.zip')))))).apply(mode); expect((await a.counts()).notes).toBe(4); expect((await a.study.read('1 = 1')).length).toBe(3); expect(await labs(a)).toEqual([]); }
+  });
+  it('un progetto annullato, corretto e riaccettato arriva con le correzioni', async () => {
+    const a = await Archive.open(new NodeDriver()), c = await a.study.createCourse({ name: 'C', color: 'blue', icon: 'code', topics: ['T'] }), id = uuid(); await saveRequest(a, { id, kind: 'project', course: c, payload: await planRequest(a, { course: c, kind: 'project', want: WANT } as Plan0) }); const r = (await request(a, id))!;
+    await importReply(a, id, JSON.stringify({ format: 'nodario/studio@1', request: r.code, block: 1, projects: [{ title: 'Vecchio', goal: 'g', steps: [{ text: 'uno', done: 'riga\nsotto' }, 'due', 'tre'] }] })); const p = (await proposals(a, id))[0]!; expect(p.steps![0]!.detail).toBe('riga sotto');
+    await applyRequest(a, id); await setProposals(a, [p.id], false); expect((await proposals(a, id))[0]!.status).toBe('accepted'); await undoRequest(a, id); await editProposal(a, p.id, { title: 'Nuovo', goal: 'h', steps: [{ text: 'UNO' }, { text: 'DUE' }] }); await applyRequest(a, id);
+    expect((await labs(a)).map((x) => [x.title, x.body, x.steps.map((s) => s.text)])).toEqual([['Nuovo', 'h', ['UNO', 'DUE']]]);
+  });
+  it('prove con frecce, a capo e valori di JSON; il prompt non è uno strumento', () => {
+    expect(parseTests("taglia('a->b') → ['a', 'b']\nf(2)->4")).toEqual([{ run: "taglia('a->b')", want: "['a', 'b']" }, { run: 'f(2)', want: '4' }]); expect(showTests([{ run: 'f(\n  2)', want: '4' }])).toBe('f( 2) → 4');
+    const q = readQuestion({ kind: 'code', prompt: 'x', answer: 'def f(): pass', lang: 'python', tests: [{ run: 'f()', want: '[true, null, "true"]' }] }); expect(typeof q === 'object' && q.draft.extra?.tests).toEqual([{ run: 'f()', want: '[True, None, "true"]' }]);
+    const rule = 'Un documento da <!doctype html> a </html>, tutto insieme.'; expect(readTool(rule)).toBeNull(); expect(readTool(`${rule}\n<!doctype html><html><body><p>ciao, eccomi`)?.cut).toBe(true);
   });
 });

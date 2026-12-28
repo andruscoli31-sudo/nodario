@@ -1,8 +1,8 @@
 import { CaretDownIcon, CaretRightIcon, CheckIcon, ClipboardTextIcon, CodeIcon, CopyIcon, DotsThreeVerticalIcon, FlagIcon, FlaskIcon, MagicWandIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, PlugsConnectedIcon, PlusIcon, QuestionIcon, ShieldCheckIcon, SparkleIcon, StopIcon, TerminalWindowIcon, TrashIcon, WrenchIcon, type Icon } from '@phosphor-icons/react';
-import { addLab, addProject, addSteps, codeTitle, currentProject, fence, hiddenCourse, lab, labs, orderSteps, parseSteps, placeName, readTool, removeLab, SIMS, stepCode, steps, toolPrompt, updateLab, updateStep, type CodeLang, type Draft, type Lab as LabItem, type LabCard, type LabKind, type LabStep, type SimId } from '@nodario/core';
+import { addLab, addProject, addSteps, codeTitle, currentProject, fence, hiddenCourse, lab, labHidden, labs, orderSteps, parseSteps, placeName, readTool, removeLab, SIMS, stepCode, steps, toolPrompt, updateLab, updateStep, type CodeLang, type Draft, type Lab as LabItem, type LabCard, type LabKind, type LabStep, type SimId } from '@nodario/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { aiError } from '../ai';
-import { app, close, open, say, stack, useBack, useLive, type View } from '../app';
+import { app, close, open, say, useBack, useLive } from '../app';
 import { ago, langCode, t } from '../i18n';
 import { CodeBox, type CodeHandle } from '../lab/CodeBox';
 import { PageFrame, type PageError } from '../lab/PageFrame';
@@ -18,7 +18,6 @@ import { NotesSheet, PlaceSheet, QuestionSheet } from './StudySheets';
 
 export interface CodeStart { lang?: CodeLang; body?: string; title?: string; note?: string; topic?: string | null; course?: string | null; step?: string }
 export const openCode = (start: CodeStart): void => open({ name: 'code', start });
-const swap = (v: View) => stack.set([...stack.value.slice(0, -1), v]);
 const COLOR: Record<LabKind, string> = { code: 'yellow', tool: 'pink', project: 'sky' };
 const ICON: Record<LabKind, Icon> = { code: CodeIcon, tool: WrenchIcon, project: FlagIcon };
 const CODE: CodeLang[] = ['python', 'javascript', 'sql', 'html'];
@@ -71,7 +70,7 @@ function Menu({ x, onClose, children, onName }: { x: LabItem; onClose: () => voi
 // ---------- codice
 const SAMPLE = "create table libri (titolo text, anno integer);\ninsert into libri values ('Uno', 1984), ('Due', 2001);\n\nselect titolo from libri where anno > 1990;";
 export function Code({ id: given, start }: { id?: string; start?: CodeStart }) {
-  const [first, setFirst] = useState<{ x?: LabItem; lang: CodeLang; body: string } | null | undefined>(undefined);
+  const [first, setFirst] = useState<{ x?: LabItem; lang: CodeLang; body: string; sample?: true } | null | undefined>(undefined);
   useEffect(() => { void (async () => {
     if (given) { const x = await lab(app.a, given); setFirst(x ? { x, lang: x.lang ?? 'python', body: x.body } : null); return; }
     const old = start?.step ? (await stepCode(app.a, [start.step])).get(start.step) : undefined;
@@ -80,9 +79,11 @@ export function Code({ id: given, start }: { id?: string; start?: CodeStart }) {
     setFirst({ lang, body: start?.body ?? '' });
   })(); }, []);
   if (first === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('lab.gone')}</p></div></main>;
-  return first ? <Bench key={first.x?.id ?? 'new'} first={first} start={start ?? {}} /> : <main className="screen over" />;
+  return first ? <Bench key={first.x?.id ?? (first.sample ? 'sample' : 'new')} first={first} start={start ?? {}} onSample={() => setFirst({ lang: 'sql', body: SAMPLE, sample: true })} /> : <main className="screen over" />;
 }
-function Bench({ first, start }: { first: { x?: LabItem; lang: CodeLang; body: string }; start: CodeStart }) {
+/** I codici aperti adesso: due schermate non scrivono mai sullo stesso. */
+const opened = new Set<string>();
+function Bench({ first, start, onSample }: { first: { x?: LabItem; lang: CodeLang; body: string }; start: CodeStart; onSample: () => void }) {
   const id = useRef(first.x?.id), [lang, setLang] = useState(first.lang), body = useRef(first.body), [any, setAny] = useState(!!first.body.trim()), [title, setTitle] = useState(first.x?.title ?? start.title ?? '');
   const [out, setOut] = useState<Out | null>(null), [live, setLive] = useState<string | null>(null), [page, setPage] = useState<string | null>(null), [err, setErr] = useState<PageError | null>(null), [input, setInput] = useState(first.x?.extra.input ?? ''), [needs, setNeeds] = useState(!!first.x?.extra.input);
   const [sheet, setSheet] = useState<'lang' | 'menu' | 'name' | 'ask' | 'pick' | null>(null), [ask, setAsk] = useState<{ note: string; draft: Draft } | null>(null), box = useRef<CodeHandle>(null), saved = useRef({ body: first.body, lang: first.lang, title, input: first.x?.extra.input ?? '' }), line = useRef<Promise<void>>(Promise.resolve()), used = useRef(false);
@@ -100,13 +101,13 @@ function Bench({ first, start }: { first: { x?: LabItem; lang: CodeLang; body: s
     if (id.current) await updateLab(app.a, id.current, { body: text, lang: l, title: name, extra: { ...first.x?.extra, ...(start.step ? { step: start.step } : {}), input: i } });
     else {
       const same = note ? (await app.a.db.query<{ id: string }>(`SELECT id FROM labs WHERE deleted_at IS NULL AND from_note = ? AND lang = ? AND body = ? LIMIT 1`, [note, l, text]))[0] : undefined;
-      id.current = same?.id ?? await addLab(app.a, { kind: 'code', title: name, lang: l, body: text, from_note: note ?? null, topic_id: start.topic ?? null, course_id: start.course ?? null, extra: { step: start.step, input: i } });
+      id.current = same && !opened.has(same.id) ? same.id : await addLab(app.a, { kind: 'code', title: name, lang: l, body: text, from_note: note ?? null, topic_id: start.topic ?? null, course_id: start.course ?? null, extra: { step: start.step, input: i } });
     }
-    saved.current = { body: text, lang: l, input: i, title: name }; if (auto.current) setTitle(name);
+    opened.add(id.current); saved.current = { body: text, lang: l, input: i, title: name }; if (auto.current) setTitle(name);
   }).catch((e: Error) => { console.warn('codice', e.message); say(t('saveError')); }));
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), last = useRef(save); last.current = save;
   const later = () => { clearTimeout(timer.current); timer.current = setTimeout(() => void last.current(), 900); };
-  useEffect(() => { const f = () => { if (document.hidden) void last.current(); }; document.addEventListener('visibilitychange', f); return () => { document.removeEventListener('visibilitychange', f); clearTimeout(timer.current); void last.current(); stop(); }; }, []);
+  useEffect(() => { if (id.current) opened.add(id.current); const f = () => { if (document.hidden) void last.current(); }; document.addEventListener('visibilitychange', f); return () => { document.removeEventListener('visibilitychange', f); clearTimeout(timer.current); void last.current().then(() => { if (id.current) opened.delete(id.current); }); stop(); }; }, []);
   useBack(page !== null, () => setPage(null));
   const go = async () => {
     if (live !== null) { stop(); return; }
@@ -120,7 +121,7 @@ function Bench({ first, start }: { first: { x?: LabItem; lang: CodeLang; body: s
   const choose = (l: CodeLang) => { setLang(l); setOut(null); setSheet(null); void app.a.setSetting('lab_lang', l); if (!body.current.trim()) auto.current = true; now.current.lang = l; void save(); };
   const draft = (): Draft => ({ kind: 'code', prompt: '', answer: body.current, extra: { lang: lang as 'python' } });
   const toQuestion = () => { if (note) setAsk({ note, draft: draft() }); else setSheet('ask'); };
-  const newNote = async () => { setSheet(null); await save(); const n = await app.a.createNote({ title: title || t(`lang.${lang}`), body: fence(lang, body.current) }), topic = x?.topic_id ?? start.topic; if (topic) await app.a.study.putNotes(topic, [n]); setAsk({ note: n, draft: draft() }); };
+  const newNote = async () => { setSheet(null); await save(); const topic = x?.topic_id ?? start.topic, cid = x?.course_id ?? start.course ?? (topic ? (await app.a.study.topic(topic))?.course_id : null), n = await app.a.createNote({ title: title || t(`lang.${lang}`), body: fence(lang, body.current), category_id: cid ? (await app.a.study.course(cid))?.category_id ?? null : null, private: !!id.current && await labHidden(app.a, id.current) }); if (topic) await app.a.study.putNotes(topic, [n]); setAsk({ note: n, draft: draft() }); };
   const wants = lang === 'python' ? /\binput\s*\(/ : lang === 'javascript' ? /\bprompt\s*\(/ : null, showIn = needs || (!!wants && any && wants.test(body.current)), on = lineOf('yellow');
   return (
     <main className="screen over bench" style={lineStyle('yellow')}>
@@ -133,7 +134,7 @@ function Bench({ first, start }: { first: { x?: LabItem; lang: CodeLang; body: s
           {live !== null && !isWarm(lang as 'python') && !live && <p className="p">{t('lab.warming')}</p>}{(out || live !== null) && <Result o={out} live={live ?? undefined} code={body.current} onLine={(n) => box.current?.goTo(n)} onAgain={() => void go()} />}</section>}
         <div className="labfoot">{lang !== 'html' && <Button aria-label={t('code.toQuestion')} title={t('code.toQuestion')} icon={QuestionIcon} disabled={!any} onClick={toQuestion} />}<Button className="main" icon={live !== null ? StopIcon : PlayIcon} disabled={!any} onClick={() => void go()}>{t(live !== null ? 'code.stop' : lang === 'html' ? 'code.show' : 'code.run')}</Button></div></>}
       {sheet === 'lang' && <Sheet title={t('code.lang')} onClose={() => setSheet(null)}>{CODE.map((l) => <button key={l} type="button" className="item" aria-pressed={l === lang} onClick={() => choose(l)}><TerminalWindowIcon size={24} weight="bold" aria-hidden /><span>{t(`lang.${l}`)}<small>{t(`lang.${l}.text`)}</small></span>{l === lang && <CheckIcon size={20} weight="bold" aria-hidden />}</button>)}
-        {!any && lang === 'sql' && <Button className="wide" onClick={() => { setSheet(null); swap({ name: 'code', start: { ...start, lang: 'sql', body: SAMPLE } }); }}>{t('code.sample')}</Button>}</Sheet>}
+        {!any && lang === 'sql' && <Button className="wide" onClick={() => { setSheet(null); onSample(); }}>{t('code.sample')}</Button>}</Sheet>}
       {sheet === 'menu' && x && <Menu x={x} onClose={() => setSheet(null)} onName={() => setSheet('name')}><button type="button" className="item" onClick={() => { setSheet(null); void copyText(body.current).then((ok) => ok && say(t('prompt.copied'))); }}><CopyIcon size={24} weight="bold" aria-hidden /><span>{t('code.copy')}</span></button></Menu>}
       {sheet === 'name' && <TextSheet title={t('lab.rename')} value={title} onClose={() => setSheet(null)} onSave={(v) => { auto.current = !v.trim(); now.current.title = v.trim(); setTitle(v.trim()); void save(); }} />}
       {sheet === 'ask' && <Sheet title={t('code.toQuestion')} onClose={() => setSheet(null)}><p className="p">{t('code.askText')}</p>
@@ -149,9 +150,9 @@ const PageFault = ({ e, children }: { e: PageError; children?: ReactNode }) => <
 // ---------- strumenti
 export function Tool({ id: given, start }: { id?: string; start?: { course: string | null; topic: string | null } }) {
   const [id, setId] = useState(given), x = useLive(async () => (id ? (await lab(app.a, id)) ?? null : undefined), [id]);
-  const [next, setNext] = useState<{ html: string; title: string } | null>(null), [err, setErr] = useState<PageError | null>(null), [sheet, setSheet] = useState<'menu' | 'name' | 'change' | 'hand' | 'code' | null>(null), [busy, setBusy] = useState(false), [wait, setWait] = useState(false), [text, setText] = useState('');
+  const [next, setNext] = useState<{ html: string; title: string } | null>(null), [err, setErr] = useState<PageError | null>(null), [sheet, setSheet] = useState<'menu' | 'name' | 'change' | 'hand' | 'code' | null>(null), [busy, setBusy] = useState(false), [wait, setWait] = useState(false), [text, setText] = useState(''), [again, setAgain] = useState(0);
   const ai = useLive(() => app.ai.config().then((c) => c.on), []) ?? false, sent = useRef('');
-  useHeader('pink'); useBack(!!next, () => { setNext(null); setErr(null); });
+  useHeader('pink'); useBack(wait && !!x?.body && !next, () => setWait(false)); useBack(!!next, () => { setNext(null); setErr(null); });
   if (id && x === undefined) return <main className="screen over" />;
   if (x === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('lab.gone')}</p></div></main>;
   const prompt = async (o: { change?: string; error?: string } = {}) => toolPrompt(langCode(), { ask: x?.extra.ask || text, place: await placeName(app.a, x ? x.topic_id : start?.topic, x ? x.course_id : start?.course), ...(o.change || o.error ? { html: next?.html ?? x!.body, ...o } : {}) });
@@ -175,13 +176,13 @@ export function Tool({ id: given, start }: { id?: string; start?: { course: stri
   const line = lineOf('pink'), head = (title: string, sub: string, menu = true) => <header className="chead small"><Top onBack={() => (next ? (setNext(null), setErr(null)) : wait && x?.body ? setWait(false) : close())}>{menu && x && <IconButton icon={DotsThreeVerticalIcon} label={t('lab.more')} onClick={() => setSheet('menu')} />}</Top><h1>{title}</h1><p>{sub}</p>{!x?.body && <Trip at={next ? 3 : x ? 2 : 0} />}</header>;
   const safe = <p className="safe-line"><ShieldCheckIcon size={20} weight="bold" aria-hidden /><span>{t('tool.safe')}</span></p>;
   const menus = x && <>
-    {sheet === 'menu' && <Menu x={x} onClose={() => setSheet(null)} onName={() => setSheet('name')}>{!!x.body && <><button type="button" className="item" onClick={() => setSheet('code')}><CodeIcon size={24} weight="bold" aria-hidden /><span>{t('tool.source')}</span></button><button type="button" className="item" onClick={() => { setSheet(null); void app.a.setSetting(`tool:${x.id}`, {}).then(() => { say(t('tool.cleared')); app.a.store.notify(); swap({ name: 'tool', id: x.id }); }); }}><SparkleIcon size={24} weight="bold" aria-hidden /><span>{t('tool.clear')}<small>{t('tool.clearHint')}</small></span></button></>}</Menu>}
+    {sheet === 'menu' && <Menu x={x} onClose={() => setSheet(null)} onName={() => setSheet('name')}>{!!x.body && <><button type="button" className="item" onClick={() => setSheet('code')}><CodeIcon size={24} weight="bold" aria-hidden /><span>{t('tool.source')}</span></button><button type="button" className="item" onClick={() => { setSheet(null); void app.a.setSetting(`tool:${x.id}`, {}).then(() => { say(t('tool.cleared')); setAgain((n) => n + 1); }); }}><SparkleIcon size={24} weight="bold" aria-hidden /><span>{t('tool.clear')}<small>{t('tool.clearHint')}</small></span></button></>}</Menu>}
     {sheet === 'name' && <TextSheet title={t('lab.rename')} value={x.title} onClose={() => setSheet(null)} onSave={(v) => { if (v.trim()) void updateLab(app.a, x.id, { title: v }); }} />}
     {sheet === 'code' && <Sheet title={t('tool.source')} onClose={() => setSheet(null)} tall><pre className="full" tabIndex={0}>{x.body}</pre></Sheet>}
     {sheet === 'change' && <ChangeSheet ai={ai} busy={busy} onClose={() => setSheet(null)} onGo={(change, here) => { setSheet(null); void prompt({ change }).then((p) => send(p, here)); }} />}</>;
   const hand = sheet === 'hand' && <HandSheet onClose={() => setSheet(null)} onRead={async (s) => take(s)} />;
   if (next) return <main className="screen over bench" style={lineStyle('pink')}>{head(next.title || x!.title, t('tool.try'), false)}<PageFrame html={next.html} title={next.title} line={line[0]} on={line[1]} onError={setErr} />{err ? <PageFault e={err}><Button icon={CopyIcon} onClick={() => void prompt({ error: err.text }).then((p) => { setNext(null); setErr(null); void send(p, false); })}>{t('tool.fix')}</Button></PageFault> : safe}<div className="labfoot"><Button onClick={() => { setNext(null); setErr(null); }}>{t('tool.drop')}</Button><Button className="main" icon={CheckIcon} onClick={() => void keep()}>{t('tool.keep')}</Button></div></main>;
-  if (x?.body && !wait) return <main className="screen over bench" style={lineStyle('pink')}>{head(x.title, t('tool.mine'))}<PageFrame key={x.updated_at} html={x.body} title={x.title} line={line[0]} on={line[1]} store={`tool:${x.id}`} onError={setErr} />{err ? <PageFault e={err}><Button icon={CopyIcon} onClick={() => void prompt({ error: err.text }).then((p) => { setErr(null); void send(p, false); })}>{t('tool.fix')}</Button></PageFault> : safe}<div className="labfoot"><Button className="main" icon={MagicWandIcon} onClick={() => setSheet('change')}>{t('tool.change')}</Button></div>{menus}</main>;
+  if (x?.body && !wait) return <main className="screen over bench" style={lineStyle('pink')}>{head(x.title, t('tool.mine'))}<PageFrame key={`${x.updated_at}-${again}`} html={x.body} title={x.title} line={line[0]} on={line[1]} store={`tool:${x.id}`} onError={setErr} />{err ? <PageFault e={err}><Button icon={CopyIcon} onClick={() => void prompt({ error: err.text }).then((p) => { setErr(null); void send(p, false); })}>{t('tool.fix')}</Button></PageFault> : safe}<div className="labfoot"><Button className="main" icon={MagicWandIcon} onClick={() => setSheet('change')}>{t('tool.change')}</Button></div>{menus}</main>;
   if (x) return (
     <main className="screen over" style={lineStyle('pink')}><div className="scroll flat">{head(t('paste.title'), t('paste.text'))}
       <div className="pad">{busy && wait ? <div className="paste busy" role="status"><i><SparkleIcon size={32} weight="bold" /></i><b>{t('here.wait')}</b></div> : <><button type="button" className="paste" onClick={() => void paste()}><i aria-hidden><ClipboardTextIcon size={32} weight="bold" /></i><b>{t('paste')}</b><small>{t('tool.pasteHint')}</small></button>

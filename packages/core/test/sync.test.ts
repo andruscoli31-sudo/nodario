@@ -77,5 +77,12 @@ describe('studio e sincronizzazione', () => {
     const b = await Archive.open(new NodeDriver()); await b.store.applyMany(sent as never); expect((await labs(b)).map((x) => x.title).sort()).toEqual(['Aperto uno', 'Progetto aperto']);
     // Il corso diventa privato: progetto e passi si ritirano, e ciò che si scrive dopo non parte più.
     await s.updateCourse(c, { category_id: cat }); await updateStep(a, (await steps(a, p))[0]!.id, { note: 'appunto segreto' }); sent = []; await sync.run(); expect(forgot).toContain(`lab:${p}`); expect(JSON.stringify(sent)).not.toContain('segreto');
+  });  it('nel laboratorio il privato resta privato: nota eliminata per sempre, codice di un passo', async () => {
+    const { labHidden, addLab, addProject, steps, updateLab } = await import('../src/index.ts'), a = await Archive.open(new NodeDriver()), s = a.study, cat = await a.createCategory({ name: 'Riservata', color: 'red', icon: 'tag', private: true });
+    const shut = await s.createCourse({ name: 'Chiuso', color: 'red', icon: 'tag', category_id: cat }), hush = await a.createNote({ body: 'zitto', private: true }), free = await a.createNote({ body: 'aperta' });
+    const x = await addLab(a, { kind: 'code', title: 'x', body: 'segreto', from_note: hush, extra: { input: '3' } }), y = await addLab(a, { kind: 'code', title: 'y', body: 'libero', from_note: free });
+    await a.trash([hush, free]); expect(await a.emptyTrash()).toBe(2); expect(await a.note(hush)).toBeUndefined(); expect([await labHidden(a, x), await labHidden(a, y)]).toEqual([true, false]);
+    const p = await addProject(a, { title: 'P', goal: '', steps: [{ text: 'uno' }] }), z = await addLab(a, { kind: 'code', title: 'z', body: 'del passo', extra: { step: (await steps(a, p))[0]!.id } }); expect(await labHidden(a, z)).toBe(false);
+    await updateLab(a, p, { course_id: shut }); expect([await labHidden(a, p), await labHidden(a, z)]).toEqual([true, true]);
   });
 });

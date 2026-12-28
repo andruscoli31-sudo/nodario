@@ -1,5 +1,5 @@
 import { CheckIcon, EyeSlashIcon, GraduationCapIcon, MagnifyingGlassIcon, PlayIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { compose, fence, gapped, gapsOf, kindOf, KINDS, LANGS, parseTests, plain, readExtra, showTests, unfence, type Asked, type Draft, type Kind, type Lang, type Card, type CourseCard } from '@nodario/core';
+import { compose, fence, gapped, gapsOf, kindOf, KINDS, LANGS, parseTests, plain, readExtra, showTests, unfence, type Asked, type Draft, type Kind, type Lang, type Test, type Card, type CourseCard } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, cats, catOf, close, open, say, useLive } from '../app';
 import { t } from '../i18n';
@@ -79,13 +79,13 @@ export function PlaceSheet({ chosen, onPick, onClose }: { chosen: string[]; onPi
   );
 }
 
-type Texts = { prompt: string; answer: string; text: string; list: string; note: string; lang: Lang; start: string; setup: string; tests: string };
+type Texts = { prompt: string; answer: string; text: string; list: string; note: string; lang: Lang; start: string; setup: string; tests: string; /** Le prove di partenza: se il testo non cambia valgono loro. */ kept?: Test[] };
 /** Domande lasciate a metà: chiudere il foglio per sbaglio non le perde. */
 const halves = new Map<string, { kind: Kind; x: Texts; range?: [number, number] }>();
 const lines = (s: string) => s.split('\n').map((x) => x.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
 type Written = Pick<Asked, 'kind' | 'prompt' | 'answer' | 'extra'>;
-const readTexts = (q?: Written, quote = ''): Texts => { const e = readExtra(q?.extra), k = q ? kindOf(q) : 'open'; return { prompt: k === 'cloze' ? '' : q?.prompt ?? '', answer: k === 'cloze' || k === 'order' ? '' : k === 'code' ? unfence(q!.answer) : q?.answer ?? quote, text: e.text ?? (k === 'open' ? q?.answer ?? quote : quote), list: (k === 'choice' ? e.wrong : k === 'order' ? e.steps : e.accept)?.join('\n') ?? '', note: e.note ?? '', lang: e.lang ?? 'python', start: e.start ?? '', setup: e.setup ?? '', tests: showTests(e.tests) }; };
-const draftOf = (kind: Kind, x: Texts): Draft => ({ kind, prompt: x.prompt, answer: x.answer, extra: { note: x.note, text: x.text, ...(kind === 'code' ? { lang: x.lang, start: x.start, setup: x.setup, tests: parseTests(x.tests) } : {}), ...(kind === 'choice' ? { wrong: lines(x.list) } : kind === 'order' ? { steps: lines(x.list) } : { accept: lines(x.list) }) } });
+const readTexts = (q?: Written, quote = ''): Texts => { const e = readExtra(q?.extra), k = q ? kindOf(q) : 'open'; return { prompt: k === 'cloze' ? '' : q?.prompt ?? '', answer: k === 'cloze' || k === 'order' ? '' : k === 'code' ? unfence(q!.answer) : q?.answer ?? quote, text: e.text ?? (k === 'open' ? q?.answer ?? quote : quote), list: (k === 'choice' ? e.wrong : k === 'order' ? e.steps : e.accept)?.join('\n') ?? '', note: e.note ?? '', lang: e.lang ?? 'python', start: e.start ?? '', setup: e.setup ?? '', tests: showTests(e.tests), kept: e.tests }; };
+const draftOf = (kind: Kind, x: Texts): Draft => ({ kind, prompt: x.prompt, answer: x.answer, extra: { note: x.note, text: x.text, ...(kind === 'code' ? { lang: x.lang, start: x.start, setup: x.setup, tests: x.kept && x.tests === showTests(x.kept) ? x.kept : parseTests(x.tests) } : {}), ...(kind === 'choice' ? { wrong: lines(x.list) } : kind === 'order' ? { steps: lines(x.list) } : { accept: lines(x.list) }) } });
 /** Scrive una domanda nuova su una nota, o ne corregge una. Con `draft` corregge una proposta, che non è ancora una domanda. Con `seed` parte da qualcosa di già scritto. */
 export function QuestionSheet({ note, range, quote, q, topic, draft: given, seed, onDraft, onClose }: { seed?: Draft; draft?: Draft & { key: string }; onDraft?: (d: Draft) => Promise<void>; note?: string; range?: [number, number]; quote?: string; q?: Asked; topic?: string; onClose: () => void }) {
   const start: Written | undefined = given ? compose(given) as unknown as Written : q, key = given ? `d:${given.key}` : q ? `q:${q.id}` : seed ? `s:${note}:${seed.answer}` : `n:${note}`, half = halves.get(key), mine = half && (!range || String(half.range) === String(range)) ? half : undefined, span = range ?? mine?.range, first = useRef(readTexts(seed ? { ...seed, answer: seed.extra?.lang ? fence(seed.extra.lang, seed.answer) : seed.answer, extra: JSON.stringify(seed.extra ?? {}) } : start, quote));
@@ -107,7 +107,7 @@ export function QuestionSheet({ note, range, quote, q, topic, draft: given, seed
   /** La soluzione deve superare le proprie prove: meglio accorgersene adesso che al ripasso. */
   const attempt = async () => { const c = compose({ ...draft, prompt: draft.prompt || '…' }); if (!c || trying) return; setTrying(true); try { setTried(await judge(c, unfence(c.answer))); } finally { setTrying(false); } };
   const mono = (k: 'start' | 'setup' | 'tests', ph: string, hint?: string) => <label className="field"><span>{t(`q.code.${k}`)}</span><textarea className="input mono" value={x[k]} placeholder={ph} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} onChange={(e) => { set({ [k]: e.target.value }); setTried(null); }} />{hint && <small>{hint}</small>}</label>;
-  const shut = () => { const o = first.current, changed = (Object.keys(o) as (keyof Texts)[]).some((k) => x[k] !== o[k]) || (!!start && kind !== kindOf(start)); if (changed) halves.set(key, { kind, x, range: span }); else halves.delete(key); onClose(); };
+  const shut = () => { const o = first.current, changed = (Object.keys(o) as (Exclude<keyof Texts, 'kept'>)[]).some((k) => x[k] !== o[k]) || (!!start && kind !== kindOf(start)); if (changed) halves.set(key, { kind, x, range: span }); else halves.delete(key); onClose(); };
   const drop = () => { halves.delete(key); void app.a.study.removeQuestion(q!.id); onClose(); say(t('q.removed'), t('undo'), () => { void app.a.study.restoreQuestion(q!.id); }); };
   /** Mette le doppie graffe attorno alle parole scelte; se c'erano già, le toglie. */
   const hide = () => {
@@ -132,7 +132,7 @@ export function QuestionSheet({ note, range, quote, q, topic, draft: given, seed
       <Button kind="primary" className="wide" onClick={() => { onClose(); open({ name: 'note', id: q.note_id, at: spot(q) }); }}>{t('q.toNote')}</Button>
     </Sheet>
   );
-  const area = (k: keyof Texts, label: string, ph: string, hint?: string, focus?: boolean) => <label className="field"><span>{t(label)}</span><textarea className="input" autoFocus={focus} value={x[k]} placeholder={t(ph)} autoCapitalize="sentences" onChange={(e) => set({ [k]: e.target.value })} />{hint && <small>{hint}</small>}</label>;
+  const area = (k: Exclude<keyof Texts, 'kept'>, label: string, ph: string, hint?: string, focus?: boolean) => <label className="field"><span>{t(label)}</span><textarea className="input" autoFocus={focus} value={x[k]} placeholder={t(ph)} autoCapitalize="sentences" onChange={(e) => set({ [k]: e.target.value })} />{hint && <small>{hint}</small>}</label>;
   const from = span ? t('q.fromPassage') : undefined;
   return (
     <Sheet title={start ? t('q.edit') : t('q.new')} onClose={shut}>

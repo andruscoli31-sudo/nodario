@@ -66,7 +66,7 @@ export function Session({ size, course, topic, ahead, ids }: { size: number; cou
       <div className="ask-side">
         <small>{q.topic}</small>
         <div className="prompt md"><Text q={q} src={q.prompt} /></div>
-        {!open_ && <Answer key={`${q.id}${log.length}${queue.length}`} q={q} seed={seed} reply={reply} onReply={setReply} />}
+        {!open_ && <Answer key={`${q.id}${log.length}${queue.length}`} q={q} seed={seed} reply={reply} onReply={(r) => { if (!judging) setReply(r); }} />}
       </div>
       {!open_ ? <div className="foot"><Button className="show wide" onClick={() => void show()}>{judging ? t('code.judging') : t(kind !== 'open' && reply ? 'session.check' : 'session.show')}</Button></div> : <>
         <div className="solution" ref={sheet} tabIndex={-1} aria-label={t('session.solution')} role="region">

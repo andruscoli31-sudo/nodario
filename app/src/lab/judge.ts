@@ -7,14 +7,16 @@ const cells = (t: Table | undefined, sorted: boolean) => { const l = (t?.rows ??
 const said = (o: Out) => [o.out, o.value].filter(Boolean).join('\n').split('\n').map((x) => x.trimEnd()).join('\n').trim();
 const few = (t: Table | undefined) => (t ? `${t.rows.length + t.more} × ${t.cols.length}` : '');
 export async function judge(q: Pick<Asked, 'answer' | 'extra'>, code: string, onOut?: (s: string) => void): Promise<Verdict> {
-  const e = readExtra(q.extra), lang = e.lang as Lang, base = { lang, setup: e.setup };
+  const e = readExtra(q.extra), lang = e.lang as Lang, base = { lang, setup: e.setup, dump: lang === 'sql' };
   const mine = await run({ ...base, code, tests: e.tests }, onOut), broken = mine.error === 'ENGINE' || mine.error === 'STOPPED';
   if (broken || mine.error) return { score: 0, lines: [], run: mine, broken };
   if (e.tests) { const lines = e.tests.map((t, i) => ({ name: t.run, want: t.want, ...(mine.tests[i] ?? { ok: false, got: '' }) })); return { score: codeScore(lines.map((x) => x.ok)), lines, run: mine, broken: false }; }
   const right = await run({ ...base, code: unfence(q.answer) });
   // Se la soluzione stessa non gira non c'è con che cosa confrontare.
   if (right.error) return { score: 0, lines: [], run: mine, broken: true };
-  if (lang === 'sql') { const sorted = /\border\s+by\b/i.test(unfence(q.answer)), a = mine.tables.at(-1), b = right.tables.at(-1), ok = cells(a, sorted) === cells(b, sorted); return { score: ok ? 1 : 0, lines: [{ name: '', want: few(b), got: few(a), ok }], run: mine, broken: false }; }
+  if (lang === 'sql') { // Conta solo l'ordine chiesto alla fine, non quello dentro parentesi. Chi modifica le tabelle si giudica da come le lascia.
+    let text = unfence(q.answer).replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, ' '); for (let was = ''; was !== text;) { was = text; text = text.replace(/\([^()]*\)/g, ' '); }
+    const sorted = /\border\s+by\b/i.test(text), a = mine.tables.at(-1), b = right.tables.at(-1), ok = (!b || cells(a, sorted) === cells(b, sorted)) && mine.state === right.state; return { score: ok ? 1 : 0, lines: [{ name: '', want: few(b), got: few(a), ok }], run: mine, broken: false }; }
   const a = said(mine), b = said(right); if (!b) return { score: 0, lines: [], run: mine, broken: true };
   return { score: a === b ? 1 : 0, lines: [{ name: '', want: b.slice(0, 400), got: a.slice(0, 400), ok: a === b }], run: mine, broken: false };
 }

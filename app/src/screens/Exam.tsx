@@ -57,16 +57,18 @@ const codes = (qs: Asked[], d: ExamDraft) => qs.filter((x) => kindOf(x) === 'cod
 
 export function Exam() {
   const [d, setD] = useState<ExamDraft | null>(null), [qs, setQs] = useState<Asked[] | null>(null), [ask, setAsk] = useState<'end' | 'leave' | null>(null);
-  const since = useRef(Date.now()), busy = useRef(false), alive = useRef(true), resumed = useRef(false);
+  const since = useRef(Date.now()), busy = useRef(false), alive = useRef(true), cur = useRef<ExamDraft | null>(null), resumed = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; stop(); }; }, []);
-  useEffect(() => { if (d?.grading && qs && !resumed.current && codes(qs, d).length) { resumed.current = true; void resume.current(d); } }, [!!qs]);
-  const resume = useRef<(x: ExamDraft) => Promise<void>>(async () => undefined);
+  useEffect(() => { if (d?.grading && qs && !resumed.current && codes(qs, d).length) { resumed.current = true; void resume.current(); } }, [!!qs]);
+  const resume = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => { void (async () => { await writing; const x = await examDraft(); if (!x) { close(); return; } const l = await app.a.study.session(x.ids.length, { ids: x.ids }); if (!l.length) { await keep(null); app.a.store.notify(); close(); say(t('exam.gone')); return; } setQs(l); setD({ ...x, pos: Math.min(x.pos, l.length - 1) }); since.current = Date.now(); })(); }, []);
   const color = qs?.[0]?.color;
   useHeader(color);
   useBack(!!d && !ask, () => setAsk('leave'));
   if (!d || !qs) return <main className="screen over session" style={lineStyle(color)} />;
-  const q = qs[d.pos]!, set = (p: Partial<ExamDraft>) => { const x = { ...d, ...p }; setD(x); void keep(x); return x; };
+  // L'ultima bozza sta in `cur`: mentre il codice si esegue la persona può già giudicare le altre risposte.
+  cur.current ??= d;
+  const q = qs[d.pos]!, set = (p: Partial<ExamDraft>) => { const x = { ...cur.current!, ...p }; cur.current = x; setD(x); void keep(x); return x; };
   const spent = () => { const x = Math.min(Date.now() - since.current, 600_000); since.current = Date.now(); return { ...d.ms, [q.id]: (d.ms[q.id] ?? 0) + x }; };
   const go = (pos: number) => set({ pos, ms: d.grading ? d.ms : spent() });
   const reply = (r: Reply | null) => { const x = { ...d.replies }; if (r === null) delete x[q.id]; else x[q.id] = r; set({ replies: x }); };
@@ -83,13 +85,17 @@ export function Exam() {
     } catch (e) { console.warn('esame', (e as Error).message); say(t('saveError')); } finally { busy.current = false; }
   };
   /** Consegnato l'esame, le domande di codice si eseguono una per una con le loro prove. */
-  const check = async (x: ExamDraft) => {
-    for (const y of codes(qs, x)) { const v = await judge(y, x.replies[y.id] as string).catch(() => null); x = v && !v.broken ? { ...x, scores: { ...x.scores, [y.id]: v.score } } : { ...x, byHand: [...(x.byHand ?? []), y.id] }; if (!alive.current) return; setD(x); await keep(x); }
-    after(x);
+  const check = async () => {
+    for (let y = codes(qs, cur.current!)[0]; y; y = codes(qs, cur.current!)[0]) {
+      const v = await judge(y, cur.current!.replies[y.id] as string).catch(() => null), x = cur.current!;
+      if (!alive.current) return;
+      set(v && !v.broken ? { scores: { ...x.scores, [y.id]: v.score } } : { byHand: [...(x.byHand ?? []), y.id] });
+    }
+    after(cur.current!);
   };
-  const hand = () => { if (d.grading) return; setAsk(null); (document.activeElement as HTMLElement | null)?.blur(); const x = set({ grading: true, ms: spent() }); void check(x); };
-  const after = (x: ExamDraft) => { if (qs.every((y) => blank(x.replies[y.id]) || x.scores[y.id] !== undefined || (kindOf(y) !== 'open' && !x.byHand?.includes(y.id)))) void finish(x); };
-  const score = (s: Score) => { app.p.haptic('light'); const x = set({ scores: { ...d.scores, [next!.id]: s } }); after(x); };
+  const hand = () => { if (d.grading) return; setAsk(null); (document.activeElement as HTMLElement | null)?.blur(); set({ grading: true, ms: spent() }); void check(); };
+  const after = (x: ExamDraft) => { if (!codes(qs, x).length && qs.every((y) => blank(x.replies[y.id]) || x.scores[y.id] !== undefined || (kindOf(y) !== 'open' && !x.byHand?.includes(y.id)))) void finish(x); };
+  const score = (s: Score) => { app.p.haptic('light'); const x = set({ scores: { ...cur.current!.scores, [next!.id]: s } }); after(x); };
   const leave = ask === 'leave' && <Sheet title={t('exam.leave')} onClose={() => setAsk(null)}><p className="p">{t(d.ends && !d.grading ? 'exam.leaveTimed' : 'exam.leaveText')}</p><Button kind="primary" className="wide" onClick={() => { setAsk(null); if (!d.grading) void keep({ ...d, ms: spent() }); app.a.store.notify(); close(); }}>{t('exam.later')}</Button><Button kind="ghost" className="wide danger" onClick={() => { void keep(null).then(() => app.a.store.notify()); close(); say(t('exam.dropped'), t('undo'), () => { void keep(d).then(() => app.a.store.notify()); }); }}>{t('exam.drop')}</Button></Sheet>;
   resume.current = check;
   if (d.grading) return (

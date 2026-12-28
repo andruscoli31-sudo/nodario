@@ -37,8 +37,8 @@ const list = (v: unknown): string[] | undefined => { const l = Array.isArray(v) 
 const strs = (v: unknown): string[] | undefined => { const l = list(v); return l && [...new Set(l)]; };
 const tests = (v: unknown): Test[] | undefined => { const l = (Array.isArray(v) ? v : []).flatMap((x: Record<string, unknown> | null): Test[] => (x && str(x.run) && str(x.want) ? [{ run: String(x.run).trim(), want: String(x.want).trim() }] : [])).slice(0, 20); return l.length ? l : undefined; };
 /** Le prove come si scrivono a mano, una per riga: `somma(2, 3) → 5`. */
-export const parseTests = (s: string): Test[] => s.split('\n').flatMap((l) => { const m = /^(.+?)\s*(?:→|->|⇒)\s*(.+)$/.exec(l.trim()); return m ? [{ run: m[1]!.trim(), want: m[2]!.trim() }] : []; });
-export const showTests = (l: Test[] | undefined): string => (l ?? []).map((x) => `${x.run} → ${x.want}`).join('\n');
+export const parseTests = (s: string): Test[] => s.split('\n').flatMap((l) => { const m = /^(.+)\s+(?:→|->|⇒)\s+(.+)$/.exec(l.trim()) ?? /^(.+?)\s*(?:→|->|⇒)\s*(.+)$/.exec(l.trim()); return m ? [{ run: m[1]!.trim(), want: m[2]!.trim() }] : []; });
+export const showTests = (l: Test[] | undefined): string => (l ?? []).map((x) => `${x.run} → ${x.want}`.replace(/\s*\n\s*/g, ' ')).join('\n');
 const FENCED = /^\s*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?\1\s*$/;
 /** La soluzione di una domanda di codice, senza la cornice che la fa leggere bene come testo. */
 export const unfence = (s: string): string => FENCED.exec(s)?.[2] ?? s;

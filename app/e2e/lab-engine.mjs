@@ -48,6 +48,15 @@ for (const [k, f] of Object.entries(tries)) { try { await f(); console.log(k, 'A
   const py = await run('python', `import js\nfrom pyodide.http import pyfetch\nr = []\nfor f in (lambda: pyfetch('https://example.com/'), lambda: js.XMLHttpRequest.new().open('GET', 'https://example.com/')):\n    try:\n        v = f()\n        if hasattr(v, '__await__'): await v\n        r.append('?')\n    except BaseException as e: r.append('chiuso')\nx = js.XMLHttpRequest.new(); x.open('GET', '${url}', False)\ntry:\n    x.send(); r.append('APERTO')\nexcept BaseException: r.append('chiuso')\nprint(r)`); assert.doesNotMatch(py.out, /APERTO/, JSON.stringify(py)); assert.match(py.out, /chiuso/);
   assert.deepEqual(outside, []);
 }),
+it('ogni esecuzione riparte pulita, e fermare vale anche per chi aspetta', async (run, p) => {
+  is(await run('python', 'import builtins, math, random\nbuiltins.sorted = None\nmath.pi = 3\nrandom.choice = 1\nopen("x.txt", "w").write("a")\n1'), { error: undefined }); is(await run('python', 'import math, random, os\n(sorted([2, 1]), math.pi > 3.1, random.choice([5]), os.path.exists("x.txt"))'), { value: '([1, 2], True, 5, False)' });
+  const w = await p.evaluate(async () => { const { run, stop, warm } = window.nodario.lab; await run({ lang: 'python', code: 'while True: pass' }).then(() => 0, () => 0); warm('python'); const r = run({ lang: 'python', code: 'print("partito")' }), t = performance.now(); stop(); const x = await r; return [x.error, performance.now() - t < 500, (await run({ lang: 'python', code: '7' })).value]; }); assert.deepEqual(w, ['STOPPED', true, '7']);
+}),
+it('SQL che modifica: conta come restano le tabelle', async (run, p) => {
+  const judge = (answer, code) => p.evaluate(([a, code]) => window.nodario.judge.judge({ answer: '```sql\n' + a + '\n```', extra: JSON.stringify({ lang: 'sql', setup: 'create table libri(t, prezzo); insert into libri values (1, 10), (2, 20)' }) }, code).then((v) => v.score), [answer, code]);
+  const up = 'update libri set prezzo = prezzo * 2'; assert.deepEqual([await judge(up, 'update libri set prezzo = prezzo + prezzo;'), await judge(up, 'delete from libri'), await judge(up, 'update libri set prezzo = 0'), await judge(up, 'select 1')], [1, 0, 0, 0]);
+  assert.equal(await judge('select t, rank() over (order by prezzo) as r from libri', 'select t, rank() over (order by prezzo) as r from libri order by t desc'), 1); assert.equal(await judge('select t from libri order by t', 'select t from libri order by t desc'), 0);
+}),
 it('le domande si giudicano da sole', async (run, p) => {
   const judge = (q, code) => p.evaluate(([q, code]) => window.nodario.judge.judge(q, code), [{ answer: q.answer, extra: JSON.stringify(q.extra) }, code]), F = (l, s) => `\`\`\`${l}\n${s}\n\`\`\``;
   const q = { answer: F('python', 'def f(n):\n    return n * 2'), extra: { lang: 'python', tests: [{ run: 'f(2)', want: '4' }, { run: 'f(0)', want: '0' }, { run: 'f(3)', want: '6' }] } };

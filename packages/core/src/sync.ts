@@ -28,11 +28,14 @@ const HIDDEN_NAMES = `(e.entity = 'categories' AND EXISTS (SELECT 1 FROM categor
  * e le spiegazioni scritte su un argomento con note private. Nel registro portano `req:<id>` al posto della nota.
  * Lo stesso vale per il laboratorio (`lab:<id>`): codice nato da una nota privata, strumenti e progetti di un corso o argomento privato.
  */
-const hiddenLabs = `UNION ALL SELECT 'lab:' || l.id FROM labs l WHERE
-  EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE k.id = coalesce(l.course_id, (SELECT course_id FROM topics t WHERE t.id = l.topic_id)) AND c.private = 1)
-  OR EXISTS (SELECT 1 FROM notes n WHERE n.id = l.from_note AND ${HIDDEN})
-  OR EXISTS (SELECT 1 FROM topic_notes x JOIN notes n ON n.id = x.note_id JOIN topics t ON t.id = x.topic_id WHERE x.topic_id = l.topic_id AND x.deleted_at IS NULL AND ${HIDDEN}
-    AND (instr(coalesce(n.title, '') || char(10) || n.body, t.name) > 0 OR NOT EXISTS (SELECT 1 FROM topic_notes y JOIN notes v ON v.id = y.note_id LEFT JOIN categories k ON k.id = v.category_id WHERE y.topic_id = x.topic_id AND y.deleted_at IS NULL AND v.private = 0 AND coalesce(k.private, 0) = 0)))`;
+const labIsHidden = (l: string) => `(json_extract(coalesce(${l}.extra, '{}'), '$.hidden') = 1 OR EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE k.id = coalesce(${l}.course_id, (SELECT course_id FROM topics t WHERE t.id = ${l}.topic_id)) AND c.private = 1)
+  OR EXISTS (SELECT 1 FROM notes n WHERE n.id = ${l}.from_note AND ${HIDDEN})
+  OR EXISTS (SELECT 1 FROM topic_notes x JOIN notes n ON n.id = x.note_id JOIN topics t ON t.id = x.topic_id WHERE x.topic_id = ${l}.topic_id AND x.deleted_at IS NULL AND ${HIDDEN}
+    AND (instr(coalesce(n.title, '') || char(10) || n.body, t.name) > 0 OR NOT EXISTS (SELECT 1 FROM topic_notes y JOIN notes v ON v.id = y.note_id LEFT JOIN categories k ON k.id = v.category_id WHERE y.topic_id = x.topic_id AND y.deleted_at IS NULL AND v.private = 0 AND coalesce(k.private, 0) = 0))))`;
+/** Il codice scritto per un passo segue il suo progetto. */
+const hiddenLab = `(${labIsHidden('l')} OR EXISTS (SELECT 1 FROM lab_steps st JOIN labs p ON p.id = st.lab_id WHERE st.id = json_extract(coalesce(l.extra, '{}'), '$.step') AND ${labIsHidden('p')}))`;
+const hiddenLabs = `UNION ALL SELECT 'lab:' || l.id FROM labs l WHERE ${hiddenLab}`;
+export const labHidden = async (a: Archive, id: string): Promise<boolean> => !!(await a.db.query(`SELECT 1 FROM labs l WHERE l.id = ? AND ${hiddenLab}`, [id])).length;
 const hiddenRequests = (a: Archive): Promise<{ id: string }[]> => a.db.query(`SELECT 'req:' || r.id AS id FROM requests r WHERE
   EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE k.id = r.course_id AND c.private = 1)
   OR EXISTS (SELECT 1 FROM notes n WHERE ${HIDDEN} AND (instr(r.payload, n.id) > 0 OR (n.id LIKE 'an-%' AND EXISTS (SELECT 1 FROM suggestions s WHERE s.request_id = r.id AND 'an-' || s.id = n.id))))

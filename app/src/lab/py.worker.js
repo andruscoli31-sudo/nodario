@@ -32,6 +32,29 @@ def _say(e):
     text = (e.msg if isinstance(e, SyntaxError) and e.msg else str(e)).split('\\n')[0]
     return _short(type(e).__name__ + (': ' + text if text else ''), 400), line
 
+# I moduli più usati tornano com'erano: chi scrive \`math.pi = 3\` lo cambia solo per quella esecuzione.
+_KEEP = {'math', 'random', 'json', 're', 'string', 'collections', 'itertools', 'functools', 'datetime', 'statistics', 'os', 'time', 'copy', 'operator', 'heapq', 'bisect'}
+_snap, _import = {}, builtins.__import__
+def _imp(name, *a, **k):
+    m = _import(name, *a, **k); top = name.split('.')[0]
+    if top in _KEEP and top not in _snap: _snap[top] = dict(vars(sys.modules[top]))
+    return m
+for _n in ('math', 're', 'os', 'collections', 'functools', 'operator', 'copy', 'json'):
+    if _n in sys.modules: _snap[_n] = dict(vars(sys.modules[_n]))
+builtins.__import__ = _imp; _snap['builtins'] = dict(vars(builtins))
+import os as _os, shutil as _sh
+_home = _os.getcwd(); _files = set(_os.listdir(_home)); _limit = sys.getrecursionlimit()
+def _clean():
+    vars(builtins).update(_snap['builtins'])
+    for n, d in _snap.items():
+        v = vars(sys.modules[n])
+        for k in [k for k in v if k not in d]: del v[k]
+        v.update(d)
+    sys.setrecursionlimit(_limit); _os.chdir(_home)
+    for f in set(_os.listdir(_home)) - _files:
+        if _os.path.isdir(f): _sh.rmtree(f, ignore_errors=True)
+        else: _os.remove(f)
+
 async def _nodario(code, setup, given, tests, mute):
     ns = {'__name__': '__main__', '__builtins__': builtins}
     lines = io.StringIO(given)
@@ -68,6 +91,7 @@ async def _nodario(code, setup, given, tests, mute):
         builtins.input, sys.stdin = old
         try: sys.stdout.flush(); sys.stderr.flush()
         except Exception: pass
+        _clean()
 `;
 const start = (files) => (boot ??= (async () => {
   const url = (n) => URL.createObjectURL(new Blob([files[n]], { type: 'text/javascript' }));

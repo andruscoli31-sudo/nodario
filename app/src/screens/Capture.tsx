@@ -57,7 +57,9 @@ function Write({ first }: { first: Draft }) {
     if (!has || busy) return;
     setBusy(true);
     try {
-      const id = await app.a.createNote({ body: d.body.trim(), attachments: d.files, category_id: d.cat, tags: cleanTags([...d.tags, ...hashtags(d.body)]), private: d.priv });
+      // In un corso riservato anche ciò che si scrive per un suo argomento resta riservato.
+      const tp = d.topic && !d.cat ? await app.a.study.topic(d.topic.id) : undefined, home = tp ? (await app.a.study.course(tp.course_id))?.category_id : null, shut = home ? (await app.a.categories()).find((c) => c.id === home && c.private)?.id : undefined;
+      const id = await app.a.createNote({ body: d.body.trim(), attachments: d.files, category_id: d.cat ?? shut ?? null, tags: cleanTags([...d.tags, ...hashtags(d.body)]), private: d.priv });
       if (d.topic) await app.a.study.putNotes(d.topic.id, [id]);
       latest.current = EMPTY;
       setD(EMPTY);

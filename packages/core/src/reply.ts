@@ -201,6 +201,8 @@ const LIMIT = { prompt: 2000, answer: 8000, note: 40_000 };
 /** Il codice conserva i suoi rientri. */
 const raw = (o: Record<string, unknown>, ...keys: string[]): string => { for (const k of keys) { const v = o[k]; if (typeof v === 'string' && v.trim()) return v; } return ''; };
 /** Prove scritte come oggetti, come `f(2) → 4` o come `assert f(2) == 4`. */
+/** I valori di JSON scritti come li vuole Python, fuori dai testi. */
+const pythonic = (s: string) => s.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:true|false|null)\b/g, (m) => ({ true: 'True', false: 'False', null: 'None' })[m] ?? m);
 function readTests(v: unknown): Test[] {
   return (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : []).flatMap((x): Test[] => {
     if (typeof x === 'string') { const own = parseTests(x); if (own.length) return own; const m = /^(?:assert\s+)?(.+?)\s*===?\s*(.+)$/.exec(x.trim()); return m ? [{ run: m[1]!, want: m[2]! }] : []; }
@@ -212,7 +214,7 @@ function readTests(v: unknown): Test[] {
 /** Un progetto proposto: titolo, obiettivo e almeno due passi. */
 export function readProject(o: Record<string, unknown>): ProjectDraft | Why {
   const title = text(o, 'title', 'titolo', 'name', 'nome').replace(/^#+\s*/, '').replace(/\s+/g, ' ').slice(0, 120), goal = text(o, 'goal', 'obiettivo', 'description', 'descrizione').slice(0, 2000), l = o.steps ?? o.passi;
-  const steps = (Array.isArray(l) ? l : []).flatMap((x: unknown) => { if (typeof x === 'string') return x.trim() ? [{ text: x.trim().slice(0, 300) }] : []; if (!x || typeof x !== 'object') return []; const s = x as Record<string, unknown>, t = text(s, 'text', 'title', 'step', 'testo', 'titolo', 'name'), d = text(s, 'done', 'detail', 'check', 'criterion', 'riuscito', 'dettaglio'); return t ? [{ text: t.slice(0, 300), ...(d ? { detail: d.slice(0, 1000) } : {}) }] : []; }).slice(0, 15);
+  const steps = (Array.isArray(l) ? l : []).flatMap((x: unknown) => { if (typeof x === 'string') return x.trim() ? [{ text: x.trim().replace(/\s+/g, ' ').slice(0, 300) }] : []; if (!x || typeof x !== 'object') return []; const s = x as Record<string, unknown>, flat = (v: string) => v.replace(/\s+/g, ' '), t = flat(text(s, 'text', 'title', 'step', 'testo', 'titolo', 'name')), d = flat(text(s, 'done', 'detail', 'check', 'criterion', 'riuscito', 'dettaglio')); return t ? [{ text: t.slice(0, 300), ...(d ? { detail: d.slice(0, 1000) } : {}) }] : []; }).slice(0, 15);
   return !title ? 'EMPTY' : steps.length < 2 ? 'NO_STEPS' : { title, goal, steps };
 }
 /** Una domanda dell'AI diventa una bozza come quelle scritte a mano, o dice che cosa le manca. */
@@ -233,7 +235,7 @@ export function readQuestion(o: Record<string, unknown>): { draft: Draft; quote:
     if (!lang) return 'NO_LANG';
     answer = (answer || text(o, 'solution', 'soluzione', 'code')).slice(0, LIMIT.answer);
     if (!answer) return 'NO_ANSWER';
-    const start = raw(o, 'start', 'starter', 'partenza'), setup = raw(o, 'setup', 'preparazione'), tests = readTests(o.tests ?? o.prove);
+    const start = raw(o, 'start', 'starter', 'partenza'), setup = raw(o, 'setup', 'preparazione'), tests = readTests(o.tests ?? o.prove).map((x) => (lang === 'python' ? { ...x, want: pythonic(x.want) } : x));
     Object.assign(extra, { lang }, start && { start: start.slice(0, LIMIT.answer) }, setup && { setup: setup.slice(0, LIMIT.answer) }, tests.length && { tests });
   } else {
     if (!prompt) return 'NO_PROMPT';

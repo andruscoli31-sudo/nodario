@@ -14,7 +14,7 @@ function* split(sq, code) {
   if (code.slice(from).trim()) yield [code.slice(from), from];
 }
 const bare = (s) => s.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, '').replace(/;/g, '').trim();
-onmessage = async ({ data: { id, code, setup, files } }) => {
+onmessage = async ({ data: { id, code, setup, files, dump } }) => {
   let sq; try { sq = await start(files); } catch (e) { postMessage({ broken: String(e) }); return; }
   const t0 = begin(id), db = new sq.oo1.DB(':memory:'), tables = []; let line, part = 'setup';
   try {
@@ -30,7 +30,9 @@ onmessage = async ({ data: { id, code, setup, files } }) => {
         if (cols.length) { tables.push({ cols, rows, more }); if (tables.length > 20) tables.shift(); }
       } finally { st.finalize(); }
     }
-    finish(t0, { tables });
+    // Come restano le tabelle, per giudicare chi le modifica: ogni riga in ordine, qualunque sia quello in cui è entrata.
+    const state = dump ? short(JSON.stringify(db.selectArrays("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by lower(name)").map(([n]) => [n.toLowerCase(), db.selectArrays(`select * from "${n.replaceAll('"', '""')}" limit 5000`).map((r) => JSON.stringify(r.map(cell))).sort()])), 200000) : undefined;
+    finish(t0, { tables, state });
   } catch (e) { finish(t0, { tables, error: short(String(e.message ?? e).replace(/^sqlite3?[\w ]*result code \d+: |^SQLITE_\w+: |^sqlite3 result code \d+: /i, '')), line: part === 'code' ? line : undefined }); }
   finally { db.close(); }
 };
