@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Archive, prepareRestore, safetyCopy, schemaVersion, SCHEMA_VERSION, sha256, writeBackup, type FileStore, type Source } from '../src/index.ts';
+import { Archive, exams, gaps, prepareRestore, safetyCopy, schemaVersion, SCHEMA_VERSION, sha256, writeBackup, type FileStore, type Source } from '../src/index.ts';
 import { NodeDriver } from './node-driver.ts';
 
 // `dati/` è stato creato dal codice della 0.2.0 pubblicata, con dati inventati.
@@ -10,7 +10,9 @@ const file = (n: string) => new URL(`./dati/${n}`, import.meta.url).pathname;
 const src = (b: Uint8Array): Source => ({ size: b.length, read: async (o, n) => b.slice(o, o + n) });
 const store = (): FileStore & { m: Map<string, Uint8Array> } => { const m = new Map<string, Uint8Array>(); return { m, has: async (s) => m.has(s), size: async (s) => m.get(s)!.length, read: async (s, o, n) => m.get(s)!.slice(o, o + n), write: async (c) => { const p: Uint8Array[] = []; for await (const x of c) p.push(x); const b = new Uint8Array(Buffer.concat(p)), s = await sha256(b); m.set(s, b); return s; } }; };
 const OLD = ['notes', 'attachments', 'derived', 'categories', 'tags', 'links', 'suggestions', 'events', 'clocks', 'conflicts', 'positions'];
-const dump = async (d: NodeDriver, tables = OLD) => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await d.query<Record<string, unknown>>(`SELECT * FROM ${t}`)).map(({ rid: _r, seq: _s, synced: _y, ...x }) => JSON.stringify(x)).sort()])));
+/** Colonne arrivate dopo: vuote in un archivio aggiornato. */
+const NEW = ['verify', 'request_id'];
+const dump = async (d: NodeDriver, tables = OLD) => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await d.query<Record<string, unknown>>(`SELECT * FROM ${t}`)).map(({ rid: _r, seq: _s, synced: _y, ...x }) => { for (const k of NEW) if (x[k] === null) delete x[k]; return JSON.stringify(x); }).sort()])));
 
 describe('aggiornamento dalla 0.2.0', () => {
   it('ogni riga resta identica e tutto continua a funzionare', async () => {
@@ -37,6 +39,21 @@ describe('aggiornamento dalla 0.2.0', () => {
       const a = await Archive.open(new NodeDriver()), f = store(), p = await prepareRestore(a, f, src(bytes)); expect([p.fresh, p.manifest.schema]).toEqual([43, 2]); await p.apply(mode);
       expect((await a.counts()).notes).toBe(43); expect(f.m.size).toBe(1); expect((await a.search('strati')).length).toBeGreaterThan(0);
     }
+  });
+});
+describe('aggiornamento dalla 0.4.0', () => {
+  const STUDY = [...OLD, 'courses', 'topics', 'topic_notes', 'questions', 'reviews'];
+  it('corsi, domande, ripassi ed esami restano identici, e le lacune funzionano subito', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'n-')), 'a.db'); copyFileSync(file('archivio-0.4.0.db'), path);
+    const d = new NodeDriver(path), f = store(), before = await dump(d, STUDY), memory = await d.query('SELECT * FROM memory ORDER BY question_id'); expect([before.reviews!.length, before.questions!.length, await schemaVersion(d)]).toEqual([6, 2, 3]);
+    expect((await safetyCopy(d, f))!.from).toBe(3);
+    const a = await Archive.open(d); expect(await schemaVersion(d)).toBe(SCHEMA_VERSION); expect(await dump(d, STUDY)).toEqual(before); expect(await d.query('SELECT * FROM memory ORDER BY question_id')).toEqual(memory);
+    expect((await a.counts()).review).toBe(1); const [c] = await a.study.courses(); expect((await exams(a, c!.id))).toHaveLength(1);
+    expect((await gaps(a, c!.id)).open.map((g) => [g.kind, g.title])).toEqual([['no_notes', 'Vuoto']]);
+  });
+  it('un backup della 0.4.0 si ripristina', async () => {
+    const bytes = new Uint8Array(readFileSync(file('backup-0.4.0.zip')));
+    for (const mode of ['merge', 'replace'] as const) { const a = await Archive.open(new NodeDriver()); await (await prepareRestore(a, store(), src(bytes))).apply(mode); expect((await a.counts()).notes).toBe(3); expect((await a.study.plan()).fresh).toBe(0); const [c] = await a.study.courses(); expect((await a.study.read(`t.course_id = ?`, [c!.id])).map((q) => q.memory?.reps)).toEqual([3, 3]); expect((await gaps(a, c!.id)).open).toHaveLength(1); }
   });
 });
 describe('backup dello studio', () => {

@@ -10,7 +10,7 @@ let n = 0; const wait = new Map(); ws.onmessage = (m) => { const d = JSON.parse(
 /** Esegue una funzione dentro l'app e ne restituisce il risultato. */
 const inside = async (fn, arg, ms = 60_000) => {
   const id = ++n, answer = new Promise((ok, no) => { wait.set(id, ok); setTimeout(() => no(new Error('tempo scaduto')), ms); });
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${fn})(${JSON.stringify(arg ?? null)})`, awaitPromise: true, returnByValue: true } }));
+  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${fn})(${JSON.stringify(arg ?? null)})`, awaitPromise: true, returnByValue: true, userGesture: true } }));
   const r = (await answer).result; if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'errore'); return r.result.value;
 };
 let bad = 0;
@@ -55,6 +55,17 @@ await test('fase 2: mazzo di Anki, esame, tipi di domanda, promemoria', async ()
     await app.p.remind([{ at: Date.now() + 86_400_000, title: 'Prova', text: 'x' }], 'Ripasso'); await app.p.remind([], 'Ripasso'); const can = typeof (await app.p.canNotify(false));
     await core.undoImport(a, rec.id); return [rec.cards, l.length, got.score, pr.days.at(-1).n, hard, bell, can, (await a.study.courses()).some((x) => x.id === c.id)];
   }, deck); assert.deepEqual(r, [308, 10, 1, 10, 0, true, 'boolean', false]);
+});
+await test('fase 3: lacuna, prompt negli appunti, risposta letta, annulla tutto', async () => {
+  const r = await inside(async () => {
+    const { app, core } = window.nodario, a = app.a, s = a.study, c = await s.createCourse({ name: 'Lacune', color: 'red', icon: 'code', topics: ['Vuoto'] }), [t] = await s.topics(c), open = (await core.gaps(a, c)).open;
+    await core.saveRequest(a, { id: 'prova-android', kind: 'gaps', course: c, payload: await core.planRequest(a, { course: c, kind: 'gaps', want: core.WANT, gaps: open }) }); const rq = await core.request(a, 'prova-android'), prompt = await core.promptOf(a, rq, 0);
+    // Gli appunti di Android si leggono dal lato nativo: «Condividi» e «Copia» delle altre app finiscono lì.
+    const text = JSON.stringify({ format: core.FORMAT, request: rq.code, block: 1, notes: [{ topic: 'A1', title: 'Città', text: 'Perché è così: 汉字.' }], questions: [{ topic: 'A1', note: 'NA1', kind: 'open', prompt: 'Perché?', answer: 'È così.', quote: 'è così' }] });
+    const box = document.createElement('textarea'); box.value = text; document.body.append(box); box.select(); document.execCommand('copy'); box.remove(); const read = await app.p.pasted();
+    const got = await core.importReply(a, rq.id, read ?? ''), n = await core.applyRequest(a, rq.id), made = (await s.topicQuestions(t.id)).length; await core.undoRequest(a, rq.id); const left = (await s.topicQuestions(t.id)).length; await s.removeCourse(c);
+    return [open.length > 0, prompt.includes('Vuoto'), read === text, got.added, n, made, left];
+  }); assert.deepEqual(r, [true, true, true, 2, 2, 1, 0]);
 });
 await test('5.000 note', () => inside(async () => { const { app, core } = window.nodario; await core.seedDemo(app.a, 5000); await app.a.flushIndex(); const r = {}; for (const q of ['farina', 'perch', '汉字', 'grafia', 'neuroni sonno']) { const t = performance.now(); await app.a.search(q); r[q] = Math.round(performance.now() - t); } const t = performance.now(); await app.a.createNote({ body: 'misura' }); r.salvataggio = Math.round(performance.now() - t); return r; }, null, 240_000));
 writeFileSync(`${out}/parti-native.json`, JSON.stringify(report, null, 1));

@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 // Un esame non ha una tabella sua: è il gruppo di voti con lo stesso `mode`, quindi viaggia, si salva e si annulla come ogni ripasso.
 export interface ExamCard { id: string; at: number; course_id: string; course: string; color: string; n: number; score: number; ms: number }
 export interface ExamAnswer { question_id: string; note_id: string; score: 0 | 0.5 | 1; answer: string; ms: number }
-export interface ExamResult extends ExamCard { topics: { id: string; name: string; n: number; score: number }[]; list: { q: Asked; score: 0 | 0.5 | 1; answer: string }[] }
+export interface ExamResult extends ExamCard { topics: { id: string; name: string; n: number; score: number }[]; list: { q: Asked; review: string; score: 0 | 0.5 | 1; answer: string }[] }
 const VOTE: Record<string, Vote> = { 0: 1, 0.5: 2, 1: 3 };
 const scoreOf = (rating: number): 0 | 0.5 | 1 => (rating === 1 ? 0 : rating === 2 ? 0.5 : 1);
 const POINTS = `sum(CASE r.rating WHEN 1 THEN 0 WHEN 2 THEN 0.5 ELSE 1 END)`;
@@ -46,9 +46,9 @@ export async function exams(a: Archive, course?: string): Promise<ExamCard[]> {
 export async function examResult(a: Archive, id: string): Promise<ExamResult | null> {
   const head = (await exams(a)).find((x) => x.id === id);
   if (!head) return null;
-  const rows = await a.db.query<{ q: string; rating: number; answer: string | null }>(`SELECT question_id AS q, rating, answer FROM reviews WHERE mode = ? AND deleted_at IS NULL ORDER BY rating, id`, [`exam:${id}`]);
+  const rows = await a.db.query<{ id: string; q: string; rating: number; answer: string | null }>(`SELECT id, question_id AS q, rating, answer FROM reviews WHERE mode = ? AND deleted_at IS NULL ORDER BY rating, id`, [`exam:${id}`]);
   const full = new Map((await a.study.read(`q.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(rows.map((r) => r.q))])).map((q) => [q.id, q]));
-  const list = rows.flatMap((r) => { const q = full.get(r.q); return q ? [{ q, score: scoreOf(r.rating), answer: r.answer ?? '' }] : []; });
+  const list = rows.flatMap((r) => { const q = full.get(r.q); return q ? [{ q, review: r.id, score: scoreOf(r.rating), answer: r.answer ?? '' }] : []; });
   const topics = [...groupBy(list, (x) => x.q.topic_id ?? '')].map(([k, l]) => ({ id: k, name: l[0]!.q.topic, n: l.length, score: l.reduce((s, x) => s + x.score, 0) / l.length })).sort((x, y) => x.score - y.score);
   return { ...head, topics, list };
 }

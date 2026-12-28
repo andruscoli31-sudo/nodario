@@ -2,25 +2,26 @@ import type { SqlDriver, SqlValue, Stmt } from './driver.ts';
 import { Clock, uuid } from './ids.ts';
 
 export type Entity = 'notes' | 'attachments' | 'derived' | 'categories' | 'tags' | 'links' | 'suggestions'
-  | 'courses' | 'topics' | 'topic_notes' | 'questions' | 'reviews';
+  | 'courses' | 'topics' | 'topic_notes' | 'questions' | 'reviews' | 'requests';
 export type Row = Record<string, SqlValue>;
 export interface Actor { kind: 'user' | 'agent' | 'ai' | 'system'; id: string; model?: string | null; source?: string | null }
 export const ME: Actor = { kind: 'user', id: 'me' };
 export const SYSTEM: Actor = { kind: 'system', id: 'device' };
 
 export const FIELDS: Record<Entity, readonly string[]> = {
-  notes: ['kind', 'title', 'body', 'blocks', 'source_url', 'source_key', 'source_app', 'category_id', 'private', 'pinned', 'pending'],
+  notes: ['kind', 'title', 'body', 'blocks', 'source_url', 'source_key', 'source_app', 'category_id', 'private', 'pinned', 'pending', 'verify'],
   attachments: ['note_id', 'name', 'mime', 'size', 'sha256', 'width', 'height', 'duration', 'position'],
   derived: ['note_id', 'attachment_id', 'kind', 'value'],
   categories: ['name', 'color', 'icon', 'private', 'position'],
   tags: ['note_id', 'name'],
   links: ['from_id', 'to_id', 'type', 'from_anchor', 'to_anchor', 'remark'],
-  suggestions: ['note_id', 'kind', 'dedupe', 'payload', 'reason', 'confidence', 'status'],
+  suggestions: ['note_id', 'kind', 'dedupe', 'payload', 'reason', 'confidence', 'status', 'request_id'],
   courses: ['name', 'goal', 'color', 'icon', 'category_id', 'position', 'archived', 'exam_at'],
   topics: ['course_id', 'name', 'position'],
   topic_notes: ['topic_id', 'note_id', 'position'],
-  questions: ['note_id', 'topic_id', 'kind', 'prompt', 'answer', 'extra', 'origin', 'block', 'anchor', 'stale', 'suspended'],
+  questions: ['note_id', 'topic_id', 'kind', 'prompt', 'answer', 'extra', 'origin', 'block', 'anchor', 'stale', 'suspended', 'verify'],
   reviews: ['question_id', 'note_id', 'rating', 'answer', 'ms', 'mode'],
+  requests: ['course_id', 'kind', 'payload', 'status'],
 };
 /** Campi per cui, in caso di modifiche contemporanee, si conservano e si mostrano entrambe le versioni. */
 const CONTENT: Partial<Record<Entity, readonly string[]>> = {
@@ -28,7 +29,7 @@ const CONTENT: Partial<Record<Entity, readonly string[]>> = {
   courses: ['name', 'goal'], topics: ['name'], questions: ['prompt', 'answer', 'extra'],
 };
 const ORIGINAL = ['title', 'body', 'blocks', 'kind', 'source_url', 'source_key', 'source_app', 'private'];
-const STUDY: readonly Entity[] = ['courses', 'topics', 'topic_notes', 'questions', 'reviews'];
+const STUDY: readonly Entity[] = ['courses', 'topics', 'topic_notes', 'questions', 'reviews', 'requests'];
 const REINDEX: readonly Entity[] = ['notes', 'attachments', 'derived', 'tags'];
 export const ENTITIES = Object.keys(FIELDS) as Entity[];
 
@@ -44,9 +45,9 @@ export interface Change { entity: Entity; id?: string; patch: Row; create?: bool
 export class ForbiddenError extends Error { constructor(m: string) { super(m); this.name = 'ForbiddenError'; } }
 
 /** Elementi che non appartengono a una nota. */
-export const OWNERLESS: readonly Entity[] = ['categories', 'courses', 'topics'];
+export const OWNERLESS: readonly Entity[] = ['categories', 'courses', 'topics', 'requests'];
 const noteOf = (e: Entity, id: string, row: Row): string | null =>
-  e === 'notes' ? id : e === 'links' ? (row.from_id as string) : OWNERLESS.includes(e) ? null : ((row.note_id as string) ?? null);
+  e === 'notes' ? id : e === 'links' ? (row.from_id as string) : e === 'requests' ? `req:${id}` : OWNERLESS.includes(e) ? null : ((row.note_id as string) ?? null);
 
 const eventStmt = (e: ChangeEvent, synced: number): Stmt => ({
   sql: `INSERT INTO events(id,entity,entity_id,note_id,op,patch,before,base,hlc,at,actor_kind,actor_id,model,source,device,synced) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,

@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { app, open, stack, tab, toast, type Tab, type View } from './app';
 import { t, useLang } from './i18n';
 import { Ask } from './screens/Ask';
+import { Explain, Fill, Gaps, RequestView } from './screens/Bridge';
 import { Capture } from './screens/Capture';
 import { Check } from './screens/Check';
 import { Course, Courses, Topic } from './screens/Courses';
@@ -16,6 +17,7 @@ import { Search } from './screens/Search';
 import { Session } from './screens/Session';
 import { Settings } from './screens/Settings';
 import { Today } from './screens/Today';
+import { Tutor } from './screens/Tutor';
 
 const TABS: [Tab, Icon, string][] = [['today', SunIcon, 'today'], ['courses', GraduationCapIcon, 'courses'], ['home', NoteIcon, 'home'], ['search', MagnifyingGlassIcon, 'search']];
 
@@ -27,7 +29,7 @@ function Bar() {
   };
   return <nav className="bar">{TABS.slice(0, 2).map(b)}<button type="button" className="plus" aria-label={t('capture')} onClick={() => { app.p.haptic('light'); open({ name: 'capture' }); }}><PlusIcon size={32} weight="bold" /></button>{TABS.slice(2).map(b)}</nav>;
 }
-const Screen = ({ v }: { v: View }) => (v.name === 'capture' ? <Capture topic={v.topic} /> : v.name === 'note' ? <NoteView id={v.id} at={v.at} /> : v.name === 'course' ? <Course id={v.id} /> : v.name === 'topic' ? <Topic id={v.id} /> : v.name === 'session' ? <Session {...v} /> : v.name === 'exam' ? <Exam /> : v.name === 'result' ? <ExamResult id={v.id} /> : v.name === 'progress' ? <Progress course={v.course} /> : v.name === 'hard' ? <HardPage course={v.course} /> : v.name === 'sort' ? <Review /> : v.name === 'check' ? <Check /> : v.name === 'ask' ? <Ask first={v.q} /> : v.name === 'settings' ? <Settings page={v.page} /> : null);
+const Screen = ({ v }: { v: View }) => (v.name === 'capture' ? <Capture topic={v.topic} /> : v.name === 'note' ? <NoteView id={v.id} at={v.at} /> : v.name === 'course' ? <Course id={v.id} /> : v.name === 'topic' ? <Topic id={v.id} /> : v.name === 'session' ? <Session {...v} /> : v.name === 'exam' ? <Exam /> : v.name === 'result' ? <ExamResult id={v.id} /> : v.name === 'progress' ? <Progress course={v.course} /> : v.name === 'hard' ? <HardPage course={v.course} /> : v.name === 'gaps' ? <Gaps course={v.course} /> : v.name === 'fill' ? <Fill {...v} /> : v.name === 'request' ? <RequestView id={v.id} step={v.step} /> : v.name === 'explain' ? <Explain topic={v.topic} /> : v.name === 'tutor' ? <Tutor topic={v.topic} /> : v.name === 'sort' ? <Review /> : v.name === 'check' ? <Check /> : v.name === 'ask' ? <Ask first={v.q} /> : v.name === 'settings' ? <Settings page={v.page} /> : null);
 
 export function App() {
   useLang();

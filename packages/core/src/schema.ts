@@ -95,6 +95,18 @@ export const MIGRATIONS: string[][] = [
     // La 0.2.0 scartava corsi e domande arrivati da un altro telefono già aggiornato: si rilegge il registro dall'inizio. Ciò che c'è si riconosce e si salta.
     `UPDATE settings SET value = json_set(value, '$.cursor', 0) WHERE key = 'sync_state' AND json_valid(value)`,
   ],
+  // Il ponte con l'AI: ogni richiesta sa che cosa ha chiesto e fin dove si è arrivati. Le proposte che ne nascono stanno in `suggestions`.
+  [
+    `CREATE TABLE requests (rid INTEGER PRIMARY KEY, ${META}, course_id TEXT, kind TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open')`,
+    `CREATE INDEX requests_course ON requests(course_id)`,
+    `ALTER TABLE suggestions ADD COLUMN request_id TEXT`,
+    `CREATE INDEX suggestions_request ON suggestions(request_id) WHERE request_id IS NOT NULL`,
+    // Che cosa viene da un'AI e la persona non ha ancora verificato: 1 tutto, 2 solo la spiegazione. Vuoto: niente.
+    `ALTER TABLE questions ADD COLUMN verify INTEGER`,
+    `ALTER TABLE notes ADD COLUMN verify INTEGER`,
+    // Come per i corsi: ciò che un'app più vecchia ha scartato si rilegge.
+    `UPDATE settings SET value = json_set(value, '$.cursor', 0) WHERE key = 'sync_state' AND json_valid(value)`,
+  ],
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

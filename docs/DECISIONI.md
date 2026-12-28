@@ -112,3 +112,24 @@
 - **Le note private non escono** con le carte: l'app dice quante domande sono rimaste fuori.
 - **Annullare un'importazione** lascia le domande che la persona ha scritto da sé su quelle note.
 - Un mazzo può essere scritto male, o apposta per bloccare: ci sono limiti a memoria, righe e dimensioni, e un file sospetto viene rifiutato prima di salvare qualcosa.
+
+## Nodario 2, fase 3 (28 dicembre 2026)
+
+**Scelte di Andrea**
+- Per un argomento vuoto l'AI scrive una nota breve, circa una pagina, con definizioni ed esempi.
+- Le domande approvate entrano subito nel ripasso. L'etichetta «AI, da verificare» resta finché la persona non la toglie.
+
+**Lacune**
+- **Poche**: nel corso se ne vedono tre, una per argomento, la più importante. Le altre stanno in «Che cosa manca». Quelle da rifinire sono riunite per tipo.
+- Una lacuna ignorata non torna da sola. Le note private non contano come lacune da colmare con un'AI: l'app consiglia di scrivere le domande a mano.
+
+**Ponte**
+- **Copia e incolla è la strada principale**, non il ripiego: funziona con qualsiasi AI, gratis. La chiave aggiunge solo «Fallo qui», con la stessa anteprima.
+- **Una risposta sbagliata a metà salva la metà giusta.** Ogni elemento si controlla da solo, e la richiesta di correzione riguarda solo ciò che non andava.
+- **Una citazione che non si trova non blocca**, ma si vede: la domanda resta legata alla nota, senza passaggio.
+- **I doppioni partono spenti**, le somiglianze si segnalano soltanto.
+- **Annulla tutto** rimette le proposte in attesa. Una nota arrivata su cui la persona ha già lavorato resta.
+- **Una correzione accettata cambia il voto** aggiungendone uno nuovo; annullarla riporta quello di prima.
+- Una domanda proposta da un agente su una nota fuori dai corsi chiede in quale argomento metterla.
+- Gli appunti del telefono si leggono solo quando si tocca «Incolla la risposta».
+- Il tutor non salva la conversazione: ciò che vale la pena di tenere diventa una nota o una domanda.

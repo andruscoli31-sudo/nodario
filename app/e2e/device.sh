@@ -26,12 +26,12 @@ for w in Agenda Counters Proposals Write; do adb pull /sdcard/Android/data/$P/fi
 adb shell cmd uimode night yes; adb shell am start -W -n $P/app.nodario.android.DiarioActivity; sleep 5; shot diario-scuro; adb shell cmd uimode night no
 adb shell am force-stop $P
 
-# Aggiornamento dalla 0.3.0 con 5.000 note e un corso già studiato, poi apertura, nella versione compressa come quella definitiva ma con l'accesso per le prove.
+# Aggiornamento dalla 0.4.0 con 5.000 note e un corso già studiato, poi apertura, nella versione compressa come quella definitiva ma con l'accesso per le prove.
 R=app.nodario.android
 collega() { adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $R | tr -d '\r'); }
 adb install app/build/vecchia.apk; adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 5; collega; node ../e2e/device-open.mjs $OUT riempi
 adb shell am force-stop $R; adb install -r app/build/prova-release.apk; adb shell cmd package compile -m speed-profile -f $R
-adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 12; collega; node ../e2e/device-open.mjs $OUT conta; shot aggiornata-dalla-0.3.0
+adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 12; collega; node ../e2e/device-open.mjs $OUT conta; shot aggiornata-dalla-0.4.0
 for _ in 1 2 3; do
   adb shell am force-stop $R; sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $R/app.nodario.android.MainActivity; sleep 7
   collega; node ../e2e/device-open.mjs $OUT "$T0"

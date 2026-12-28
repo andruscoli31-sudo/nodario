@@ -121,7 +121,7 @@ async function api(req: Request, env: Env, path: string, url: URL): Promise<Resp
     const o = await readBody<Record<string, unknown>>(req), str = (k: string) => (typeof o[k] === 'string' ? o[k] : undefined);
     if (path === '/api/diary/proposals') return json(await proposeEvents(env, a, Array.isArray(o) ? o : (o.events ?? [o])), 201);
     if (path === '/api/notes') return json(await createNote(env, a, { text: str('text') ?? '', title: str('title'), category_id: str('category_id'), url: str('url'), tags: Array.isArray(o.tags) ? o.tags.filter((x) => typeof x === 'string') : [] }), 201);
-    if (path === '/api/proposals') { const kind = PROPOSALS.find((k) => k === o.kind); if (!kind) throw new Denied(400, `kind: ${PROPOSALS.join(', ')}`); return json(await propose(env, a, { note_id: str('note_id') ?? '', kind, value: str('value') ?? '', link_type: str('link_type'), reason: str('reason') }), 201); }
+    if (path === '/api/proposals') { const kind = PROPOSALS.find((k) => k === o.kind); if (!kind) throw new Denied(400, `kind: ${PROPOSALS.join(', ')}`); return json(await propose(env, a, { note_id: str('note_id') ?? '', kind, value: str('value') ?? '', link_type: str('link_type'), reason: str('reason'), question_kind: str('question_kind'), answer: str('answer'), why: str('why'), quote: str('quote'), wrong: Array.isArray(o.wrong) ? o.wrong : undefined, steps: Array.isArray(o.steps) ? o.steps : undefined }), 201); }
   }
   throw new Denied(404, 'Non trovato');
 }

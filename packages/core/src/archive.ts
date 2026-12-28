@@ -5,6 +5,7 @@ import { Clock, uuid } from './ids.ts';
 import { migrate } from './schema.ts';
 import { ME, Store, SYSTEM, type Actor, type Change, type ChangeEvent } from './store.ts';
 import { nameKey, noteLinks, plain } from './markdown.ts';
+import { findQuote, readQuestion } from './reply.ts';
 import { Study } from './study.ts';
 import { canonicalUrl, findUrl, firstLine, fold, ftsQuery, indexable, queryParts, snippet, terms, type Snippet } from './text.ts';
 
@@ -17,33 +18,35 @@ export type JobKind = 'fetch_page' | 'ocr' | 'doc_text' | 'transcribe' | 'sugges
 interface Meta { id: string; created_at: number; updated_at: number; deleted_at: number | null; actor_kind: Actor['kind']; actor_id: string; model: string | null }
 export interface Note extends Meta {
   rid: number; kind: NoteKind; title: string | null; body: string; blocks: string; source_url: string | null; source_key: string | null; source_app: string | null;
-  category_id: string | null; private: 0 | 1; pinned: 0 | 1; pending: 0 | 1;
+  category_id: string | null; private: 0 | 1; pinned: 0 | 1; pending: 0 | 1; verify?: 1 | null;
 }
 export interface Attachment extends Meta { note_id: string; name: string; mime: string; size: number; sha256: string; width: number | null; height: number | null; duration: number | null; position: number }
 export interface Derived extends Meta { note_id: string; attachment_id: string | null; kind: DerivedKind; value: string }
 export interface Category extends Meta { name: string; color: string; icon: string; private: 0 | 1; position: number }
 export interface Link extends Meta { from_id: string; to_id: string; type: LinkType; from_anchor: string | null; to_anchor: string | null; remark: string | null }
-export type SuggestionKind = 'category' | 'new_category' | 'tag' | 'link' | 'title' | 'summary' | 'note';
-export interface Suggestion extends Meta { note_id: string; kind: SuggestionKind; dedupe: string; payload: string; reason: string | null; confidence: number; status: 'pending' | 'accepted' | 'rejected' }
+export type SuggestionKind = 'category' | 'new_category' | 'tag' | 'link' | 'title' | 'summary' | 'note' | 'question' | 'remark';
+/** Proposte nate da una richiesta all'AI: si controllano nella loro schermata, non in «Da smistare». */
+export type BridgeKind = SuggestionKind | 'topic' | 'study_note' | 'explain' | 'grade' | 'feedback';
+export interface Suggestion extends Meta { note_id: string; request_id?: string | null; kind: SuggestionKind; dedupe: string; payload: string; reason: string | null; confidence: number; status: 'pending' | 'accepted' | 'rejected' }
 export interface Job { id: string; note_id: string; target: string; kind: JobKind; status: 'queued' | 'running' | 'done' | 'failed' | 'waiting'; attempts: number; next_at: number; error: string | null }
 export interface Conflict { id: string; entity: string; entity_id: string; note_id: string | null; field: string; kept: string | null; lost: string | null; lost_actor: string; lost_device: string; at: number }
 
 export interface Card {
   id: string; kind: NoteKind; title: string; excerpt: string; created_at: number; updated_at: number; deleted_at: number | null; category_id: string | null;
-  private: 0 | 1; pinned: 0 | 1; pending: 0 | 1; source_url: string | null; thumb: string | null; thumb_mime: string | null; page_image: string | null; attachments: number; first_name: string | null;
+  private: 0 | 1; pinned: 0 | 1; pending: 0 | 1; verify: 1 | null; source_url: string | null; thumb: string | null; thumb_mime: string | null; page_image: string | null; attachments: number; first_name: string | null;
   tags: string[]; busy: number; failed: number;
 }
 export interface NewAttachment { name: string; mime: string; size: number; sha256: string; width?: number | null; height?: number | null; duration?: number | null }
 export interface NewNote {
   id?: string; body?: string; title?: string | null; kind?: NoteKind; source_url?: string | null; source_app?: string | null; category_id?: string | null;
-  tags?: string[]; attachments?: NewAttachment[]; private?: boolean; created_at?: number; pending?: boolean;
+  tags?: string[]; attachments?: NewAttachment[]; private?: boolean; created_at?: number; pending?: boolean; verify?: boolean;
 }
 export interface Filters { kind?: NoteKind; category?: string | 'none'; tag?: string; from?: number; to?: number; source?: string; actor?: Actor['kind']; trashed?: boolean; isolated?: boolean }
 export interface Hit { card: Card; score: number; snippet: Snippet | null; where: 'title' | 'tags' | 'body' | 'extra' | 'meaning' }
 
 const TITLE = `COALESCE(n.title, (SELECT value FROM derived d WHERE d.note_id = n.id AND d.kind = 'title' AND d.deleted_at IS NULL LIMIT 1),
   (SELECT value FROM derived d WHERE d.note_id = n.id AND d.kind = 'page_title' AND d.deleted_at IS NULL LIMIT 1))`;
-const CARD = `SELECT n.id, n.kind, n.created_at, n.updated_at, n.deleted_at, n.category_id, n.private, n.pinned, n.pending, n.source_url, ${TITLE} AS title, substr(n.body, 1, 700) AS body,
+const CARD = `SELECT n.id, n.kind, n.created_at, n.updated_at, n.deleted_at, n.category_id, n.private, n.pinned, n.pending, n.verify, n.source_url, ${TITLE} AS title, substr(n.body, 1, 700) AS body,
   (SELECT a.sha256 FROM attachments a WHERE a.note_id = n.id AND a.deleted_at IS NULL AND a.mime LIKE 'image/%' ORDER BY a.position LIMIT 1) AS thumb,
   (SELECT a.mime FROM attachments a WHERE a.note_id = n.id AND a.deleted_at IS NULL AND a.mime LIKE 'image/%' ORDER BY a.position LIMIT 1) AS thumb_mime,
   (SELECT value FROM derived d WHERE d.note_id = n.id AND d.kind = 'page_image' AND d.deleted_at IS NULL LIMIT 1) AS page_image,
@@ -115,7 +118,7 @@ export class Archive {
       entity: 'notes', id, create: true, at,
       patch: {
         kind, title: n.title?.trim() || null, body, blocks: JSON.stringify(reblock(body)), source_url: url, source_key: url ? canonicalUrl(url) : null,
-        source_app: n.source_app ?? null, category_id: n.category_id ?? null, private: n.private ? 1 : 0, pinned: 0, pending: n.pending ? 1 : 0,
+        source_app: n.source_app ?? null, category_id: n.category_id ?? null, private: n.private ? 1 : 0, pinned: 0, pending: n.pending ? 1 : 0, ...(n.verify ? { verify: 1 } : {}),
       },
     }];
     for (const name of cleanTags(n.tags ?? [])) changes.push({ entity: 'tags', create: true, at, patch: { note_id: id, name } });
@@ -213,7 +216,7 @@ export class Archive {
   async pinned(): Promise<Card[]> { return (await this.db.query<CardRow>(`${CARD} WHERE n.deleted_at IS NULL AND n.pinned = 1 AND n.pending = 0 ORDER BY n.updated_at DESC LIMIT 20`)).map(toCard); }
   async counts(): Promise<{ notes: number; trashed: number; review: number }> {
     return (await this.db.query<{ notes: number; trashed: number; review: number }>(`SELECT (SELECT count(*) FROM notes WHERE deleted_at IS NULL AND pending = 0) AS notes,
-      (SELECT count(*) FROM notes WHERE deleted_at IS NOT NULL) AS trashed, (SELECT count(*) FROM suggestions s JOIN notes n ON n.id = s.note_id WHERE s.status = 'pending' AND s.deleted_at IS NULL AND n.deleted_at IS NULL)
+      (SELECT count(*) FROM notes WHERE deleted_at IS NOT NULL) AS trashed, (SELECT count(*) FROM suggestions s JOIN notes n ON n.id = s.note_id WHERE s.status = 'pending' AND s.request_id IS NULL AND s.deleted_at IS NULL AND n.deleted_at IS NULL)
       + (SELECT count(*) FROM notes WHERE pending = 1 AND deleted_at IS NULL) AS review`))[0]!;
   }
   /** Stesso link o stesso file già presente: si avvisa, non si blocca. */
@@ -371,12 +374,19 @@ export class Archive {
     return (await this.store.mutate([{ entity: 'suggestions', patch: { note_id: s.note_id, kind: s.kind, dedupe, payload: JSON.stringify(s.payload), reason: s.reason ?? null, confidence: s.confidence ?? 0.5, status: 'pending' } }], actor))[0]!;
   }
   suggestions(noteId?: string, limit = 100): Promise<Suggestion[]> {
-    return this.db.query(`SELECT s.* FROM suggestions s JOIN notes n ON n.id = s.note_id WHERE s.status = 'pending' AND s.deleted_at IS NULL AND n.deleted_at IS NULL ${noteId ? 'AND s.note_id = ?' : ''} ORDER BY n.created_at DESC, s.confidence DESC LIMIT ?`, noteId ? [noteId, limit] : [limit]);
+    return this.db.query(`SELECT s.* FROM suggestions s JOIN notes n ON n.id = s.note_id WHERE s.status = 'pending' AND s.request_id IS NULL AND s.deleted_at IS NULL AND n.deleted_at IS NULL ${noteId ? 'AND s.note_id = ?' : ''} ORDER BY n.created_at DESC, s.confidence DESC LIMIT ?`, noteId ? [noteId, limit] : [limit]);
   }
   suggestedLinks(): Promise<{ id: string; note_id: string; payload: string; reason: string | null; confidence: number }[]> {
     return this.db.query(`SELECT s.id, s.note_id, s.payload, s.reason, s.confidence FROM suggestions s JOIN notes n ON n.id = s.note_id WHERE s.kind = 'link' AND s.status = 'pending' AND s.deleted_at IS NULL AND n.deleted_at IS NULL`);
   }
+  private readonly deciding = new Set<string>();
+  /** Due tocchi veloci valgono uno solo. */
   async accept(id: string, override?: Record<string, unknown>): Promise<void> {
+    if (this.deciding.has(id)) return;
+    this.deciding.add(id);
+    try { await this.settle(id, override); } finally { this.deciding.delete(id); }
+  }
+  private async settle(id: string, override?: Record<string, unknown>): Promise<void> {
     const s = await this.store.get<Suggestion>('suggestions', id);
     if (!s || s.status !== 'pending') return;
     const p = { ...(JSON.parse(s.payload) as Record<string, string>), ...override } as Record<string, string>;
@@ -386,6 +396,15 @@ export class Archive {
     if (s.kind === 'tag') await this.setTags(s.note_id, [...(await this.noteTags(s.note_id)).map((t) => t.name), p.name!], by);
     if (s.kind === 'link') await this.link(s.note_id, p.to!, { type: (p.type as LinkType) ?? 'related', remark: s.reason ?? undefined }, by);
     if (s.kind === 'title' || s.kind === 'summary') await this.setDerived(s.note_id, s.kind, p.value!, { kind: s.actor_kind, id: s.actor_id, model: s.model, source: `suggestion:${id}` });
+    if (s.kind === 'question') {
+      const q = readQuestion(p), n = await this.note(s.note_id), topic = p.topic ?? (await this.study.topicsOf(s.note_id)).find((t) => !t.archived)?.id;
+      if (!n) return;
+      if (typeof q === 'string') throw new Error('QUESTION_INCOMPLETE');
+      if (!topic) throw new Error('NO_PLACE');
+      // L'argomento l'ha scelto la persona: annullare la domanda non toglie la nota, che può averne altre.
+      if (p.topic) await this.study.putNotes(topic, [s.note_id]);
+      await this.study.addQuestion({ note_id: s.note_id, topic_id: topic, ...q.draft, range: (q.quote && findQuote(n.body, q.quote)) || undefined, verify: 1 }, by.source ?? undefined);
+    }
     if (s.kind === 'note') await this.updateNote(s.note_id, { body: `${(await this.note(s.note_id))!.body}\n\n${p.value}`.trim() }, by);
     await this.store.mutate([{ entity: 'suggestions', id, patch: { status: 'accepted' } }], by);
     // Scelta la categoria, le proposte alternative per la stessa nota non servono più.
@@ -421,7 +440,7 @@ export class Archive {
   }
 
   // ---------- coda
-  private jobStmt(noteId: string, kind: JobKind, target = ''): Stmt {
+  jobStmt(noteId: string, kind: JobKind, target = ''): Stmt {
     const t = this.now();
     return {
       sql: `INSERT INTO jobs(id,note_id,target,kind,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(note_id,target,kind) DO UPDATE SET status = 'queued', attempts = 0, next_at = 0, error = NULL, updated_at = excluded.updated_at`,
@@ -608,7 +627,7 @@ export function cleanTags(t: string[]): string[] {
 }
 export function dedupeKey(note: string, kind: SuggestionKind, p: Record<string, unknown>): string {
   if (kind === 'link') return `link|${[note, String(p.to)].sort().join('|')}`;
-  return `${kind}|${note}|${fold(String(p.category_id ?? p.name ?? p.value ?? '')).slice(0, 200)}`;
+  return `${kind}|${note}|${fold(String(p.category_id ?? p.name ?? p.value ?? p.prompt ?? '')).slice(0, 200)}`;
 }
 function where(f: Filters): { sql: string; params: SqlValue[] } {
   const s = [f.trashed ? 'n.deleted_at IS NOT NULL' : 'n.deleted_at IS NULL AND n.pending = 0'];

@@ -34,6 +34,8 @@ export interface Platform {
   pickFolder: (() => Promise<{ uri: string; name: string } | null>) | null;
   saveInFolder(uri: string, t: SaveTarget, prefix: string, keep: number): Promise<void>;
   shareText(title: string, text: string): Promise<void>;
+  /** Il testo copiato per ultimo; null se il telefono non lo lascia leggere. */
+  pasted(): Promise<string | null>;
   haptic(kind: 'light' | 'medium' | 'success'): void;
   widget(last: string): void;
   onBack(fn: () => boolean): void;

@@ -24,11 +24,20 @@ Un corso o un argomento eliminato porta una data e si recupera; ciò che contien
 - **Ripassi importati**: `mode` `import`. Servono alla memoria e non contano nei progressi.
 - **Promemoria**: impostazione `remind`, solo di quel telefono; gli orari pronti stanno nelle preferenze Android `promemoria`.
 
+## Fase 3: migrazione 4
+- **`requests`**: una richiesta all'AI. `kind` vale `gaps`, `explain`, `check`, `grade`; `status` vale `open`, `done`, `closed`; `payload` tiene lacune, scelte, giri con i codici brevi, elementi non leggibili, testo di «Spiegalo tu». Ha cronologia, sincronizzazione e backup.
+- **`suggestions.request_id`**: le proposte nate da una richiesta. Tipi in più: `topic`, `study_note`, `question`, `explain`, `remark`, `grade`, `feedback`. Non passano da «Da smistare»: hanno la loro schermata.
+- **`questions.verify`**: 1 se la domanda viene da un'AI e non è ancora stata controllata, 2 se da un'AI viene solo la spiegazione. Anche `notes.verify` vale 1 per una nota scritta da un'AI, con `source_app` `ai`.
+- **Identificativi**: `at-`, `an-`, `aq-`, `ag-` seguiti dalla proposta, per argomento, nota, domanda e voto. Così accettare due volte non crea doppioni, nemmeno da due telefoni.
+- Osservazioni, correzioni e pareri restano proposte accettate: la nota e la risposta data non cambiano. Una correzione accettata aggiunge un giudizio nuovo e segna annullato il precedente.
+- **Risposta**: un blocco JSON `nodario/studio@1`, letto da `reply.ts`. I codici (`A1`, `N1`, `NA1`, `D1`, `R1`) valgono solo dentro la richiesta.
+- **Lacune**: si ricalcolano ogni volta in `gaps.ts`. Quelle ignorate stanno nelle impostazioni.
+- **Privato**: una richiesta che tocca note private non parte verso il server, e nemmeno le sue proposte.
+
 ## Il posto delle fasi successive
 
 | Fase | Dove va |
 | --- | --- |
-| 3 | Domande proposte in `suggestions`, mai in `questions` senza un sì. Correzione della risposta in `derived` |
 | 4 | Esercizi di codice come `kind`, con prove e linguaggio in `extra` |
 | 5 | Prerequisiti: collegamenti tra argomenti, in una tabella nuova |
 | 6 | Nessun dato nuovo previsto |

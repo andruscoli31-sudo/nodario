@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Ai, AiError, Archive, chunks, fuse, Gemini, Meaning, NotNow, OpenAiLike, type AiProvider, type Embedder, type GenerateRequest, type Http } from '../src/index.ts';
+import { closeRequest, planRequest, request, saveRequest, WANT, gaps, proposals, Ai, AiError, Archive, chunks, fuse, Gemini, Meaning, NotNow, OpenAiLike, type AiProvider, type Embedder, type GenerateRequest, type Http } from '../src/index.ts';
 import { NodeDriver } from './node-driver.ts';
 
 const open = () => Archive.open(new NodeDriver());
@@ -19,6 +19,30 @@ async function setup(reply: object | ((q: GenerateRequest) => object | string)) 
 const full = { title: 'Pennello e pazienza', summary: 'Un riassunto.', category: 1, new_category: null, category_reason: 'parla di Cina', confidence: 0.9, tags: ['cina'], links: [] };
 
 describe('AI', () => {
+  it('«Fallo qui» riempie la richiesta giro per giro, propone soltanto e lascia fuori le note private', async () => {
+    const { a, ai, on, seen, said } = await setup((q) => { const t = q.parts.map((x) => ('text' in x ? x.text : '')).join('\n'), code = /"request": ?"([^"]+)"/.exec(t)![1]!, block = Number(/"block": ?(\d+)/.exec(t)![1]); return { format: 'nodario/studio@1', request: code, block, questions: [{ topic: 'A1', note: 'N1', kind: 'open', prompt: `Domanda ${block}?`, answer: 'Sì.' }] }; });
+    const c = await a.study.createCourse({ name: 'Arte', color: 'red', icon: 'tag', topics: ['Pennelli'] }), [t] = await a.study.topics(c);
+    await a.study.putNotes(t!.id, [await a.createNote({ title: 'Lunga', body: Array.from({ length: 60 }, (_, i) => `Parte ${i}. ${LONG}`).join('\n\n') }), await a.createNote({ title: 'Mia', body: 'segretissimo', private: true })]);
+    const payload = await planRequest(a, { course: c, kind: 'gaps', want: WANT, gaps: (await gaps(a, c)).open }); expect(payload.rounds.length).toBeGreaterThan(1);
+    await saveRequest(a, { id: 'r-aaaa', kind: 'gaps', course: c, payload });
+    await expect(ai.fill('r-aaaa')).rejects.toThrow('AI_OFF'); expect(seen).toHaveLength(0); await on();
+    const steps: number[] = []; expect(await ai.fill('r-aaaa', (n) => steps.push(n))).toMatchObject({ added: payload.rounds.length, bad: 0 });
+    expect(steps).toEqual(payload.rounds.map((_, i) => i)); expect(said()).not.toContain('segretissimo');
+    expect((await request(a, 'r-aaaa'))!.payload.rounds.every((r) => r.state === 'done')).toBe(true);
+    expect((await proposals(a, 'r-aaaa')).every((p) => p.status === 'pending')).toBe(true); expect(await a.study.topicQuestions(t!.id)).toHaveLength(0);
+  });
+  it('«Fallo qui» si ferma se intanto la richiesta è stata lasciata perdere', async () => {
+    const box: { close?: () => Promise<void> } = {}, { a, ai, on, seen, p } = await setup({}); await on(); const say = p.generate; p.generate = async (...x) => { const r = await say(...x); await box.close!(); return r; };
+    const c = await a.study.createCourse({ name: 'Arte', color: 'red', icon: 'tag', topics: ['Pennelli'] }), payload = await planRequest(a, { course: c, kind: 'gaps', want: WANT, gaps: (await gaps(a, c)).open }); await saveRequest(a, { id: 'r-bbbb', kind: 'gaps', course: c, payload });
+    box.close = () => closeRequest(a, 'r-bbbb'); expect(await ai.fill('r-bbbb')).toEqual({ added: 0, bad: 0 }); expect(seen).toHaveLength(1); expect((await request(a, 'r-bbbb'))!.status).toBe('closed');
+  });
+  it('il tutor vede solo le note che possono uscire, e un argomento privato non si apre', async () => {
+    const { a, ai, on, seen, said } = await setup(() => 'Tutor: Partiamo dal pennello.'); await on();
+    const c = await a.study.createCourse({ name: 'Arte', color: 'red', icon: 'tag', topics: ['Pennelli', 'Nascosto'] }), [t, h] = await a.study.topics(c), mine = await a.createNote({ title: 'Mia', body: 'segretissimo', private: true });
+    await a.study.putNotes(t!.id, [await a.createNote({ title: 'Setole', body: 'Il pennello ha setole morbide.' }), mine]); await a.study.putNotes(h!.id, [mine]);
+    expect(await ai.tutor(t!.id, [{ me: true, text: 'Da dove comincio?' }])).toBe('Partiamo dal pennello.'); expect(said()).toContain('setole morbide'); expect(said()).not.toContain('segretissimo');
+    await expect(ai.tutor(h!.id, [{ me: true, text: 'Dimmi' }])).rejects.toThrow('AI_PRIVATE'); expect(seen).toHaveLength(1);
+  });
   it('spenta o senza consenso non contatta nessuno', async () => {
     const { a, ai, seen } = await setup(full); const id = await a.createNote({ body: LONG });
     await expect(ai.enrich({ note_id: id })).rejects.toThrow(NotNow);

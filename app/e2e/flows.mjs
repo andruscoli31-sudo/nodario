@@ -103,10 +103,12 @@ const extra = await import('./flows-more.mjs').catch((e) => { if (e.code !== 'ER
 extra?.register({ test, save, db, assert, BASE });
 (await import('./flows-studio.mjs')).register({ test, save, db, assert, BASE });
 (await import('./flows-fase2.mjs')).register({ test, save, db, assert, BASE });
+(await import('./flows-fase3.mjs')).register({ test, db, assert });
 
 const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 let bad = 0;
-const queue = [...tests];
+// PARTE=1/3 esegue un terzo dei percorsi: più parti insieme finiscono prima.
+const [part, of] = (process.env.PARTE ?? '1/1').split('/').map(Number), mine = tests.filter((_, i) => i % of === part - 1), queue = [...mine];
 await Promise.all(Array.from({ length: 3 }, async () => {
   for (let x = queue.shift(); x; x = queue.shift()) {
     const [name, fn] = x, errors = [];
@@ -119,5 +121,5 @@ await Promise.all(Array.from({ length: 3 }, async () => {
   }
 }));
 await b.close();
-console.log(`${tests.length - bad}/${tests.length}`);
+console.log(`${mine.length - bad}/${mine.length}`);
 process.exit(bad ? 1 : 0);

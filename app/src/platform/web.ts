@@ -72,6 +72,7 @@ export async function webPlatform(): Promise<Platform> {
     saveAs: async (t) => { download(new Blob(work.get(t.work) as BlobPart[], { type: t.mime }), t.title); work.delete(t.work); return true; },
     pickFolder: null, saveInFolder: async () => undefined,
     shareText: async (_t, text) => { await navigator.clipboard.writeText(text); },
+    pasted: async () => { try { return await navigator.clipboard.readText(); } catch { return null; } },
     haptic: () => undefined, widget: () => undefined,
     onBack: () => undefined,
     onLaunch: (fn) => { if (location.hash.length > 1) fn(location.hash.slice(1), location.hash.includes('/')); },

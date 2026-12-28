@@ -297,6 +297,16 @@ public class NodarioPlugin extends Plugin {
     // ---------- chiavi, widget, sistema
     @PluginMethod public void secretSet(PluginCall c) { on(io, c, () -> { secrets.set(c.getString("name", ""), c.getString("value")); return null; }); }
     @PluginMethod public void secretGet(PluginCall c) { on(io, c, () -> new JSObject().put("value", secrets.get(c.getString("name", "")))); }
+    /** Il testo negli appunti, chiesto solo quando la persona tocca «Incolla»: dentro la pagina Android non lo lascia leggere. */
+    @PluginMethod public void pasted(PluginCall c) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.content.ClipData d = ((android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+                CharSequence s = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).coerceToText(getContext());
+                c.resolve(s == null ? new JSObject() : new JSObject().put("text", s.toString()));
+            } catch (RuntimeException e) { c.resolve(new JSObject()); }
+        });
+    }
     @PluginMethod public void widget(PluginCall c) {
         SharedPreferences p = getContext().getSharedPreferences("widget", Context.MODE_PRIVATE);
         p.edit().putString("last", c.getString("last", "")).apply();

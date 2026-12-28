@@ -1,6 +1,6 @@
 import type { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Archive, Remote, sha256, Sync, type FileStore, type Http } from '@nodario/core';
+import { Archive, Remote, remarksOf, sha256, Sync, type FileStore, type Http } from '@nodario/core';
 import { NodeDriver } from '../../packages/core/test/node-driver.ts';
 import { query, startServer } from './local.mjs';
 
@@ -162,6 +162,24 @@ describe('agenti', () => {
     const [s] = await find(); await w.p.a.store.mutate([{ entity: 'suggestions', id: s!.id, patch: { status: 'rejected' } }]);
     await k.call('/api/proposals', { note_id: w.trip, kind: 'tag', value: 'giappone' }); await w.p.s.run();
     expect(await find()).toEqual([]);
+  });
+  it('una domanda e un’osservazione proposte da un agente si accettano, con il passaggio della nota', async () => {
+    const w = await world(), k = await w.key(['read', 'propose']), body = (await w.p.a.note(w.trip))!.body, quote = body.slice(0, 12);
+    const send = (o: object) => k.call('/api/proposals', { note_id: w.trip, ...o });
+    expect((await send({ kind: 'question', value: 'Quale città?', question_kind: 'choice', answer: 'Kyoto' })).status).toBe(400);
+    expect((await send({ kind: 'question', value: 'Dove porta il treno?', answer: 'A Kyoto', quote })).status).toBe(201);
+    expect((await send({ kind: 'question', value: 'Il treno porta a {{Kyoto}}', question_kind: 'cloze' })).status).toBe(201);
+    expect((await send({ kind: 'remark', value: 'Manca l’orario', quote })).status).toBe(201);
+    await w.p.s.run();
+    const list = (await w.p.a.suggestions(w.trip)).filter((s) => s.actor_kind === 'agent'), of = (x: string) => list.filter((s) => s.kind === x), q = of('question');
+    expect(q).toHaveLength(2); await expect(w.p.a.accept(q[0]!.id)).rejects.toThrow('NO_PLACE');
+    const c = await w.p.a.study.createCourse({ name: 'Viaggi', color: 'red', icon: 'tag', topics: ['Giappone'] }), [t] = await w.p.a.study.topics(c);
+    for (const s of q) await w.p.a.accept(s.id, { topic: t!.id });
+    await w.p.a.accept(of('remark')[0]!.id);
+    const made = await w.p.a.study.topicQuestions(t!.id);
+    expect(made.map((x) => [x.kind, x.verify]).sort()).toEqual([['cloze', 1], ['open', 1]]); expect(made.find((x) => x.kind === 'open')!.anchor).toBeTruthy();
+    expect((await remarksOf(w.p.a, w.trip))[0]).toMatchObject({ text: 'Manca l’orario', at: [0, 12] }); expect((await w.p.a.note(w.trip))!.body).toBe(body);
+    await w.p.a.undecide(q[0]!.id); expect(await w.p.a.study.topicQuestions(t!.id)).toHaveLength(1);
   });
   it('un registro manomesso non lascia che un agente modifichi o elimini', async () => {
     const w = await world();

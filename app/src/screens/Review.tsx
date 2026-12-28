@@ -3,6 +3,7 @@ import type { Card, Suggestion } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, cats, catOf, close, open, say, useLive, type Cat } from '../app';
 import { actorName, reasonText, t } from '../i18n';
+import { PlaceSheet } from './StudySheets';
 import { Bullet, Button, Empty, lineStyle, Top } from '../ui';
 
 export async function suggestionLabel(s: Suggestion): Promise<{ text: string; verb: string; cat?: Pick<Cat, 'color' | 'icon'>; detail?: string }> {
@@ -11,8 +12,9 @@ export async function suggestionLabel(s: Suggestion): Promise<{ text: string; ve
   if (s.kind === 'new_category') return { verb: t('sug.new_category'), text: p.name!, cat: { color: p.color ?? 'red', icon: p.icon ?? 'tag' } };
   if (s.kind === 'tag') return { verb: t('sug.tag'), text: `#${p.name}` };
   if (s.kind === 'link') { const c = await app.a.card(p.to!); return { verb: t('sug.link', { type: t(`link.${p.type ?? 'related'}`) }), text: c?.title || '?', cat: catOf(c?.category_id), detail: c?.excerpt }; }
-  return { verb: t(`sug.${s.kind}`), text: p.value ?? '' };
+  return { verb: t(`sug.${s.kind}`), text: p.value ?? '', detail: s.kind === 'question' ? p.answer : p.quote };
 }
+export const needsPlace = async (s: Suggestion): Promise<boolean> => s.kind === 'question' && !(await app.a.study.topicsOf(s.note_id)).some((x) => !x.archived);
 type Item = { key: string; card: Card; by?: string } & ({ s: Suggestion; l: Awaited<ReturnType<typeof suggestionLabel>> } | { s: null; l: null });
 
 export function Review() {
@@ -27,10 +29,13 @@ export function Review() {
   const total = useLive(() => app.a.counts().then((c) => c.review), []);
   const [gone, setGone] = useState<string[]>([]);
   const left = items?.filter((i) => !gone.includes(i.key)) ?? [];
-  const decide = async (i: Item, yes: boolean) => {
+  const [placing, setPlacing] = useState<Item | null>(null);
+  const decide = async (i: Item, yes: boolean, topic?: string) => {
+    // Una domanda vive in un argomento: se la nota non ne ha uno, lo sceglie la persona.
+    if (yes && !topic && i.s && (await needsPlace(i.s))) { setPlacing(i); return; }
     setGone((g) => [...g, i.key]);
     app.p.haptic('light');
-    if (i.s) await (yes ? app.a.accept(i.s.id) : app.a.reject(i.s.id));
+    if (i.s) await (yes ? app.a.accept(i.s.id, topic ? { topic } : undefined) : app.a.reject(i.s.id));
     else if (yes) await app.a.updateNote(i.card.id, { pending: false });
     else await app.a.trash([i.card.id]);
     say(yes ? t('accepted') : t('rejected'), t('undo'), () => {
@@ -47,6 +52,7 @@ export function Review() {
       {items && !left.length ? <div className="scroll"><Empty title={t('review.empty')} text={t('review.emptyText')} /></div> : <>
         <div className="deck">{left.slice(0, 2).reverse().map((i) => <Ticket key={i.key} i={i} top={i === left[0]} onDecide={(y) => void decide(i, y)} />)}</div>
         <div className="deck-btns"><Button icon={XIcon} disabled={!left.length} onClick={() => void decide(left[0]!, false)}>{t('reject')}</Button><Button kind="primary" icon={CheckIcon} disabled={!left.length} onClick={() => void decide(left[0]!, true)}>{t('accept')}</Button></div></>}
+      {placing && <PlaceSheet chosen={[]} onPick={(id) => { const i = placing; setPlacing(null); void decide(i, true, id); }} onClose={() => setPlacing(null)} />}
     </main>
   );
 }

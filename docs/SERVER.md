@@ -66,4 +66,4 @@ Tutte le richieste vogliono `Authorization: Bearer <chiave dell'agente>`.
 | `POST /api/diary/proposals` | proporre impegni | uno o più impegni, spostamenti o annullamenti |
 
 `kind`: `category`, `new_category`, `tag`, `link`, `title`, `summary`, `note`. `link_type`: `related`, `deepens`, `contradicts`, `source`, `example`.
-MCP: `POST /mcp`, trasporto Streamable HTTP senza sessione. Strumenti: `search_notes`, `get_note`, `recent_notes`, `list_categories`, `create_note`, `propose`; per il Diario `diary_agenda`, `diary_propose_events`, `diary_propose_move`, `diary_propose_cancel`, `diary_proposals`.
+MCP: `POST /mcp`, trasporto Streamable HTTP senza sessione. Strumenti: `search_notes`, `get_note`, `recent_notes`, `list_categories`, `create_note`, `propose` (anche `question`, una domanda di ripasso con `question_kind`, `answer`, `wrong`, `steps`, `why`, `quote`, e `remark`, un'osservazione sulla nota); per il Diario `diary_agenda`, `diary_propose_events`, `diary_propose_move`, `diary_propose_cancel`, `diary_proposals`.

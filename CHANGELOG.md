@@ -1,5 +1,17 @@
 # Novità
 
+## 0.5.0
+- **Che cosa manca**: ogni corso ti dice quali argomenti sono vuoti, quali note non hanno domande, quali parti sono rimaste scoperte. Prima ciò che blocca lo studio. Quello che non ti interessa si ignora.
+- **Colma con l'AI che vuoi**: scegli la lacuna, copi il prompt già pronto, lo incolli in Claude, ChatGPT o Gemini e riporti la risposta in Nodario. Non serve nessuna chiave e non si paga niente.
+- **Controlli prima tu**: le proposte sono divise per argomento. Le accetti tutte o una per una, le modifichi, le scarti. I doppioni e le citazioni che non tornano sono segnalati. Se qualcosa è sbagliato, l'app prepara la richiesta di correzione.
+- **All'arrivo** vedi che cosa è entrato e dove, puoi studiare subito o annullare tutto. Ciò che viene dall'AI resta segnato «AI, da verificare» finché non tocchi «Va bene».
+- **Spiegalo tu**: racconti un argomento con parole tue e l'AI ti dice che cosa hai capito e che cosa manca.
+- **Fai controllare le note**: errori e buchi arrivano come osservazioni accanto alla nota. Il tuo testo non cambia mai.
+- **Fai correggere le risposte aperte**, anche a fine esame. Il voto cambia solo se accetti.
+- Con la tua chiave AI trovi anche «Fallo qui», senza copia e incolla, e un tutor con cui parlare di un argomento.
+- Gli assistenti collegati al server possono proporre domande e osservazioni sulle note.
+- Le note e le categorie private non entrano mai in un prompt: l'app dice quante ne ha lasciate fuori.
+
 ## 0.4.0
 - **Cinque tipi di domanda**: aperta, risposta breve, spazi da riempire, scelta, ordine dei passi. Per tutti tranne l'aperta è l'app a controllare e a suggerire il giudizio; l'ultima parola resta a te. A ogni domanda puoi aggiungere una spiegazione.
 - **Esame di prova**: scegli argomenti, quante domande e il tempo, anche senza limite. Le soluzioni arrivano solo alla fine, con il risultato argomento per argomento. Se esci a metà, lo ritrovi. Dalle risposte sbagliate parte subito un ripasso.
