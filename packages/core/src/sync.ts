@@ -14,7 +14,7 @@ export interface AgentInfo { id: string; name: string; perms: ('read' | 'propose
 const PART = 1 << 20, BIG = 900_000, MAX_FILE = 100 * PART;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const REF = '$grande';
-const HIDDEN = `(n.private = 1 OR EXISTS (SELECT 1 FROM categories c WHERE c.id = n.category_id AND c.private = 1))`;
+export const HIDDEN = `(n.private = 1 OR EXISTS (SELECT 1 FROM categories c WHERE c.id = n.category_id AND c.private = 1))`;
 
 /** Non lasciano il telefono: una categoria privata, i corsi nati da lei con i loro argomenti, e gli argomenti che contengono solo note private o ne portano il titolo. */
 const HIDDEN_NAMES = `(e.entity = 'categories' AND EXISTS (SELECT 1 FROM categories c WHERE c.id = e.entity_id AND c.private = 1))
@@ -22,6 +22,15 @@ const HIDDEN_NAMES = `(e.entity = 'categories' AND EXISTS (SELECT 1 FROM categor
   OR (e.entity = 'topics' AND EXISTS (SELECT 1 FROM topic_notes x JOIN notes n ON n.id = x.note_id JOIN topics t ON t.id = x.topic_id WHERE x.topic_id = e.entity_id AND ${HIDDEN}
     AND (instr(coalesce(n.title, '') || char(10) || n.body, coalesce(json_extract(e.patch, '$.name'), t.name)) > 0
       OR NOT EXISTS (SELECT 1 FROM topic_notes y JOIN notes v ON v.id = y.note_id LEFT JOIN categories k ON k.id = v.category_id WHERE y.topic_id = x.topic_id AND y.deleted_at IS NULL AND v.private = 0 AND coalesce(k.private, 0) = 0))))`;
+
+/**
+ * Richieste all'AI che restano nel telefono con le loro proposte: quelle di un corso privato, quelle che toccano una nota diventata privata
+ * e le spiegazioni scritte su un argomento con note private. Nel registro portano `req:<id>` al posto della nota.
+ */
+const hiddenRequests = (a: Archive): Promise<{ id: string }[]> => a.db.query(`SELECT 'req:' || r.id AS id FROM requests r WHERE
+  EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE k.id = r.course_id AND c.private = 1)
+  OR EXISTS (SELECT 1 FROM notes n WHERE ${HIDDEN} AND (instr(r.payload, n.id) > 0 OR (n.id LIKE 'an-%' AND EXISTS (SELECT 1 FROM suggestions s WHERE s.request_id = r.id AND 'an-' || s.id = n.id))))
+  OR EXISTS (SELECT 1 FROM topic_notes x JOIN notes n ON n.id = x.note_id WHERE r.kind = 'explain' AND x.topic_id = json_extract(r.payload, '$.topic') AND x.deleted_at IS NULL AND ${HIDDEN})`);
 
 /** Collegamento con il server personale. Non decide nulla sul contenuto: l'unione la fa sempre `Store.applyRemote`. */
 export class Remote {
@@ -65,7 +74,7 @@ export class Sync {
   async disable(): Promise<void> { await this.a.setSetting('sync_config', { ...(await this.config()), on: false }); this.a.store.notify(); }
   async setPrivate(v: boolean): Promise<void> { await this.a.setSetting('sync_config', { ...(await this.config()), private: v }); this.a.store.notify(); }
   /** Note con modifiche ancora da inviare. Quelle private non contano: restano qui per scelta. */
-  async pending(): Promise<number> { const p = (await this.config()).private; return (await this.a.db.query<{ n: number }>(`SELECT count(DISTINCT COALESCE(note_id, entity_id)) AS n FROM events e WHERE synced = 0 ${p ? '' : `AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = e.note_id AND ${HIDDEN}) AND NOT (${HIDDEN_NAMES})`}`))[0]!.n; }
+  async pending(): Promise<number> { const p = (await this.config()).private, no = p ? [] : (await hiddenRequests(this.a)).map((r) => r.id); return (await this.a.db.query<{ n: number }>(`SELECT count(DISTINCT COALESCE(note_id, entity_id)) AS n FROM events e WHERE synced = 0 ${p ? '' : `AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = e.note_id AND ${HIDDEN}) AND NOT (${HIDDEN_NAMES}) AND (e.note_id IS NULL OR e.note_id NOT IN (SELECT value FROM json_each(?)))`}`, p ? [] : [JSON.stringify(no)]))[0]!.n; }
 
   run(onProgress?: Progress): Promise<void> { return (this.running ??= this.cycle(onProgress).finally(() => { this.running = null; })); }
   private async cycle(onProgress?: Progress): Promise<void> {
@@ -124,6 +133,8 @@ export class Sync {
     // Il server ricorda quali note sono state ritirate perché private: nessun telefono le rimanda per sbaglio.
     const list = await r.json<string[]>('/sync/withheld');
     const hidden = new Set(c.private ? [] : (await db.query<{ id: string }>(`SELECT n.id FROM notes n WHERE ${HIDDEN} AND (EXISTS (SELECT 1 FROM events e WHERE e.note_id = n.id AND e.synced = 1) OR n.id IN (SELECT value FROM json_each(?)))`, [JSON.stringify(list)])).map((x) => x.id));
+    const requests = c.private ? [] : (await hiddenRequests(this.a)).map((x) => x.id), sent = new Set(requests.length ? (await db.query<{ id: string }>(`SELECT DISTINCT note_id AS id FROM events WHERE synced = 1 AND note_id IN (SELECT value FROM json_each(?))`, [JSON.stringify(requests)])).map((x) => x.id) : []);
+    for (const id of requests) if (sent.has(id) || list.includes(id)) hidden.add(id);
     const resend = (ids: string[]) => db.batch(ids.map((id) => ({ sql: `UPDATE events SET synced = 0 WHERE note_id = ?`, params: [id] })));
     const free = s.held.filter((id) => !hidden.has(id));
     for (let i = 0; i < free.length; i += 400) { const part = free.slice(i, i + 400); await resend(part); await r.call('/sync/release', { body: part }); }
@@ -131,7 +142,7 @@ export class Sync {
     for (let i = 0; i < gone.length; i += 400) { const part = gone.slice(i, i + 400); await r.call('/sync/forget', { body: part }); await resend(part); }
     s.held = gone;
     await this.save(s);
-    const back = new Set(free), others = c.private ? [] : list.filter((id) => !back.has(id));
+    const back = new Set(free), others = c.private ? [] : [...requests, ...list.filter((id) => !back.has(id))];
     const out = c.private ? '' : `AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = e.note_id AND ${HIDDEN})
       AND NOT (${HIDDEN_NAMES})
       AND NOT (e.entity = 'links' AND EXISTS (SELECT 1 FROM links l JOIN notes n ON n.id = l.to_id WHERE l.id = e.entity_id AND ${HIDDEN}))
@@ -238,6 +249,6 @@ export class Sync {
 /** Dal server un agente può solo aggiungere note, tag e proposte: qualunque altra cosa si scarta anche qui. */
 function safe(e: ChangeEvent): boolean {
   if (e.actor_kind !== 'agent') return true;
-  return e.op === 'create' && (['notes', 'tags', 'suggestions'] as Entity[]).includes(e.entity) && !('deleted_at' in (e.patch as Row)) && (e.entity !== 'suggestions' || e.patch.status === 'pending');
+  return e.op === 'create' && (['notes', 'tags', 'suggestions'] as Entity[]).includes(e.entity) && !('deleted_at' in (e.patch as Row)) && (e.entity !== 'suggestions' || (e.patch.status === 'pending' && !e.patch.request_id));
 }
 function join(p: Uint8Array[]): Uint8Array { const out = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of p) { out.set(x, o); o += x.length; } return out; }

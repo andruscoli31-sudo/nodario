@@ -47,4 +47,20 @@ describe('studio e sincronizzazione', () => {
     // Un altro telefono riceve tutto e arriva alla stessa memoria.
     const b = await Archive.open(new NodeDriver()); await b.store.applyMany(sent as never); expect((await b.study.questionsOf(open))[0]!.memory).toEqual((await s.questionsOf(open))[0]!.memory);
   });
+  it('le richieste all’AI viaggiano con le loro proposte, tranne quelle che toccano qualcosa di privato', async () => {
+    const { Sync, Remote, planRequest, saveRequest, request, importReply, applyRequest, proposals, requests, gaps, WANT } = await import('../src/index.ts'), ok = (v: unknown) => ({ status: 200, url: '', type: '', bytes: new TextEncoder().encode(JSON.stringify(v)) });
+    let sent: { entity: string; entity_id: string }[] = []; const forgot: string[] = [];
+    const http = async (url: string, o?: { body?: string | Uint8Array }) => { if (url.includes('/sync/pull')) return ok({ events: [], next: null }); if (url.includes('/withheld')) return ok(forgot); if (url.includes('/missing')) return ok([]); if (url.endsWith('/sync/forget')) { forgot.push(...JSON.parse(String(o!.body))); return ok({ ok: true }); } if (url.endsWith('/sync/push')) sent.push(...JSON.parse(typeof o!.body === 'string' ? o!.body : new TextDecoder().decode(o!.body))); return ok({ ok: true }); };
+    const a = await Archive.open(new NodeDriver()), s = a.study, cat = await a.createCategory({ name: 'Riservata', color: 'red', icon: 'tag', private: true }), c = await s.createCourse({ name: 'Aperto', color: 'blue', icon: 'tag', topics: ['Uno', 'Due'] }), [t1, t2] = (await s.topics(c)).map((x) => x.id) as [string, string];
+    const n = await a.createNote({ body: 'Il router sceglie la strada.' }), hush = await a.createNote({ body: 'zitto', private: true }); await s.putNotes(t1, [n]); await s.putNotes(t2, [hush, n]);
+    const make = async (id: string, o: object) => { await saveRequest(a, { id, kind: 'gaps', course: c, payload: await planRequest(a, { course: c, kind: 'gaps', want: WANT, ...o } as never), ...('kind' in o ? { kind: o.kind as never } : {}) }); return (await request(a, id))!.code; };
+    const code = await make('11111111-a', { gaps: (await gaps(a, c)).open.slice(0, 1) }); await importReply(a, '11111111-a', JSON.stringify({ format: 'nodario/studio@1', request: code, block: 1, notes: [{ topic: 'A1', title: 'Arrivata', text: 'Testo arrivato' }], questions: [{ topic: 'A1', note: 'N1', kind: 'open', prompt: 'Che cosa sceglie?', answer: 'La strada', quote: 'sceglie la strada' }] })); await applyRequest(a, '11111111-a');
+    await make('22222222-b', { kind: 'explain', topic: t2, text: 'mia spiegazione riservata' });
+    const sync = new Sync(a, { has: async () => false } as never, async () => new Remote(http as never, 'http://x', 'k')); await sync.enable('http://x'); await sync.run(); const all = JSON.stringify(sent);
+    expect(all).toContain('11111111-a'); expect(all).toContain('Testo arrivato'); expect(all).not.toMatch(/mia spiegazione|22222222/); expect(await sync.pending()).toBe(0);
+    const b = await Archive.open(new NodeDriver()); await b.store.applyMany(sent as never); expect(await proposals(b, '11111111-a')).toEqual(await proposals(a, '11111111-a')); expect(await requests(b)).toHaveLength(1); expect((await b.study.topicQuestions(t1)).map((q) => q.verify)).toEqual([1]);
+    // La nota diventa privata: la richiesta che la citava si ritira anche dal server.
+    await a.updateNote(n, { private: true }); sent = []; await sync.run(); expect(forgot).toEqual(expect.arrayContaining([n, 'req:11111111-a'])); expect(JSON.stringify(sent)).not.toMatch(/11111111-a|Testo arrivato"/);
+    await a.updateNote(n, { private: false }); await s.updateCourse(c, { category_id: cat }); sent = []; await sync.run(); expect(JSON.stringify(sent)).not.toContain('Testo arrivato","'); expect(await sync.pending()).toBe(0);
+  });
 });

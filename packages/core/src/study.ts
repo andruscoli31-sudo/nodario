@@ -14,6 +14,8 @@ export interface Topic extends Meta { course_id: string; name: string; position:
 export type Stale = 'changed' | 'lost';
 export interface Question extends Meta {
   note_id: string; topic_id: string | null; kind: Kind; prompt: string; answer: string; extra: string | null; origin: 'manual' | 'inline'; block: string | null; anchor: string | null; stale: Stale | null; suspended: 0 | 1;
+  /** Viene da un'AI e non è ancora stata verificata: 1 tutta, 2 solo la spiegazione. */
+  verify?: 1 | 2 | null;
 }
 export interface Memory { question_id: string; due: number; stability: number; difficulty: number; state: State; steps: number; reps: number; lapses: number; days: number; last_at: number }
 /** Non la sapevo, a fatica, bene, facile. */
@@ -223,13 +225,13 @@ export class Study {
     for (const x of list) await this.align(x.id);
   }
   /** Una domanda nasce sempre da una nota e sta in un argomento; se la nota non c'è ancora, ci entra. */
-  async addQuestion(q: { note_id: string; topic_id: string; prompt: string; answer: string; range?: [number, number]; kind?: Kind; extra?: Draft['extra'] }): Promise<string> {
+  async addQuestion(q: { note_id: string; topic_id: string; prompt: string; answer: string; range?: [number, number]; kind?: Kind; extra?: Draft['extra']; verify?: 1 }, source?: string): Promise<string> {
     const c = compose({ kind: q.kind ?? 'open', prompt: q.prompt, answer: q.answer, extra: q.extra });
     if (!c) throw new Error('QUESTION_INCOMPLETE');
     const n = (await this.a.note(q.note_id))!;
     const anchor = q.range ? JSON.stringify(makeAnchor(n.body, JSON.parse(n.blocks) as Block[], q.range[0], q.range[1])) : null;
-    if (!(await this.topicsOf(q.note_id)).some((t) => t.id === q.topic_id)) await this.putNotes(q.topic_id, [q.note_id]);
-    return (await this.a.store.mutate([{ entity: 'questions', patch: { note_id: q.note_id, topic_id: q.topic_id, ...c, origin: 'manual', anchor, suspended: 0 } }]))[0]!;
+    if (!(await this.topicsOf(q.note_id)).some((t) => t.id === q.topic_id)) await this.putNotes(q.topic_id, [q.note_id], source);
+    return (await this.a.store.mutate([{ entity: 'questions', patch: { note_id: q.note_id, topic_id: q.topic_id, ...c, origin: 'manual', anchor, suspended: 0, ...(q.verify ? { verify: 1 } : {}) } }], { kind: 'user', id: 'me', source }))[0]!;
   }
   /** Se cambia argomento, ci entra anche la sua nota: senza, la domanda non si studierebbe più. */
   async updateQuestion(id: string, patch: { draft?: Draft; topic_id?: string; suspended?: 0 | 1 }): Promise<void> {
@@ -248,6 +250,8 @@ export class Study {
   /** «Va bene così»: gli errori fatti finora non la fanno più contare tra le difficili. Resta fuori dalla domanda, che non cambia. */
   async calm(id: string): Promise<void> { await this.a.setSetting('calm', { ...(await this.calmed()), [id]: this.now }); this.a.store.notify(); }
   calmed(): Promise<Record<string, number>> { return this.a.setting<Record<string, number>>('calm', {}); }
+  /** La persona ha controllato: l'etichetta «AI, da verificare» va via. */
+  verified(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { verify: null } }]); }
   removeQuestion(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { deleted_at: this.now } }]); }
   restoreQuestion(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { deleted_at: null } }]); }
   /** «Va bene così»: la domanda si aggancia al passaggio com'è adesso. */
