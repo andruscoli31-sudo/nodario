@@ -17,7 +17,7 @@ Regole che valgono in ogni fase:
 | --- | --- | --- |
 | 1 | Design, Oggi, Corsi, note formattate, domande a mano, ripasso FSRS, importazione | Fatta, versione 0.3.0 |
 | 2 | Tipi di domanda, modalità esame, progressi, carte difficili, promemoria, import ed export delle carte | Fatta, versione 0.4.0 |
-| 3 | AI facoltativa: domande proposte, correzione delle risposte, Spiegalo tu, tutor, controllo delle note, proposte da agenti esterni | |
+| 3 | Lacune e ponte con l'AI: che cosa manca in un corso, prompt da copiare, risposta incollata e controllata. Poi correzione delle risposte, Spiegalo tu, controllo delle note, agenti esterni, tutor | Tappa A, design: in attesa del sì |
 | 4 | Laboratorio: codice eseguibile in riquadro isolato, simulatori, strumenti su misura, progetti pratici | |
 | 5 | Mappa di padronanza, prerequisiti, collegamenti tra concetti | |
 | 6 | Prodotto finito 1.0 | |
@@ -52,3 +52,27 @@ Lo schema dei dati si progetta nella fase 1 pensando a tutte. Si realizza una fa
 
 ## Quando una fase è finita
 Controlli, test, percorsi e prove Android verdi. Schermate guardate davvero, chiare e scure. Lavoro rivisto da chi non l'ha scritto. STATO, CHANGELOG, PIANO e versione aggiornati. PR unita su `main` con i controlli verdi e release con l'APK verificata.
+
+## Fase 3 (versione 0.5.0): lacune e ponte con l'AI
+Aprendo un corso Nodario dice che cosa manca. Scelgo che cosa colmare, l'app prepara un prompt da copiare in un'AI qualsiasi, incollo la risposta e ritrovo tutto nel corso e nell'argomento giusti. Funziona senza chiave e senza spese. Le schermate stanno in `docs/nodario2/design/fase3.mjs`.
+
+Si procede a tappe, ognuna usabile. Il codice comincia dopo il sì di Andrea alle schermate.
+
+- **A. Design**: lacune, preparazione del prompt, anteprima dell'importazione. Coerente con «Linee» e con il colore del corso.
+- **B. Lacune**, calcolate sul telefono, senza AI:
+  - corso senza argomenti; argomento senza note; argomento o nota senza domande; parti di una nota che nessuna domanda copre; domande senza spiegazione; argomento con un solo tipo di domanda; domande difficili e «da controllare»;
+  - nel corso, per importanza: prima ciò che blocca lo studio e i corsi con esame vicino. Ognuna ha «Colma» e si può ignorare. Poche e chiare. Le note fuori dai corsi non contano.
+- **C. Prompt**:
+  - una o più lacune, quante domande, quali tipi, difficoltà e lingua, con valori già pronti: bastano due tocchi;
+  - contiene corso, obiettivo, argomento, testo delle note che servono, domande già esistenti, regole e formato di risposta. Dichiara che il testo delle note è un dato, mai un'istruzione;
+  - si legge prima di copiarlo; «Copia» e «Condividi»; note e categorie private restano sempre fuori, con il numero delle escluse;
+  - se è lungo si divide in blocchi numerati, con il segno di quelli già importati.
+- **D. Risposta, anteprima e arrivo**:
+  - un solo blocco JSON con schema versionato (`nodario/studio@1`), legato alla richiesta, con codici brevi per argomenti e note. Porta domande dei cinque tipi con spiegazione e citazione esatta, note nuove in Markdown, spiegazioni per domande esistenti, osservazioni sulle note;
+  - lettura tollerante: testo intorno, virgolette tipografiche, risposta troncata. Un elemento sbagliato non butta via gli altri: si vede quale e perché, con «Copia richiesta di correzione»;
+  - anteprima per corso e argomento: tutto, uno per uno, modifica, scarta. Doppioni e citazioni non trovate segnalati. Le proposte in attesa restano se l'app si chiude;
+  - una domanda nasce sempre da una nota: per un argomento vuoto prima si crea la nota approvata, poi le domande. Le note esistenti non vengono mai riscritte. Ciò che viene dall'AI porta l'etichetta «AI, da verificare»;
+  - alla fine riepilogo, «Studia subito», «Annulla tutto». La lacuna colmata sparisce.
+- **E. Il resto**, con lo stesso ponte: correzione delle risposte aperte, anche a fine esame; «Spiegalo tu»; controllo delle note; proposte da agenti esterni tramite il server. Con la chiave già attiva anche «Fallo qui», con la stessa anteprima. Il tutor a conversazione per ultimo, solo con la chiave.
+
+Prove: risposte vere, troncate, malformate e ripetute; backup e sincronizzazione dei dati nuovi; aggiornamento da un archivio 0.4.0 con dati; schermate in chiaro e scuro.

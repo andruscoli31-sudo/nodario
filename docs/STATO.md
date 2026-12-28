@@ -36,5 +36,5 @@
 - Importazione dei dati veri di Andrea: provata con archivi inventati.
 
 ## Prossimo passo
-- Nodario 2, fase 3 (AI facoltativa), quando Andrea la chiede.
+- Nodario 2, fase 3 (lacune e ponte con l'AI): tappa A, schermate pronte in `docs/nodario2/design/fase3.mjs`. Il codice comincia dopo il sì di Andrea; contenuto e tappe in `docs/nodario2/PIANO.md`.
 - Correggere ciò che Andrea nota usando le due app. Se scrive che il server è attivo, controllare insieme il primo collegamento di Claude.
