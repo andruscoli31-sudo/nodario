@@ -11,7 +11,7 @@ export function register({ test, save, db, assert, BASE }) {
     await course(p); assert.equal(await p.locator('.stops li').count(), 3);
     await p.click('.stop-row:has-text("Primo")'); await p.click('text=Scrivi una nota qui'); await p.fill('.capture textarea', 'Strati\n\nChi instrada i pacchetti? :: Il router\nA che serve il DNS? :: A tradurre i nomi'); await p.click('.capture .save'); await p.waitForSelector('.capture', { state: 'detached' });
     await p.waitForSelector('.item:has-text("Chi instrada")'); for (let i = 0; i < 2; i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
-    await bar(p, 1); await p.waitForSelector('.huge:has-text("2")'); await p.click('.btn.go'); await p.waitForSelector('.prompt');
+    await bar(p, 1); await p.waitForSelector('.huge:has-text("2")'); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.btn.go')).backgroundColor), 'rgb(245, 183, 0)'); await p.click('.btn.go'); await p.waitForSelector('.prompt');
     assert.ok(!(await p.evaluate(() => document.activeElement?.tagName === 'TEXTAREA')), 'la tastiera non si apre da sola');
     assert.equal(await p.locator('.solution').count(), 0); const one = await p.textContent('.prompt');
     await p.fill('.ask-side textarea', 'la mia risposta'); await p.click('.show'); await p.waitForSelector('.wrote:has-text("la mia risposta")'); await p.waitForSelector('.from:has-text("Strati")');
