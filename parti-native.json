@@ -1,0 +1,46 @@
+{
+ "archivio e ricerca": "ok",
+ "file grandi, letti a pezzi": "ok",
+ "cassaforte delle chiavi": "ok",
+ "testo nelle immagini": "ok",
+ "risposte di errore dei siti": "ok",
+ "sincronizzazione con il server": "ok",
+ "backup con password e ripristino": "ok",
+ "modello di significato sul telefono": {
+  "scaricamento_ms": 14710,
+  "ricerca_ms": 36
+ },
+ "studio: corso, domande, voto, importazione": "ok",
+ "fase 2: mazzo di Anki, esame, tipi di domanda, promemoria": "ok",
+ "fase 3: lacuna, prompt negli appunti, risposta letta, annulla tutto": "ok",
+ "fase 4: Python, JavaScript e SQL sul telefono": {
+  "prima_volta_ms": 7792,
+  "poi_ms": 3
+ },
+ "fase 4: uno strumento funziona e non esce dal riquadro": "ok",
+ "5.000 note": {
+  "farina": 26,
+  "perch": 29,
+  "汉字": 41,
+  "grafia": 20,
+  "neuroni sonno": 26,
+  "salvataggio": 3
+ },
+ "apertura con 5.000 note": [
+  {
+   "dal_tocco_ms": 2536,
+   "di_cui_pagina_ms": 1488,
+   "righe": 5
+  },
+  {
+   "dal_tocco_ms": 2183,
+   "di_cui_pagina_ms": 1322,
+   "righe": 5
+  },
+  {
+   "dal_tocco_ms": 2345,
+   "di_cui_pagina_ms": 1334,
+   "righe": 5
+  }
+ ]
+}

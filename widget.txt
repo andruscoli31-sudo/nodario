@@ -1,0 +1,8 @@
+
+app.nodario.android.WidgetDeviceTest:.
+
+Time: 10.964
+
+OK (1 test)
+
+
