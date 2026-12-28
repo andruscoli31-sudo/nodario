@@ -5,6 +5,8 @@ OUT=app/build/device; mkdir -p $OUT
 P=app.nodario.android.prova
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 trap 'adb logcat -d -t 2000 > '$OUT'/logcat.txt; shot fine || true' EXIT
+# Se si blocca un'app di sistema dell'emulatore, la sua finestra ruba il primo piano e Android nega gli appunti. I blocchi della nostra app si cercano nel registro, in fondo.
+adb shell settings put global hide_error_dialogs 1
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk && adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/strumentazione.txt; grep -q '^OK' $OUT/strumentazione.txt
 adb install -r app/build/outputs/apk/debug/app-debug.apk
