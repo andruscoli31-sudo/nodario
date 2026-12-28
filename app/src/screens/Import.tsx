@@ -5,13 +5,14 @@ import { app, cats, say, stack, tab, useLive } from '../app';
 import { dateTime, t } from '../i18n';
 import { Button, CatChip, cx, Sheet, Switch } from '../ui';
 import { Bar } from './Backup';
+import { ToCards } from './Cards';
 
 type Ready = Awaited<ReturnType<typeof planImport>> & { name: string };
 export function Import() {
-  const past = useLive(() => imports(app.a), []) ?? [], list = cats.use();
-  const [work, setWork] = useState<{ label: string; at: number | null } | null>(null), [error, setError] = useState<string>(), [ready, setReady] = useState<Ready | null>(null), [done, setDone] = useState<ImportRecord | null>(null);
+  const past = (useLive(() => imports(app.a), []) ?? []).filter((r) => r.cards === undefined), list = cats.use();
+  const [work, setWork] = useState<{ label: string; at: number | null } | null>(null), [error, setError] = useState<string>(), [deck, setDeck] = useState(false), [ready, setReady] = useState<Ready | null>(null), [done, setDone] = useState<ImportRecord | null>(null);
   const [folders, setFolders] = useState(true), [cat, setCat] = useState<string | null>(null), [twins, setTwins] = useState(false), [off, setOff] = useState<string[]>([]), [all, setAll] = useState(false);
-  const fail = (e: unknown) => { setError(e instanceof ImportError ? t(`import.err.${e.code}`) : t('import.err.other', { m: (e as Error).message })); if (!(e instanceof ImportError)) console.warn(e); };
+  const fail = (e: unknown) => { setDeck(e instanceof ImportError && e.code === 'IS_CARDS'); setError(e instanceof ImportError ? t(`import.err.${e.code}`) : t('import.err.other', { m: (e as Error).message })); if (!(e instanceof ImportError)) console.warn(e); };
   const choose = async () => {
     setError(undefined); setDone(null);
     try {
@@ -32,6 +33,7 @@ export function Import() {
     <p className="p">{t('import.text')}</p>
     {work ? <Bar label={work.label} value={work.at} /> : <Button kind="primary" icon={FileArrowDownIcon} onClick={() => void choose()}>{t('import.choose')}</Button>}
     {error && <div className="notice bad" role="alert" style={{ margin: '12px 0' }}><span>{error}</span></div>}
+    {error && deck && <ToCards />}
     {done && <div className="notice" role="status" style={{ margin: '16px 0' }}><span>{t('import.done', { n: done.notes })}</span><button type="button" onClick={() => { stack.set([]); tab.set('home'); }}>{t('see')}</button><button type="button" onClick={() => void undo(done)}>{t('undo')}</button></div>}
     <h2 className="sec-h">{t('import.how')}</h2>
     <ul className="plain"><li>{t('import.how1')}</li><li>{t('import.how2')}</li><li>{t('import.how3')}</li></ul>

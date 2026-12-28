@@ -88,3 +88,27 @@
 
 **Aggiornamento**
 - **Copia prima di migrare**: un normale backup, senza password, dentro la memoria dell'app, senza ricopiare gli allegati. Se non riesce, per esempio per poco spazio, si prosegue: la migrazione aggiunge tabelle e non tocca quelle esistenti.
+
+## Nodario 2, fase 2 (28 dicembre 2026)
+
+**Domande**
+- **Cinque tipi, e l'aperta resta la prima.** Richiamare a mente vale più che riconoscere: la scelta è consigliata solo per distinguere cose simili, e la risposta breve corregge gli errori di battitura con un «Quasi».
+- **L'app propone il giudizio, la persona decide.** Nessun voto parte da solo.
+- **Nessuna migrazione**: tutto sta nelle colonne già previste. Domanda e risposta restano testo leggibile, così un telefono non aggiornato continua a funzionare.
+
+**Esame**
+- Soluzioni solo alla fine. Il tempo continua anche con l'app chiusa, come in un esame vero; quando finisce, si consegna da solo.
+- Le domande aperte le corregge la persona: sbagliata, a metà, giusta.
+- Le risposte valgono anche per il ripasso: ciò che si sbaglia torna presto.
+
+**Progressi e promemoria**
+- **Niente serie di giorni da non spezzare**: la percentuale ricordata dice di più e non fa sentire in colpa. Conta solo le risposte date ad almeno un giorno di distanza.
+- **Difficile non vuol dire colpa**: l'app consiglia di riscrivere la domanda. «Va bene così» la toglie dall'elenco finché non la si dimentica di nuovo.
+- **Promemoria spento in partenza**, uno al giorno al massimo, mai dopo aver studiato. Dopo una settimana senza aprire l'app diventa raro, poi tace. È separato da quelli del Diario e usa un orario non esatto, che non chiede permessi speciali.
+
+**Carte**
+- **Anki si legge direttamente**, senza librerie pesanti: un lettore SQLite scritto apposta e `fzstd` per i mazzi nuovi. Ogni mazzo diventa un argomento con una nota che ne raccoglie le carte. I suoni restano fuori.
+- L'esportazione per Anki è un file di testo, che Anki apre con Importa. La tabella si rilegge in Nodario con tutti i tipi.
+- **Le note private non escono** con le carte: l'app dice quante domande sono rimaste fuori.
+- **Annullare un'importazione** lascia le domande che la persona ha scritto da sé su quelle note.
+- Un mazzo può essere scritto male, o apposta per bloccare: ci sono limiti a memoria, righe e dimensioni, e un file sospetto viene rifiutato prima di salvare qualcosa.

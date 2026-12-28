@@ -30,6 +30,8 @@ interface NodarioPlugin {
   secretGet(o: { name: string }): Promise<{ value?: string | null }>;
   widget(o: { last: string }): Promise<void>;
   appSettings(): Promise<void>;
+  remind(o: { list: { at: number; title: string; text: string }[]; channel: string }): Promise<void>;
+  canNotify(o: { ask: boolean }): Promise<{ ok: boolean }>;
   diaryLinks(o: { note: string }): Promise<{ links: { label: string; to: string }[] }>;
   setBackground(o: { color: string }): Promise<void>;
   diaryOpen(o: { to: string; note?: string; title?: string }): Promise<void>;
@@ -109,6 +111,7 @@ export async function nativePlatform(): Promise<Platform> {
       open: (to, note) => { void N.diaryOpen({ to, note: note?.id, title: note?.title }); },
       back: () => { void App.minimizeApp(); },
     },
+    remind: (list, channel) => N.remind({ list, channel }), canNotify: async (ask) => (await N.canNotify({ ask })).ok,
     onResume: (fn) => { void App.addListener('resume', fn); },
     appSettings: () => { void N.appSettings(); },
   };

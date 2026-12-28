@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
@@ -23,9 +24,12 @@ import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.TextRecognition;
@@ -47,7 +51,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "Nodario")
+@CapacitorPlugin(name = "Nodario", permissions = @Permission(alias = "avvisi", strings = { "android.permission.POST_NOTIFICATIONS" }))
 public class NodarioPlugin extends Plugin {
     private final ExecutorService dbThread = Executors.newSingleThreadExecutor();
     private final ExecutorService io = Executors.newFixedThreadPool(2);
@@ -299,6 +303,13 @@ public class NodarioPlugin extends Plugin {
         CaptureWidget.refresh(getContext());
         c.resolve();
     }
+    // ---------- promemoria del ripasso
+    @PluginMethod public void remind(PluginCall c) { on(io, c, () -> { Reminder.set(getContext(), c.getArray("list", new JSArray()), c.getString("channel", "Nodario")); return null; }); }
+    @PluginMethod public void canNotify(PluginCall c) {
+        if (!Reminder.allowed(getContext()) && c.getBoolean("ask", false) && Build.VERSION.SDK_INT >= 33 && getPermissionState("avvisi") != PermissionState.GRANTED) requestPermissionForAlias("avvisi", c, "asked");
+        else asked(c);
+    }
+    @PermissionCallback private void asked(PluginCall c) { if (c != null) c.resolve(new JSObject().put("ok", Reminder.allowed(getContext()))); }
     @PluginMethod public void appSettings(PluginCall c) {
         getActivity().startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName())));
         c.resolve();

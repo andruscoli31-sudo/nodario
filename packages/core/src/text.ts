@@ -111,8 +111,8 @@ export function terms(s: string): string[] {
 }
 
 /** Toglie i segni di formattazione dentro una riga: `**forte**`, `[testo](indirizzo)`, `[[Nota]]`. */
-export const unmark = (s: string): string => (/[*_[`~]/.test(s) ? s.replace(/!\[\[[^\]]*\]\]/g, '').replace(/\[\[(?:[^[\]|]*\|)?([^[\]|]+)\]\]/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-  .replace(/(\*\*|__)(?=\S)(.*?\S)\1/g, '$2').replace(/~~(?=\S)(.*?\S)~~/g, '$1').replace(/(^|[^\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '$1$2').replace(/`([^`]+)`/g, '$1').trim() : s);
+export const unmark = (s: string): string => (/[*_[`~]/.test(s) ? s.replace(/\\([*_`~[\]\\])/g, (_, c: string) => String.fromCharCode(0xe000 + c.charCodeAt(0))).replace(/!\[\[[^\]]*\]\]/g, '').replace(/\[\[(?:[^[\]|]*\|)?([^[\]|]+)\]\]/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__)(?=\S)(.*?\S)\1/g, '$2').replace(/~~(?=\S)(.*?\S)~~/g, '$1').replace(/(^|[^\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '$1$2').replace(/`([^`]+)`/g, '$1').replace(/[\ue000-\ue07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000)).trim() : s);
 
 /** Titolo leggibile ricavato dalla prima riga, quando l'utente non ne ha scelto uno. */
 export function firstLine(body: string, max = 90): string {

@@ -1,5 +1,14 @@
 # Novità
 
+## 0.4.0
+- **Cinque tipi di domanda**: aperta, risposta breve, spazi da riempire, scelta, ordine dei passi. Per tutti tranne l'aperta è l'app a controllare e a suggerire il giudizio; l'ultima parola resta a te. A ogni domanda puoi aggiungere una spiegazione.
+- **Esame di prova**: scegli argomenti, quante domande e il tempo, anche senza limite. Le soluzioni arrivano solo alla fine, con il risultato argomento per argomento. Se esci a metà, lo ritrovi. Dalle risposte sbagliate parte subito un ripasso.
+- **Giorno dell'esame**: scrivilo nel corso e le domande nuove si distribuiscono in tempo.
+- **Progressi**: giorni di studio, quanto ricordi davvero, quante domande sono salde, che cosa torna nei prossimi sette giorni.
+- **Domande difficili**: quelle che dimentichi spesso sono raccolte in un posto, con qualche consiglio per riscriverle o metterle a riposo.
+- **Promemoria** facoltativo, all'ora che vuoi: al massimo uno al giorno, mai se hai già studiato, e dopo una settimana di pausa quasi tace. Si accende in Impostazioni, Studio.
+- **Carte da altre app**: importa i mazzi di Anki (.apkg), immagini e ripassi già fatti compresi, o una tabella con domanda e risposta. Prima vedi che cosa arriva, e puoi annullare tutto. Le tue domande si esportano per Anki o come tabella.
+
 ## 0.3.0
 - **Nodario ora serve anche a studiare.** Metti le note che vuoi imparare in un corso, scrivi qualche domanda e l'app te le ripropone poco prima che tu le dimentichi. Tutto resta sul telefono, senza rete e senza AI.
 - **Oggi**, la nuova prima schermata: quante domande ti aspettano e quanto tempo serve, le proposte da smistare, l'ultima nota aperta. Scegli tu se farne poche, il giusto o tante. Saltare un giorno non crea arretrati da smaltire.

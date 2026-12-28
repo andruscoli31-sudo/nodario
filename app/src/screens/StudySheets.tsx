@@ -1,16 +1,20 @@
-import { CheckIcon, GraduationCapIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { plain, type Asked, type Card, type CourseCard } from '@nodario/core';
-import { useEffect, useState } from 'react';
+import { CheckIcon, EyeSlashIcon, GraduationCapIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { compose, gapped, gapsOf, kindOf, KINDS, plain, readExtra, type Asked, type Draft, type Kind, type Card, type CourseCard } from '@nodario/core';
+import { useEffect, useRef, useState } from 'react';
 import { app, cats, catOf, close, open, say, useLive } from '../app';
 import { t } from '../i18n';
 import { COLOR_NAMES, ICON_NAMES, iconOf } from '../palette';
 import { spot } from '../study';
 import { Bullet, Button, CatChip, cx, lineStyle, Segmented, Sheet, Switch } from '../ui';
 
+/** Il giorno dell'esame si salva come la sua ultima ora: fino a sera l'esame è ancora davanti. */
+const examAt = (d: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59).getTime() : null; };
+const dayInput = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Crea o modifica un corso. Può partire da una categoria: le sue note entrano negli argomenti, senza spostarsi da lì. */
-export function CourseSheet({ course, onClose, onDone }: { course?: CourseCard | Pick<CourseCard, 'id' | 'name' | 'goal' | 'color' | 'icon' | 'archived'>; onClose: () => void; onDone?: (id: string) => void }) {
+export function CourseSheet({ course, onClose, onDone }: { course?: CourseCard | Pick<CourseCard, 'id' | 'name' | 'goal' | 'color' | 'icon' | 'archived' | 'exam_at'>; onClose: () => void; onDone?: (id: string) => void }) {
   const list = cats.use(), used = useLive(() => app.a.study.courses(), []);
   const [name, setName] = useState(course?.name ?? ''), [goal, setGoal] = useState(course?.goal ?? ''), [topics, setTopics] = useState('');
+  const [exam, setExam] = useState(course?.exam_at ? dayInput(course.exam_at) : '');
   const [color, setColor] = useState<string | null>(course?.color ?? null), [icon, setIcon] = useState(course?.icon ?? 'school');
   const [from, setFrom] = useState<string | null>(null), [each, setEach] = useState<'each' | 'one' | 'none'>('each'), [look, setLook] = useState(!!course), [busy, setBusy] = useState(false);
   const hue = color ?? COLOR_NAMES.filter((c) => c !== 'red').find((c) => !used?.some((x) => x.color === c)) ?? 'blue';
@@ -19,10 +23,10 @@ export function CourseSheet({ course, onClose, onDone }: { course?: CourseCard |
     if (!name.trim() || busy) return;
     setBusy(true);
     const s = app.a.study;
-    if (course) { await s.updateCourse(course.id, { name: name.trim(), goal: goal.trim() || null, color: hue, icon }); onClose(); return; }
+    if (course) { await s.updateCourse(course.id, { name: name.trim(), goal: goal.trim() || null, color: hue, icon, exam_at: examAt(exam) }); onClose(); return; }
     const notes = cat && each !== 'none' ? (await app.a.list({ category: cat.id }, 100_000)).reverse() : [], typed = topics.split('\n').map((x) => x.trim()).filter(Boolean);
     const single = each === 'one' && notes.length ? [cat!.name] : [], own = each === 'each' ? notes : [];
-    const id = await s.createCourse({ name, goal, color: hue, icon, category_id: cat?.id ?? null, topics: [...single, ...own.map((n) => n.title.slice(0, 80) || t(`kind.${n.kind}`)), ...typed] });
+    const id = await s.createCourse({ name, goal, color: hue, icon, category_id: cat?.id ?? null, exam_at: examAt(exam), topics: [...single, ...own.map((n) => n.title.slice(0, 80) || t(`kind.${n.kind}`)), ...typed] });
     const made = await s.topics(id);
     if (single.length) await s.putNotes(made[0]!.id, notes.map((n) => n.id));
     for (const [i, n] of own.entries()) await s.putNotes(made[i]!.id, [n.id]);
@@ -32,6 +36,7 @@ export function CourseSheet({ course, onClose, onDone }: { course?: CourseCard |
     <Sheet title={course ? t('course.edit') : t('course.new')} onClose={onClose}>
       <label className="field"><span>{t('course.name')}</span><input className="input" value={name} maxLength={80} placeholder={t('course.namePh')} autoCapitalize="sentences" onChange={(e) => setName(e.target.value)} /></label>
       <label className="field"><span>{t('course.goal')}</span><input className="input" value={goal} maxLength={200} placeholder={t('course.goalPh')} autoCapitalize="sentences" onChange={(e) => setGoal(e.target.value)} /></label>
+      <label className="field"><span>{t('exam.date')}</span><input className="input" type="date" value={exam} onChange={(e) => setExam(e.target.value)} /><small>{t('exam.dateHint')}</small></label>
       {!course && list.length > 0 && <>
         <h3 className="sec-h">{t('course.from')}</h3>
         <div className="chips wrap">{list.map((c) => <CatChip key={c.id} cat={c} count on={from === c.id} onClick={() => { const on = from !== c.id; setFrom(on ? c.id : null); if (on) { if (!name.trim() || list.some((x) => x.name === name)) setName(c.name); setColor(c.color); setIcon(c.icon); } }} />)}</div>
@@ -70,25 +75,44 @@ export function PlaceSheet({ chosen, onPick, onClose }: { chosen: string[]; onPi
   );
 }
 
+type Texts = { prompt: string; answer: string; text: string; list: string; note: string };
 /** Domande lasciate a metà: chiudere il foglio per sbaglio non le perde. */
-const halves = new Map<string, { prompt: string; answer: string; range?: [number, number] }>();
+const halves = new Map<string, { kind: Kind; x: Texts; range?: [number, number] }>();
+const lines = (s: string) => s.split('\n').map((x) => x.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+const readTexts = (q?: Asked, quote = ''): Texts => { const e = readExtra(q?.extra), k = q ? kindOf(q) : 'open'; return { prompt: k === 'cloze' ? '' : q?.prompt ?? '', answer: k === 'cloze' || k === 'order' ? '' : q?.answer ?? quote, text: e.text ?? (k === 'open' ? q?.answer ?? quote : quote), list: (k === 'choice' ? e.wrong : k === 'order' ? e.steps : e.accept)?.join('\n') ?? '', note: e.note ?? '' }; };
+const draftOf = (kind: Kind, x: Texts): Draft => ({ kind, prompt: x.prompt, answer: x.answer, extra: { note: x.note, text: x.text, ...(kind === 'choice' ? { wrong: lines(x.list) } : kind === 'order' ? { steps: lines(x.list) } : { accept: lines(x.list) }) } });
 /** Scrive una domanda nuova su una nota, o ne corregge una. */
 export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?: string; range?: [number, number]; quote?: string; q?: Asked; topic?: string; onClose: () => void }) {
-  const key = q ? `q:${q.id}` : `n:${note}`, half = halves.get(key), mine = half && (!range || String(half.range) === String(range)) ? half : undefined, span = range ?? mine?.range;
-  const [prompt, setPrompt] = useState(mine?.prompt ?? q?.prompt ?? ''), [answer, setAnswer] = useState(mine?.answer ?? q?.answer ?? quote ?? ''), [place, setPlace] = useState<string | null>(q?.topic_id ?? topic ?? null), [pick, setPick] = useState(false), [busy, setBusy] = useState(false);
+  const key = q ? `q:${q.id}` : `n:${note}`, half = halves.get(key), mine = half && (!range || String(half.range) === String(range)) ? half : undefined, span = range ?? mine?.range, first = useRef(readTexts(q, quote));
+  const [kind, setKind] = useState<Kind>(mine?.kind ?? (q ? kindOf(q) : 'open')), [x, setX] = useState<Texts>(mine?.x ?? first.current), [place, setPlace] = useState<string | null>(q?.topic_id ?? topic ?? null), [pick, setPick] = useState(false), [busy, setBusy] = useState(false), [why, setWhy] = useState(!!x.note), field = useRef<HTMLTextAreaElement>(null);
   const places = useLive(() => app.a.study.places(), []);
-  useEffect(() => { if (!place && note) void app.a.study.topicsOf(note).then((x) => { if (x[0]) setPlace((p) => p ?? x[0]!.id); }); }, [note]);
-  const at = places?.find((p) => p.id === place);
+  useEffect(() => { if (!place && note) void app.a.study.topicsOf(note).then((l) => { if (l[0]) setPlace((p) => p ?? l[0]!.id); }); }, [note]);
+  const at = places?.find((p) => p.id === place), set = (p: Partial<Texts>) => setX((o) => ({ ...o, ...p })), draft = draftOf(kind, x), ready = !busy && !!place && !!compose(draft);
   const save = async (again: boolean) => {
-    if (busy || !prompt.trim() || !answer.trim() || !place) return;
+    if (!ready) return;
     setBusy(true); halves.delete(key);
-    if (q) { await app.a.study.updateQuestion(q.id, { prompt: prompt.trim(), answer: answer.trim(), topic_id: place }); if (q.stale) await app.a.study.confirm(q.id); onClose(); return; }
-    await app.a.study.addQuestion({ note_id: note!, topic_id: place, prompt, answer, range: span });
+    try {
+      if (q) { await app.a.study.updateQuestion(q.id, { draft, topic_id: place }); if (q.stale) await app.a.study.confirm(q.id); onClose(); return; }
+      await app.a.study.addQuestion({ note_id: note!, topic_id: place, ...draft, range: span });
+    } catch (e) { console.warn('domanda', (e as Error).message); halves.set(key, { kind, x, range: span }); setBusy(false); say(t('saveError')); return; }
     app.p.haptic('success'); say(t('q.saved'));
-    if (again) { setPrompt(''); setAnswer(''); setBusy(false); } else onClose();
+    if (again) { setX(readTexts()); setBusy(false); } else onClose();
   };
-  const shut = () => { if (q ? prompt !== q.prompt || answer !== q.answer : prompt.trim() || (answer.trim() && answer !== quote)) halves.set(key, { prompt, answer, range: span }); else halves.delete(key); onClose(); };
+  const shut = () => { const o = first.current, changed = (Object.keys(o) as (keyof Texts)[]).some((k) => x[k] !== o[k]) || (q && kind !== kindOf(q)); if (changed) halves.set(key, { kind, x, range: span }); else halves.delete(key); onClose(); };
   const drop = () => { halves.delete(key); void app.a.study.removeQuestion(q!.id); onClose(); say(t('q.removed'), t('undo'), () => { void app.a.study.restoreQuestion(q!.id); }); };
+  /** Mette le doppie graffe attorno alle parole scelte; se c'erano già, le toglie. */
+  const hide = () => {
+    const f = field.current;
+    if (!f) return;
+    let [a, b] = [f.selectionStart, f.selectionEnd];
+    const v = f.value;
+    if (a === b) { while (a > 0 && /[\p{L}\p{N}_'’]/u.test(v[a - 1]!)) a--; while (b < v.length && /[\p{L}\p{N}_'’]/u.test(v[b]!)) b++; }
+    while (a < b && /\s/.test(v[a]!)) a++;
+    while (b > a && /\s/.test(v[b - 1]!)) b--;
+    if (a === b) { say(t('q.hideHow')); return; }
+    const on = v.slice(a - 2, a) === '{{' && v.slice(b, b + 2) === '}}', w = v.slice(a, b).replace(/\{\{|\}\}/g, '');
+    set({ text: on ? v.slice(0, a - 2) + w + v.slice(b + 2) : `${v.slice(0, a)}{{${w}}}${v.slice(b)}` });
+  };
   if (pick) return <PlaceSheet chosen={place ? [place] : []} onPick={(id) => { setPlace(id); setPick(false); }} onClose={() => setPick(false)} />;
   // Le domande scritte nella nota si correggono là: il testo della nota resta l'unico originale.
   if (q?.origin === 'inline') return (
@@ -99,13 +123,27 @@ export function QuestionSheet({ note, range, quote, q, topic, onClose }: { note?
       <Button kind="primary" className="wide" onClick={() => { onClose(); open({ name: 'note', id: q.note_id, at: spot(q) }); }}>{t('q.toNote')}</Button>
     </Sheet>
   );
+  const area = (k: keyof Texts, label: string, ph: string, hint?: string, focus?: boolean) => <label className="field"><span>{t(label)}</span><textarea className="input" autoFocus={focus} value={x[k]} placeholder={t(ph)} autoCapitalize="sentences" onChange={(e) => set({ [k]: e.target.value })} />{hint && <small>{hint}</small>}</label>;
+  const from = span ? t('q.fromPassage') : undefined;
   return (
     <Sheet title={q ? t('q.edit') : t('q.new')} onClose={shut}>
-      <label className="field"><span>{t('q.prompt')}</span><textarea className="input" autoFocus={!q} value={prompt} placeholder={t('q.promptPh')} autoCapitalize="sentences" onChange={(e) => setPrompt(e.target.value)} /></label>
-      <label className="field"><span>{t('q.answer')}</span><textarea className="input" value={answer} placeholder={t('q.answerPh')} autoCapitalize="sentences" onChange={(e) => setAnswer(e.target.value)} />{span && <small>{t('q.fromPassage')}</small>}</label>
+      <div className="chips wrap" role="radiogroup" aria-label={t('q.kind')}>{KINDS.map((k) => <button key={k} type="button" role="radio" aria-checked={k === kind} className={cx('chip text', k === kind && 'on')} onClick={() => setKind(k)}>{t(`kindq.${k}`)}</button>)}</div>
+      <p className="p">{t(`kindq.${kind}.text`)}</p>
+      {kind === 'cloze' ? <>
+        <label className="field"><span>{t('q.cloze')}</span><textarea ref={field} className="input" value={x.text} placeholder={t('q.clozePh')} autoCapitalize="sentences" onChange={(e) => set({ text: e.target.value })} />{from && <small>{from}</small>}</label>
+        <Button icon={EyeSlashIcon} onMouseDown={(e) => e.preventDefault()} onClick={hide}>{t('q.hide')}</Button>
+        {gapsOf(x.text).length > 0 && <div className="qa"><b>{plain(gapped(x.text))}</b></div>}
+      </> : <>
+        {area('prompt', 'q.prompt', 'q.promptPh', undefined, !q)}
+        {kind !== 'order' && area('answer', kind === 'choice' ? 'q.right' : 'q.answer', kind === 'open' ? 'q.answerPh' : 'q.shortPh', from)}
+        {kind === 'choice' && area('list', 'q.wrong', 'q.wrongPh', t('q.perLine'))}
+        {kind === 'order' && area('list', 'q.steps', 'q.stepsPh', t('q.stepsHint'))}
+        {kind === 'short' && area('list', 'q.accept', 'q.acceptPh', t('q.acceptHint'))}
+      </>}
+      {why ? area('note', 'q.why', 'q.whyPh') : <Button kind="ghost" icon={PlusIcon} onClick={() => setWhy(true)}>{t('q.addWhy')}</Button>}
       <button type="button" className={cx('item', !at && 'ask')} onClick={() => setPick(true)}><Bullet cat={at} size={32} /><span>{at ? at.name : t('q.where')}{at && <small>{at.course}</small>}</span></button>
-      <p style={{ marginTop: 20 }}><Button kind="primary" className="wide" disabled={busy || !prompt.trim() || !answer.trim() || !place} onClick={() => void save(false)}>{t('save')}</Button></p>
-      {!q && <Button kind="ghost" className="wide" disabled={busy || !prompt.trim() || !answer.trim() || !place} onClick={() => void save(true)}>{t('q.another')}</Button>}
+      <p style={{ marginTop: 20 }}><Button kind="primary" className="wide" disabled={!ready} onClick={() => void save(false)}>{t('save')}</Button></p>
+      {!q && <Button kind="ghost" className="wide" disabled={!ready} onClick={() => void save(true)}>{t('q.another')}</Button>}
       {q && <><Switch label={t('q.rest')} hint={t('q.restHint')} on={!!q.suspended} onChange={(v) => { void app.a.study.updateQuestion(q.id, { suspended: v ? 1 : 0 }); onClose(); }} /><Button kind="ghost" className="wide danger" icon={TrashIcon} onClick={drop}>{t('q.remove')}</Button></>}
     </Sheet>
   );

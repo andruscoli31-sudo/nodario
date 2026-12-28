@@ -1,6 +1,6 @@
 // Dentro Android vero (emulatore): archivio, file, chiavi, testo nelle foto, rete, server, backup, modello di significato.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { startServer } from '../../server/test/local.mjs';
 const out = process.argv[2], key = 'chiave-del-server-per-le-prove-0123456789', report = {};
 const mf = await startServer({ key, port: 5197 }); await mf.ready;
@@ -44,6 +44,17 @@ await test('studio: corso, domande, voto, importazione', async () => {
     const rec = await core.runImport(a, app.p.files, p, { name: 'i.md', folders: true }), undone = await core.undoImport(a, rec.id); await s.removeCourse(c);
     return [l.length, left, back, rec.notes, undone];
   }); assert.deepEqual(r, [2, 1, 2, 1, 1]);
+});
+await test('fase 2: mazzo di Anki, esame, tipi di domanda, promemoria', async () => {
+  const deck = readFileSync(new URL('../../packages/core/test/mazzi/nuovo.apkg', import.meta.url)).toString('base64');
+  const r = await inside(async (deck) => {
+    const { app, core } = window.nodario, a = app.a, f = await app.p.storeFile(Uint8Array.from(atob(deck), (c) => c.charCodeAt(0)), 'nuovo.apkg', 'application/octet-stream');
+    const p = await core.planCards(a, [{ name: f.name, source: { size: f.size, read: (o, n) => app.p.files.read(f.sha256, o, n) } }]), rec = await core.runCards(a, app.p.files, p, { name: 'nuovo', create: { name: 'Mazzo', color: 'green', icon: 'code' }, about: 'Dal mazzo', history: true, untitled: 'Carte' });
+    const c = (await a.study.courses()).find((x) => x.name === 'Mazzo'), l = await core.examQuestions(a, { course: c.id, size: 10 }); await core.saveExam(a, 'p', l.map((q) => ({ question_id: q.id, note_id: q.note_id, score: 1, answer: 'x', ms: 10 })));
+    const got = await core.examResult(a, 'p'), pr = await core.progress(a, c.id), hard = (await core.hardQuestions(a)).length, bell = (await core.reminders(a, '19:00')).length > 0;
+    await app.p.remind([{ at: Date.now() + 86_400_000, title: 'Prova', text: 'x' }], 'Ripasso'); await app.p.remind([], 'Ripasso'); const can = typeof (await app.p.canNotify(false));
+    await core.undoImport(a, rec.id); return [rec.cards, l.length, got.score, pr.days.at(-1).n, hard, bell, can, (await a.study.courses()).some((x) => x.id === c.id)];
+  }, deck); assert.deepEqual(r, [308, 10, 1, 10, 0, true, 'boolean', false]);
 });
 await test('5.000 note', () => inside(async () => { const { app, core } = window.nodario; await core.seedDemo(app.a, 5000); await app.a.flushIndex(); const r = {}; for (const q of ['farina', 'perch', '汉字', 'grafia', 'neuroni sonno']) { const t = performance.now(); await app.a.search(q); r[q] = Math.round(performance.now() - t); } const t = performance.now(); await app.a.createNote({ body: 'misura' }); r.salvataggio = Math.round(performance.now() - t); return r; }, null, 240_000));
 writeFileSync(`${out}/parti-native.json`, JSON.stringify(report, null, 1));

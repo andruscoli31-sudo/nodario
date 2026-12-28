@@ -46,3 +46,21 @@ Come si scorre un dizionario? :: Con \`for chiave, valore in voti.items()\``, 3)
   await a.flushIndex(); await s.flush();
   return { dict, list, vars, fun, py, ai, net, topic: tp[2].id, key };
 });
+
+/** Domande di ogni tipo, un esame fatto, una domanda che sfugge e una data d'esame. Va dopo seedStudy. */
+export const seedKinds = (p, d) => p.evaluate(async (d) => {
+  const { app, core } = window.nodario, a = app.a, s = a.study, DAY = 86_400_000, now = Date.now(), topic = d.topic, note_id = d.dict;
+  const add = (kind, prompt, answer, extra) => s.addQuestion({ note_id, topic_id: topic, kind, prompt, answer, extra });
+  const ids = {
+    short: await add('short', 'Con quale metodo leggi una chiave senza rischiare un errore?', 'get', { accept: ['.get', 'get()'], note: 'Se la chiave manca, `get` restituisce `None`.' }),
+    cloze: await add('cloze', '', '', { text: 'Un dizionario associa una {{chiave}} a un {{valore}}' }),
+    choice: await add('choice', 'Quanto costa leggere un elemento per chiave?', 'Tempo costante', { wrong: ['Tempo lineare', 'Dipende dalla lunghezza della chiave', 'Tempo quadratico'] }),
+    order: await add('order', 'In che ordine conti le parole di un testo?', '', { steps: ['Crea un dizionario vuoto', 'Dividi il testo in parole', 'Aggiungi uno al conto di ogni parola'] }),
+  };
+  const at = (q, r, days) => a.store.mutate([{ entity: 'reviews', at: Math.round(now - days * DAY), patch: { question_id: q, note_id, rating: r, answer: null, ms: 24000, mode: 'review' } }]);
+  for (const [r, days] of [[3, 34], [1, 28], [3, 27.9], [1, 20], [3, 19.9], [1, 9], [3, 8.9]]) await at(d.key, r, days);
+  const list = await core.examQuestions(a, { course: d.py, size: 8, seed: 'a' });
+  await core.saveExam(a, 'prova', list.map((q, i) => ({ question_id: q.id, note_id: q.note_id, score: [1, 1, 0, 1, 0.5, 1, 1, 0][i], answer: i === 2 ? '' : 'La mia risposta di prova', ms: 20000 })));
+  await s.updateCourse(d.py, { exam_at: now + 9 * DAY }); await s.flush();
+  return ids;
+}, d);

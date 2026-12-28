@@ -11,14 +11,14 @@ import { canonicalUrl, fold } from './text.ts';
 /** Nota pronta da importare. `twin` è una nota già in archivio con lo stesso testo, `namesake` una con lo stesso titolo. */
 export interface ImportItem { path: string; folder: string; title: string; body: string; tags: string[]; created_at: number | null; url: string | null; images: string[]; twin: string | null; namesake: string | null }
 export interface ImportPlan { items: ImportItem[]; folders: { name: string; count: number }[]; skipped: string[]; images: number }
-export interface ImportRecord { id: string; at: number; name: string; notes: number; undone?: boolean }
-export class ImportError extends Error { constructor(readonly code: 'NOTHING' | 'DAMAGED' | 'TOO_BIG' | 'IS_BACKUP') { super(code); this.name = 'ImportError'; } }
+export interface ImportRecord { id: string; at: number; name: string; notes: number; cards?: number; undone?: boolean }
+export class ImportError extends Error { constructor(readonly code: 'NOTHING' | 'DAMAGED' | 'TOO_BIG' | 'IS_BACKUP' | 'IS_CARDS' | 'NO_CARDS') { super(code); this.name = 'ImportError'; } }
 
 const TEXT = /\.(md|markdown|txt)$/i, IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i, ZIP = /\.zip$/i;
 const HIDDEN = /(^|\/)(__MACOSX|\.[^/]+|node_modules)(\/|$)/;
 const MAX_TEXT = 4 * 2 ** 20, MAX_IMAGE = 30 * 2 ** 20, MAX_INNER = 300 * 2 ** 20, MAX_FILES = 20_000;
-const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml' };
-const base = (p: string) => p.slice(p.lastIndexOf('/') + 1), dir = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
+export const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml' };
+export const base = (p: string) => p.slice(p.lastIndexOf('/') + 1), dir = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 /** Notion aggiunge ai nomi un codice di 32 cifre: non fa parte del titolo. */
 const clean = (s: string) => s.replace(/\s+[0-9a-f]{32}$/i, '').trim();
 const same = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -30,7 +30,7 @@ export function decodeText(b: Uint8Array): string {
   try { s = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(b); } catch { s = new TextDecoder('windows-1252').decode(b); }
   return s.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\0/g, '');
 }
-async function whole(src: Source, e: Entry): Promise<Uint8Array> {
+export async function whole(src: Source, e: Entry): Promise<Uint8Array> {
   const out = new Uint8Array(e.size);
   let o = 0;
   for await (const c of readEntry(src, e)) { out.set(c, o); o += c.length; }
@@ -64,6 +64,7 @@ const KNOWN = ['title', 'tags', 'tag', 'created', 'date', 'updated', 'modified',
 /** Legge i file scelti e dice che cosa diventerebbero. L'archivio non viene toccato. */
 export async function planImport(a: Archive, files: { name: string; source: Source }[]): Promise<{ plan: ImportPlan; found: Map<string, Found> }> {
   const all: Found[] = [];
+  if (files.length && files.every((f) => /\.(apkg|colpkg|csv|tsv)$/i.test(f.name))) throw new ImportError('IS_CARDS');
   for (const f of files) all.push(...(await open(f.name, f.source)));
   const texts = all.filter((f) => TEXT.test(f.path)), skipped = all.filter((f) => !TEXT.test(f.path) && !IMAGE.test(f.path)).map((f) => f.path);
   if (!texts.length) throw new ImportError('NOTHING');
@@ -154,9 +155,20 @@ export const imports = (a: Archive): Promise<ImportRecord[]> => a.setting<Import
 export async function undoImport(a: Archive, id: string): Promise<number> {
   const made = await a.db.query<{ entity: string; id: string }>(`SELECT entity, entity_id AS id FROM events WHERE source = ? AND op = 'create' AND entity IN ('notes','categories')`, [`import:${id}`]);
   const live = (await a.db.query<{ id: string }>(`SELECT id FROM notes WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`, [JSON.stringify(made.filter((m) => m.entity === 'notes').map((m) => m.id))])).map((r) => r.id);
-  if (live.length) await a.trash(live);
+  // Su una nota nata dalle carte la persona può aver scritto domande sue: allora restano, con la nota, e va via solo ciò che è arrivato.
+  const asked = await a.db.query<{ id: string; note: string; mine: number }>(`SELECT q.id, q.note_id AS note, NOT EXISTS (SELECT 1 FROM events e WHERE e.entity = 'questions' AND e.entity_id = q.id AND e.op = 'create' AND e.source = ?) AS mine
+    FROM questions q WHERE q.deleted_at IS NULL AND q.note_id IN (SELECT value FROM json_each(?))`, [`import:${id}`, JSON.stringify(live)]);
+  const came = new Set(asked.filter((q) => !q.mine).map((q) => q.note)), keep = new Set(asked.filter((q) => q.mine && came.has(q.note)).map((q) => q.note)), out = asked.filter((q) => !q.mine && keep.has(q.note));
+  if (live.length > keep.size) await a.trash(live.filter((n) => !keep.has(n)));
+  for (let i = 0; i < out.length; i += 300) await a.store.mutate(out.slice(i, i + 300).map((q) => ({ entity: 'questions', id: q.id, patch: { deleted_at: a.now() } })));
   for (const c of await a.categories()) if (!c.count && made.some((m) => m.entity === 'categories' && m.id === c.id)) await a.store.mutate([{ entity: 'categories', id: c.id, patch: { deleted_at: a.now() } }]);
+  // Corsi e argomenti nati dalle carte: se dentro non è entrato altro, vanno via anche loro.
+  const born = await a.db.query<{ entity: 'topics' | 'courses'; id: string }>(`SELECT entity, entity_id AS id FROM events WHERE source = ? AND op = 'create' AND entity IN ('topics','courses') ORDER BY entity DESC`, [`import:${id}`]);
+  for (const b of born) {
+    const kept = await a.db.query(b.entity === 'topics' ? `SELECT 1 FROM topic_notes x JOIN notes n ON n.id = x.note_id AND n.deleted_at IS NULL WHERE x.topic_id = ? AND x.deleted_at IS NULL LIMIT 1` : `SELECT 1 FROM topics WHERE course_id = ? AND deleted_at IS NULL LIMIT 1`, [b.id]);
+    if (!kept.length) await a.store.mutate([{ entity: b.entity, id: b.id, patch: { deleted_at: a.now() } }]);
+  }
   await a.setSetting('imports', (await imports(a)).map((r) => (r.id === id ? { ...r, undone: true } : r)));
   a.store.notify();
-  return live.length;
+  return live.length - keep.size;
 }

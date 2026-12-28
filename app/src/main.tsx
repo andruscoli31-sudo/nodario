@@ -7,6 +7,7 @@ import { applyLang, guessLang, t, type Lang } from './i18n';
 import { handlers, importInbox } from './services';
 import { connect } from './ai';
 import { autoBackup } from './backup';
+import { planReminders } from './remind';
 import { remote, syncNow, watchSync } from './sync';
 import './styles.css';
 import type { EditDraft } from './screens/NoteView';
@@ -42,10 +43,11 @@ async function boot() {
     if (!app.p.native) await sharePublic();
     app.p.widget(last && !(await app.a.isPrivate(last.id)) ? last.title : '');
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  app.a.store.listeners.add(() => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 80); });
+  let timer: ReturnType<typeof setTimeout> | undefined, bell: ReturnType<typeof setTimeout> | undefined;
+  const ring = () => planReminders().catch((e: Error) => { console.warn('promemoria', e.message); });
+  app.a.store.listeners.add(() => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 80); clearTimeout(bell); bell = setTimeout(() => void ring(), 1500); });
   cats.set(await app.a.categories());
-  setTimeout(() => void refresh(), 500);
+  setTimeout(() => void refresh(), 500); setTimeout(() => void ring(), 4000);
   if (import.meta.env.MODE !== 'production' && location.hash === '#componenti') { const { Kit } = await import('./dev/Kit'); root.render(<Kit />); return; }
   if (import.meta.env.MODE === 'test') { // Segna quando le prime note sono davvero sullo schermo.
     const look = () => (document.querySelector('.row') ? requestAnimationFrame(() => performance.mark('note-visibili')) : requestAnimationFrame(look));

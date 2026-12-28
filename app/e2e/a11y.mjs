@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), { chromium } = require('playwright'), axe = require.resolve('axe-core/axe.min.js');
 const BASE = process.env.BASE ?? 'http://localhost:5198/', out = process.argv[2];
-import { seedStudy } from './studio.mjs';
+import { seedKinds, seedStudy } from './studio.mjs';
 const b = await chromium.launch();
 let bad = 0;
 const go = (page) => async (p) => p.evaluate((n) => window.nodario.open({ name: 'settings', page: n }), page);
@@ -13,7 +13,11 @@ const screens = {
   impostazioni: go(), categorie: go('categories'), ai: go('ai'), backup: go('backup'), sync: go('sync'), cestino: go('trash'), licenze: go('licenses'), studio: go('study'), importa: go('import'),
   corsi: async (p) => { await p.click('.bar button:nth-child(2)'); await p.waitForSelector('.course'); }, corso: view((d) => ({ name: 'course', id: d.py }), '.stops li'), ordina: async (p, d) => { await screens.corso(p, d); await p.click('[aria-label="Riordina gli argomenti"]'); }, argomento: view((d) => ({ name: 'topic', id: d.topic }), '.with-remove'),
   domanda: async (p, d) => { await screens.argomento(p, d); await p.click('text=Nuova domanda'); }, 'nuovo corso': async (p, d) => { await screens.corsi(p, d); await p.click('[aria-label="Nuovo corso"]'); }, formattata: view((d) => ({ name: 'note', id: d.dict }), '.hljs-string'), modifica: async (p, d) => { await screens.formattata(p, d); await p.click('.over [aria-label="Modifica"]'); await p.waitForSelector('.editor'); },
-  ripasso: view(() => ({ name: 'session', size: 5 }), '.show'), soluzione: async (p, d) => { await screens.ripasso(p, d); await p.fill('.ask-side textarea', 'la mia risposta'); await p.click('.show'); }, fine: view(() => ({ name: 'session', size: 5, topic: 'nessuno' }), '.end'), controlla: async (p) => { await p.click('.to-check'); await p.waitForSelector('.card'); },
+  ripasso: view(() => ({ name: 'session', size: 5 }), '.show'), soluzione: async (p, d) => { await view((x) => ({ name: 'session', size: 1, ids: [x.key] }), '.show')(p, d); await p.fill('.ask-side textarea', 'la mia risposta'); await p.click('.show'); }, fine: view(() => ({ name: 'session', size: 5, topic: 'nessuno' }), '.end'), controlla: async (p) => { await p.click('.to-check'); await p.waitForSelector('.card'); },
+  progressi: view(() => ({ name: 'progress' }), '.legend'), difficili: view(() => ({ name: 'hard' }), '.tries'), risultato: view(() => ({ name: 'result', id: 'prova' }), '.meters'), carte: go('cards'),
+  breve: view((d) => ({ name: 'session', size: 1, ids: [d.k.short] }), '.gaps'), spazi: async (p, d) => { await view(() => ({ name: 'session', size: 1, ids: [d.k.cloze] }), '.gaps')(p, d); await p.fill('.gaps input >> nth=0', 'chiave'); await p.click('.show'); await p.waitForSelector('.outcome'); }, scelta: async (p, d) => { await view(() => ({ name: 'session', size: 1, ids: [d.k.choice] }), '.picks')(p, d); await p.click('.picks button'); }, passi: async (p, d) => { await view(() => ({ name: 'session', size: 1, ids: [d.k.order] }), '.picks')(p, d); await p.click('.picks button'); },
+  'nuovo esame': async (p, d) => { await screens.corso(p, d); await p.click('text=Fai un esame di prova'); await p.waitForSelector('.sheet .chip'); }, esame: async (p, d) => { await screens['nuovo esame'](p, d); await p.click('.sheet .chip:has-text("20 min")'); await p.click('.sheet .primary'); await p.waitForSelector('.exam .prompt'); }, consegna: async (p, d) => { await screens.esame(p, d); await p.click('.foot [aria-label="Consegna"]'); },
+  promemoria: async (p) => { await go('study')(p); await p.evaluate(() => window.nodario.app.a.setSetting('remind', { on: true, time: '19:00' })); await p.evaluate(() => window.nodario.app.a.store.notify()); await p.waitForSelector('[type=time]'); },
   componenti: async (p) => { await p.goto(BASE + '#componenti'); await p.reload(); await p.waitForSelector('.top'); await p.waitForTimeout(400); },
 };
 await Promise.all([['light', 1], ['dark', 1], ['light', 1.6]].map(async ([scheme, zoom]) => {
@@ -22,7 +26,7 @@ await Promise.all([['light', 1], ['dark', 1], ['light', 1.6]].map(async ([scheme
   const p = await c.newPage(); p.setDefaultTimeout(6000);
   await p.goto(BASE); await p.waitForSelector('.plus');
   await p.evaluate(async () => { const { app, core } = window.nodario; await core.seedDemo(app.a, 60); });
-  const d = await seedStudy(p);
+  const d = await seedStudy(p); d.k = await seedKinds(p, d);
   await p.evaluate(async (id) => { const a = window.nodario.app.a, n = await a.note(id); await a.updateNote(id, { body: n.body.replace('ferma il programma con', 'fa partire un errore chiamato') }); await window.nodario.core.suggestLocally(a, id); }, d.dict);
   for (const [name, fn] of Object.entries(screens)) {
     await p.goto(BASE); await p.reload(); await p.waitForSelector('.row');

@@ -25,7 +25,7 @@ export const FIELDS: Record<Entity, readonly string[]> = {
 /** Campi per cui, in caso di modifiche contemporanee, si conservano e si mostrano entrambe le versioni. */
 const CONTENT: Partial<Record<Entity, readonly string[]>> = {
   notes: ['title', 'body'], derived: ['value'], categories: ['name'], links: ['remark'],
-  courses: ['name', 'goal'], topics: ['name'], questions: ['prompt', 'answer'],
+  courses: ['name', 'goal'], topics: ['name'], questions: ['prompt', 'answer', 'extra'],
 };
 const ORIGINAL = ['title', 'body', 'blocks', 'kind', 'source_url', 'source_key', 'source_app', 'private'];
 const STUDY: readonly Entity[] = ['courses', 'topics', 'topic_notes', 'questions', 'reviews'];

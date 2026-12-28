@@ -102,6 +102,7 @@ export { test, save, db, BASE };
 const extra = await import('./flows-more.mjs').catch((e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; });
 extra?.register({ test, save, db, assert, BASE });
 (await import('./flows-studio.mjs')).register({ test, save, db, assert, BASE });
+(await import('./flows-fase2.mjs')).register({ test, save, db, assert, BASE });
 
 const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 let bad = 0;
