@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { Ai, Archive, Meaning, Queue, Sync } from '@nodario/core';
+import { Ai, Archive, Meaning, Queue, safetyCopy, Sync, type SafetyCopy } from '@nodario/core';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { app, cats, fromDiary, goBack, open, say, stack, tab } from './app';
@@ -9,6 +9,7 @@ import { connect } from './ai';
 import { autoBackup } from './backup';
 import { remote, syncNow, watchSync } from './sync';
 import './styles.css';
+import type { EditDraft } from './screens/NoteView';
 import { theme } from './theme';
 
 const root = createRoot(document.getElementById('root')!);
@@ -23,7 +24,13 @@ async function boot() {
   app.p = Capacitor.isNativePlatform() ? await (await import('./platform/native')).nativePlatform() : await (await import('./platform/web')).webPlatform();
   theme.painted = () => { requestAnimationFrame(() => { const c = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0, 3); if (c) app.p.bars?.('#' + c.map((x) => Number(x).toString(16).padStart(2, '0')).join('')); }); };
   theme.painted();
+  // Prima che una versione nuova tocchi l'archivio se ne mette da parte una copia. Se non riesce si va avanti: l'aggiornamento aggiunge e non toglie.
+  const copy = await safetyCopy(app.p.db, app.p.files).catch((e: Error) => { console.warn('copia', e.message); return null; });
   app.a = await Archive.open(app.p.db);
+  if (copy) await app.a.setSetting('backup_before', copy);
+  // Testo di una modifica interrotta di colpo: torna nella sua nota, e la versione di prima resta nella cronologia.
+  const left = await app.a.setting<EditDraft | null>('draft_edit', null);
+  if (left) { const n = await app.a.note(left.id); if (n && !n.deleted_at && n.body !== left.body && n.updated_at <= left.at) await app.a.updateNote(left.id, { body: left.body }); await app.a.setSetting('draft_edit', null); }
   app.ai = new Ai(app.a, connect);
   app.mean = new Meaning(app.a);
   app.sync = new Sync(app.a, app.p.files, remote);
@@ -58,7 +65,7 @@ async function boot() {
   app.p.onBack(goBack);
   window.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape') goBack(); });
   app.p.onLaunch((to, diary) => { fromDiary.set(diary); const note = /^note\/([\w-]+)$/.exec(to)?.[1]; if (note) void importInbox().finally(() => stack.set([{ name: 'note', id: note }])); // la nota può essere appena stata chiesta dal Diario
-     else if (to === 'capture' && !stack.value.some((v) => v.name === 'capture')) open({ name: 'capture' }); else if (to === 'search') { stack.set([]); tab.set('search'); } else if (to === 'home') { stack.set([]); tab.set('home'); } });
+     else if (to === 'capture' && !stack.value.some((v) => v.name === 'capture')) open({ name: 'capture' }); else if (to === 'search') { stack.set([]); tab.set('search'); } else if (to === 'home') { stack.set([]); tab.set('today'); } });
   app.p.onInbox(() => void work());
   // Al ritorno si rilegge ciò che è a schermo: nel frattempo il Diario può aver collegato qualcosa.
   app.p.onResume(() => { for (const f of app.a.store.listeners) (f as () => void)(); void work(); });
@@ -68,7 +75,8 @@ async function boot() {
   setInterval(() => void app.q.run(), 60_000);
   // Pulizie rare e silenziose: note nel cestino da 30 giorni e file non più citati.
   await app.a.emptyTrash(30);
-  await app.p.sweep([...(await app.a.liveFiles()), ...(await app.a.setting<{ files?: { sha256: string }[] }>('draft', {})).files?.map((f) => f.sha256) ?? []]);
+  const before = await app.a.setting<SafetyCopy | null>('backup_before', null);
+  await app.p.sweep([...(await app.a.liveFiles()), ...(before ? [before.sha256] : []), ...(await app.a.setting<{ files?: { sha256: string }[] }>('draft', {})).files?.map((f) => f.sha256) ?? []]);
 }
 boot().catch((e: Error) => {
   console.error(e);

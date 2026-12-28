@@ -103,7 +103,7 @@ export function Home() {
   const toNetwork = (id: string | null) => { focusNote.set(id); tab.set('network'); };
   return (
     <main className="screen tabbed">
-      <header className="head"><h1>Nodario</h1><IconButton icon={GearSixIcon} label={t('settings')} onClick={() => open({ name: 'settings' })} /></header>
+      <header className="head"><h1>{t('home')}</h1><IconButton icon={ShareNetworkIcon} label={t('network')} onClick={() => tab.set('network')} /><IconButton icon={GearSixIcon} label={t('settings')} onClick={() => open({ name: 'settings' })} /></header>
       <div className="scroll">
         {list.length > 0 && (
           <div className="chips" role="group" aria-label={t('categories')}>

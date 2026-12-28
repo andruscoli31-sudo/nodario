@@ -2,13 +2,18 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url), { chromium } = require('playwright'), axe = require.resolve('axe-core/axe.min.js');
 const BASE = process.env.BASE ?? 'http://localhost:5198/', out = process.argv[2];
+import { seedStudy } from './studio.mjs';
 const b = await chromium.launch();
 let bad = 0;
 const go = (page) => async (p) => p.evaluate((n) => window.nodario.open({ name: 'settings', page: n }), page);
+const view = (v, wait) => async (p, d) => { await p.evaluate((x) => window.nodario.open(x), v(d)); await p.waitForSelector(wait); };
 const screens = {
-  note: async () => {}, cerca: async (p) => { await p.click('.bar button:nth-child(2)'); await p.fill('input[type=search]', 'forno'); await p.waitForSelector('.row'); }, rivedere: async (p) => { await p.click('.bar button:nth-child(4)'); }, rete: async (p) => { await p.click('.bar button:nth-child(5)'); await p.waitForTimeout(500); },
+  oggi: async () => {}, note: async (p) => { await p.click('.bar button:nth-child(4)'); }, cerca: async (p) => { await p.click('.bar button:nth-child(5)'); await p.fill('input[type=search]', 'forno'); await p.waitForSelector('.row'); }, rivedere: async (p) => { await p.click('.bar button:nth-child(1)'); await p.click('.to-sort'); }, rete: async (p) => { await p.click('.bar button:nth-child(4)'); await p.click('[aria-label="Rete"]'); await p.waitForTimeout(500); },
   cattura: async (p) => { await p.click('.plus'); }, nota: async (p) => { await p.click('.row >> nth=2'); await p.waitForTimeout(300); }, chiedi: async (p) => p.evaluate(() => window.nodario.open({ name: 'ask' })),
-  impostazioni: async (p) => p.click('.head button >> nth=-1'), categorie: go('categories'), ai: go('ai'), backup: go('backup'), sync: go('sync'), cestino: go('trash'), licenze: go('licenses'),
+  impostazioni: go(), categorie: go('categories'), ai: go('ai'), backup: go('backup'), sync: go('sync'), cestino: go('trash'), licenze: go('licenses'), studio: go('study'), importa: go('import'),
+  corsi: async (p) => { await p.click('.bar button:nth-child(2)'); await p.waitForSelector('.course'); }, corso: view((d) => ({ name: 'course', id: d.py }), '.stops li'), ordina: async (p, d) => { await screens.corso(p, d); await p.click('[aria-label="Riordina gli argomenti"]'); }, argomento: view((d) => ({ name: 'topic', id: d.topic }), '.with-remove'),
+  domanda: async (p, d) => { await screens.argomento(p, d); await p.click('text=Nuova domanda'); }, 'nuovo corso': async (p, d) => { await screens.corsi(p, d); await p.click('[aria-label="Nuovo corso"]'); }, formattata: view((d) => ({ name: 'note', id: d.dict }), '.hljs-string'), modifica: async (p, d) => { await screens.formattata(p, d); await p.click('.over [aria-label="Modifica"]'); await p.waitForSelector('.editor'); },
+  ripasso: view(() => ({ name: 'session', size: 5 }), '.show'), soluzione: async (p, d) => { await screens.ripasso(p, d); await p.fill('.ask-side textarea', 'la mia risposta'); await p.click('.show'); }, fine: view(() => ({ name: 'session', size: 5, topic: 'nessuno' }), '.end'), controlla: async (p) => { await p.click('.to-check'); await p.waitForSelector('.card'); },
   componenti: async (p) => { await p.goto(BASE + '#componenti'); await p.reload(); await p.waitForSelector('.top'); await p.waitForTimeout(400); },
 };
 await Promise.all([['light', 1], ['dark', 1], ['light', 1.6]].map(async ([scheme, zoom]) => {
@@ -17,15 +22,17 @@ await Promise.all([['light', 1], ['dark', 1], ['light', 1.6]].map(async ([scheme
   const p = await c.newPage(); p.setDefaultTimeout(6000);
   await p.goto(BASE); await p.waitForSelector('.plus');
   await p.evaluate(async () => { const { app, core } = window.nodario; await core.seedDemo(app.a, 60); });
+  const d = await seedStudy(p);
+  await p.evaluate(async (id) => { const a = window.nodario.app.a, n = await a.note(id); await a.updateNote(id, { body: n.body.replace('ferma il programma con', 'fa partire un errore chiamato') }); await window.nodario.core.suggestLocally(a, id); }, d.dict);
   for (const [name, fn] of Object.entries(screens)) {
     await p.goto(BASE); await p.reload(); await p.waitForSelector('.row');
     if (zoom !== 1) await p.addStyleTag({ content: `:root{font-size:${1.0625 * zoom}rem!important}` });
     try {
-      await fn(p); await p.waitForTimeout(250);
+      await fn(p, d); await p.waitForTimeout(250);
       await p.addScriptTag({ path: axe });
       const v = await p.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'], rules: { 'meta-viewport': { enabled: false } } }).then((r) => r.violations.map((x) => `${x.id} ×${x.nodes.length}: ${x.nodes.slice(0, 2).map((n) => n.target.join(' ') + (n.any[0]?.data?.contrastRatio ? ` ${n.any[0].data.contrastRatio}` : '')).join(' | ')}`)));
       // Con il testo grande nulla deve uscire dallo schermo o venire tagliato di lato.
-      const wide = await p.evaluate(() => [...document.querySelectorAll('.screen:last-of-type button, .screen:last-of-type p, .screen:last-of-type h1, .screen:last-of-type h2, .screen:last-of-type label')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 2 && !e.closest('.chips, .tools, .deck, .under'); }).slice(0, 3).map((e) => `fuori schermo: ${e.className || e.tagName} "${e.textContent.slice(0, 30)}"`));
+      const wide = await p.evaluate(() => [...document.querySelectorAll('.screen:last-of-type button, .screen:last-of-type p, .screen:last-of-type h1, .screen:last-of-type h2, .screen:last-of-type label')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 2 && !e.closest('.chips, .tools, .format, .tools-row, .deck, .under, .code, .table'); }).slice(0, 3).map((e) => `fuori schermo: ${e.className || e.tagName} "${e.textContent.slice(0, 30)}"`));
       for (const m of [...v, ...wide]) { bad++; console.log(`✗ ${name} ${scheme} ${zoom}: ${m}`); }
     } catch (e) { bad++; console.log(`✗ ${name} ${scheme} ${zoom}: ${e.message.split('\n')[0]}`); }
     if (out) await p.screenshot({ path: `${out}/${name}-${scheme}${zoom === 1 ? '' : '-grande'}.png` });

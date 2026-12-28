@@ -1,7 +1,7 @@
-import { ArrowsOutIcon, CheckIcon, FunnelIcon, LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, MinusIcon, PathIcon, PlusIcon, ShareNetworkIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowsOutIcon, CaretLeftIcon, CheckIcon, FunnelIcon, LinkSimpleIcon, ListBulletsIcon, MagnifyingGlassIcon, MinusIcon, PathIcon, PlusIcon, ShareNetworkIcon, XIcon } from '@phosphor-icons/react';
 import { buildMetro, findRoute, type Card, type Metro, type MetroNote, type RouteStep } from '@nodario/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { app, cats, catOf, focusNote, open, say, useBack, useLive } from '../app';
+import { app, cats, catOf, focusNote, open, say, tab, useBack, useLive } from '../app';
 import { lang, reasonText, t } from '../i18n';
 import { theme } from '../theme';
 import { Bullet, Button, CatChip, Empty, IconButton, lineStyle, Sheet, Switch } from '../ui';
@@ -217,6 +217,7 @@ function NetMap({ m, onList }: { m: Metro; onList: () => void }) {
     <main className="screen tabbed">
       <canvas ref={canvas} className="net" role="img" aria-label={t('net.aria', { n: m.notes.length, l: m.lines.length })} data-testid="net" />
       <div className="net-ui net-top">
+        <IconButton icon={CaretLeftIcon} label={t('net.back')} onClick={() => tab.set('home')} />
         <div className="searchbox"><MagnifyingGlassIcon size={20} weight="bold" aria-hidden /><input type="search" value={q} placeholder={t('net.search')} aria-label={t('net.search')} onChange={(e) => setQ(e.target.value)} />{q && <IconButton icon={XIcon} label={t('clear')} onClick={() => setQ('')} />}</div>
         <IconButton icon={ListBulletsIcon} label={t('net.list')} onClick={onList} />
         <IconButton icon={FunnelIcon} label={t('filters')} on={hidden.size > 0 || lonely || !sugg} onClick={() => setFilters(true)} />

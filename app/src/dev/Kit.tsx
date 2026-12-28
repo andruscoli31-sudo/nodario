@@ -6,6 +6,8 @@ import { COLOR_NAMES, ICON_NAMES } from '../palette';
 import { theme, type Theme } from '../theme';
 import { Bullet, Button, CatChip, Empty, IconButton, Marked, NoteRow, Segmented, Sheet, Switch, Top } from '../ui';
 import { Bar } from '../screens/Backup';
+import { Markdown } from '../Markdown';
+import { Stop } from '../study';
 
 /** Tutti i componenti in una pagina, per guardarli insieme nei due temi. Esiste solo nella versione di prova: #componenti */
 export function Kit() {
@@ -20,6 +22,10 @@ export function Kit() {
     <div className="chips wrap">{COLOR_NAMES.map((color, i) => <Bullet key={color} cat={{ color, icon: ICON_NAMES[i % ICON_NAMES.length]! }} size={40} />)}</div>
     <div className="chips wrap">{ICON_NAMES.map((icon) => <Bullet key={icon} cat={{ color: 'blue', icon }} size={32} />)}</div>
     <div className="chips wrap"><CatChip />{list.map((c, i) => <CatChip key={c.id} cat={c} on={i === 0} count />)}</div>
+    <h2 className="sec-h">Fermate</h2>
+    <div className="btns" style={{ color: 'var(--ink)' }}>{(['none', 'learning', 'solid', 'slipping'] as const).map((s) => <Stop key={s} state={s} />)}</div>
+    <h2 className="sec-h">Testo formattato</h2>
+    <div className="body md"><Markdown src={'Un **esempio** con `codice` e [[Un’altra nota]].\n\n- [x] fatto\n- [ ] da fare\n\n```sql\nSELECT nome FROM corsi; -- tutti\n```\n\n| Uno | Due |\n| --- | --- |\n| a | b |'} /></div>
     <h2 className="sec-h">Note</h2>
     {cards.map((c, i) => <NoteRow key={c.id} card={c} selected={i === 1} onOpen={() => undefined} />)}
     <h2 className="sec-h">Testo</h2>

@@ -1,7 +1,7 @@
 import { Inflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import type { Archive, Attachment, Derived, Note } from './archive.ts';
-import type { SqlValue, Stmt } from './driver.ts';
-import { SCHEMA_VERSION } from './schema.ts';
+import type { SqlDriver, SqlValue, Stmt } from './driver.ts';
+import { SCHEMA_VERSION, schemaVersion } from './schema.ts';
 import { ENTITIES, OWNERLESS, parseEvent, type ChangeEvent, type Entity } from './store.ts';
 import { firstLine, fold, groupBy } from './text.ts';
 
@@ -119,6 +119,34 @@ export async function unseal(src: Source, password: string): Promise<Source> {
   };
 }
 
+/** Una tabella, una riga di JSON per volta, senza le colonne che valgono solo su questo telefono. */
+async function* lines(db: SqlDriver, t: Table): AsyncIterable<Uint8Array> {
+  const key = t === 'events' ? 'seq' : t === 'jobs' ? 'id' : t === 'positions' ? 'note_id' : t === 'settings' ? 'key' : t === 'clocks' ? 'entity, entity_id, field' : 'rid';
+  const size = t === 'notes' || t === 'derived' || t === 'events' ? 200 : 1000;
+  for (let off = 0; ; off += size) {
+    const rows = await db.query<Record<string, SqlValue>>(`SELECT * FROM ${t} ORDER BY ${key} LIMIT ? OFFSET ?`, [size, off]);
+    const keep = t === 'settings' ? rows.filter((r) => !LOCAL.test(String(r.key))) : rows;
+    if (keep.length) yield enc.encode(keep.map((r) => { const { rid: _r, seq: _s, synced: _y, ...x } = r; return JSON.stringify(x); }).join('\n') + '\n');
+    if (rows.length < size) return;
+  }
+}
+export interface SafetyCopy { sha256: string; size: number; at: number; from: number }
+/**
+ * Copia dell'archivio così com'è, fatta prima che una versione nuova ne cambi la struttura. È un backup normale, da ripristinare
+ * come gli altri; gli allegati non si ricopiano perché restano al loro posto nel telefono. Nulla se non c'è niente da aggiornare.
+ */
+export async function safetyCopy(db: SqlDriver, files: FileStore, now = Date.now()): Promise<SafetyCopy | null> {
+  const from = await schemaVersion(db);
+  if (!from || from >= SCHEMA_VERSION) return null;
+  const have = new Set((await db.query<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`)).map((r) => r.name)), out: Uint8Array[] = [];
+  const zip = new ZipOut(async (c) => { out.push(c.slice()); });
+  for (const t of TABLES) if (have.has(t)) await zip.add(`data/${t}.jsonl`, lines(db, t), now);
+  const c = (await db.query<{ n: number; t: number; f: number }>(`SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS n, count(*) FILTER (WHERE deleted_at IS NOT NULL) AS t, (SELECT count(DISTINCT sha256) FROM attachments) AS f FROM notes`))[0]!;
+  const m: Manifest = { format: 'nodario-backup', version: BACKUP_VERSION, schema: from, created_at: now, notes: c.n, trashed: c.t, files: 0, bytes: 0, missing: c.f };
+  await zip.add('nodario.json', one(JSON.stringify(m, null, 1)), now);
+  await zip.close();
+  return { sha256: await files.write((async function* () { yield* out; })(), 'prima-dell-aggiornamento.zip', 'application/zip'), size: out.reduce((n, x) => n + x.length, 0), at: now, from };
+}
 export async function writeBackup(a: Archive, files: FileStore, sink: Sink, o: { password?: string; onProgress?: Progress; iterations?: number } = {}): Promise<Manifest> {
   await a.flushIndex();
   const cover = o.password ? await seal(o.password, sink, o.iterations) : null;
@@ -126,17 +154,7 @@ export async function writeBackup(a: Archive, files: FileStore, sink: Sink, o: {
   const now = a.now();
   // Le tabelle si leggono tutte nello stesso istante logico: nessuna modifica può infilarsi a metà.
   const { need, counts } = await a.store.exclusive(async () => {
-    const lines = async function* (t: Table): AsyncIterable<Uint8Array> {
-      const key = t === 'events' ? 'seq' : t === 'jobs' ? 'id' : null;
-      const size = t === 'notes' || t === 'derived' || t === 'events' ? 200 : 1000;
-      for (let off = 0; ; off += size) {
-        const rows = await a.db.query<Record<string, SqlValue>>(`SELECT * FROM ${t} ORDER BY ${key ?? (t === 'positions' ? 'note_id' : t === 'settings' ? 'key' : t === 'clocks' ? 'entity, entity_id, field' : 'rid')} LIMIT ? OFFSET ?`, [size, off]);
-        const keep = t === 'settings' ? rows.filter((r) => !LOCAL.test(String(r.key))) : rows;
-        if (keep.length) yield enc.encode(keep.map((r) => { const { rid: _r, seq: _s, synced: _y, ...x } = r; return JSON.stringify(x); }).join('\n') + '\n');
-        if (rows.length < size) return;
-      }
-    };
-    for (const t of TABLES) await zip.add(`data/${t}.jsonl`, lines(t), now);
+    for (const t of TABLES) await zip.add(`data/${t}.jsonl`, lines(a.db, t), now);
     const c = (await a.db.query<{ n: number; t: number }>(`SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS n, count(*) FILTER (WHERE deleted_at IS NOT NULL) AS t FROM notes`))[0]!;
     return { need: [...(await a.liveFiles())], counts: c };
   });
@@ -157,7 +175,7 @@ export async function writeBackup(a: Archive, files: FileStore, sink: Sink, o: {
 export interface Entry { name: string; offset: number; packed: number; size: number; method: number; at: number | null }
 // I nomi con accenti fatti da Windows usano ancora la tabella del DOS.
 const DOS: Record<number, string> = { 0x81: 'ü', 0x82: 'é', 0x84: 'ä', 0x85: 'à', 0x87: 'ç', 0x88: 'ê', 0x8a: 'è', 0x8b: 'ï', 0x8c: 'î', 0x8d: 'ì', 0x8e: 'Ä', 0x90: 'É', 0x93: 'ô', 0x94: 'ö', 0x95: 'ò', 0x97: 'ù', 0x99: 'Ö', 0x9a: 'Ü', 0xa0: 'á', 0xa1: 'í', 0xa2: 'ó', 0xa3: 'ú', 0xa4: 'ñ', 0xe1: 'ß' };
-const entryName = (b: Uint8Array): string => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return Array.from(b, (x) => (x < 128 ? String.fromCharCode(x) : DOS[x] ?? '_')).join(''); } };
+const entryName = (b: Uint8Array): string => { try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(b); } catch { return Array.from(b, (x) => (x < 128 ? String.fromCharCode(x) : DOS[x] ?? '_')).join(''); } };
 const dosTime = (t: number, d: number): number | null => { const at = new Date(1980 + (d >> 9), ((d >> 5) & 15) - 1, d & 31, t >> 11, (t >> 5) & 63, (t & 31) * 2).getTime(); return d >> 9 && Number.isFinite(at) ? at : null; };
 /** Legge l'indice in fondo allo ZIP: così un allegato che è a sua volta uno ZIP non confonde la lettura. */
 export async function readZip(src: Source): Promise<Map<string, Entry>> {

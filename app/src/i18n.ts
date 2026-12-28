@@ -16,7 +16,8 @@ const COL: Record<Lang, number> = { it: 0, en: 1, zh: 2 };
 export function t(key: string, v: Record<string, string | number> = {}): string {
   const s = DICT[key]?.[COL[current.value]];
   if (s === undefined) { console.error('testo mancante:', key); return key; }
-  return s.replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g, (_, k: string, one?: string, many?: string) => (one === undefined ? String(v[k] ?? '') : v[k] === 1 ? one : many!));
+  const fill = (x: string): string => x.replace(/\{(\w+)(?:\|((?:[^{}|]|\{\w+\})*)\|((?:[^{}]|\{\w+\})*))?\}/g, (_, k: string, one?: string, many?: string) => (one === undefined ? String(v[k] ?? '') : fill(v[k] === 1 ? one : many!)));
+  return fill(s);
 }
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang(), o);
 export const dateTime = (ms: number): string => fmt({ day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(ms);

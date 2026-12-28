@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Archive, prepareRestore, schemaVersion, SCHEMA_VERSION, sha256, writeBackup, type FileStore, type Source } from '../src/index.ts';
+import { Archive, prepareRestore, safetyCopy, schemaVersion, SCHEMA_VERSION, sha256, writeBackup, type FileStore, type Source } from '../src/index.ts';
 import { NodeDriver } from './node-driver.ts';
 
 // `dati/` è stato creato dal codice della 0.2.0 pubblicata, con dati inventati.
@@ -23,6 +23,13 @@ describe('aggiornamento dalla 0.2.0', () => {
     const c = await a.study.createCourse({ name: 'Prova', color: 'blue', icon: 'code', topics: ['Uno'] }); await a.study.putNotes((await a.study.topics(c))[0]!.id, [hit!.card.id]); expect((await a.study.plan()).fresh).toBe(1);
     // Riaprire non rifà nulla.
     d.raw.close(); const again = await Archive.open(new NodeDriver(path)); expect((await again.study.plan()).fresh).toBe(1);
+  });
+  it('prima di aggiornare si mette da parte una copia, che si ripristina', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'n-')), 'a.db'); copyFileSync(file('archivio-0.2.0.db'), path);
+    const d = new NodeDriver(path), f = store(), c = (await safetyCopy(d, f))!; expect(c.from).toBe(2); expect(await schemaVersion(d)).toBe(2);
+    const old = await Archive.open(d), a = await Archive.open(new NodeDriver()), p = await prepareRestore(a, f, src(f.m.get(c.sha256)!)); await p.apply('replace');
+    expect(await dump(a.db as NodeDriver)).toEqual(await dump(d)); expect((await a.counts()).notes).toBe((await old.counts()).notes);
+    expect(await safetyCopy(d, f)).toBeNull(); expect(await safetyCopy(new NodeDriver(), f)).toBeNull();
   });
   it('un backup della 0.2.0 si ripristina', async () => {
     const bytes = new Uint8Array(readFileSync(file('backup-0.2.0.zip')));

@@ -54,3 +54,34 @@
 - Con il PIN attivo il Diario non mostra nulla in Nodario né nei widget, nemmeno i nomi dei contatori.
 - Una nota diventata privata o eliminata compare nel Diario come «Nota privata o eliminata».
 - **Promemoria su Android**: nella 5.1.0 non venivano programmati (il componente delle notifiche era atteso come una promessa). Corretto e provato dentro l'emulatore. Senza il permesso «Sveglie e promemoria» arrivano lo stesso, con qualche minuto di tolleranza.
+
+## Nodario 2, fase 1 (28 dicembre 2026)
+
+**Aspetto**
+- **Linee**, con il ripasso a tutto colore: confronto in `docs/nodario2/design/README.md`.
+- **Barra**: Oggi, Corsi, +, Note, Cerca. La Rete è un'altra vista delle note e si apre da lì. Nessun numero rosso sulla barra: lo studio non deve sembrare un debito.
+- L'accento grave e il punto mediano vengono dal carattere Roboto: in Overpass non occupano spazio, e nel codice l'accento finiva sopra le lettere.
+
+**Studio**
+- **Solo ciò che si sceglie.** Una nota diventa materiale di studio quando la persona la mette in un argomento. Una riga con `::` in una nota qualunque resta testo.
+- **Ogni domanda ha una nota e un argomento.** Se la nota va nel cestino, o esce dall'argomento, la domanda si ferma e riprende se la nota torna. Solo l'eliminazione definitiva della nota porta via le domande.
+- **Le domande `::` si correggono nella nota**, che resta l'unico originale. Se il testo cambia poco, la domanda conserva la sua memoria.
+- **FSRS** con `ts-fsrs`, libreria libera. La memoria si ricalcola dal registro dei giudizi, che non si riscrive: annullare un giudizio, unire due telefoni e ripristinare un backup danno sempre lo stesso risultato.
+- **Quantità a piacere**: poche, giuste, tante, e poi ancora. Il numero al giorno (15 di partenza) è una proposta superabile. Gli arretrati non si mostrano: si riparte dalle domande che si ricordano ancora, alternando gli argomenti. Le nuove sono al massimo un terzo.
+- **Un solo ritorno in giornata**, dopo 10 minuti, per ciò che non si sapeva. La giornata cambia alle 4 di notte.
+- **La tastiera non si apre da sola** durante il ripasso: scrivere è facoltativo.
+- **Corso da una categoria**: un argomento per nota, tutte in uno, o nessuna. Le note restano nella categoria.
+
+**Note**
+- **Markdown salvato com'è scritto.** L'app lo mostra formattato ma non lo converte: l'originale resta della persona.
+- **Il campo di scrittura non si riscrive mai da fuori**, come nel Diario. La barra scrive come farebbe la tastiera, quindi l'annulla del telefono funziona.
+- **Una modifica interrotta** si salva mentre si scrive e torna all'avvio successivo.
+- **Le immagini su internet non si caricano da sole**: aprire una nota importata non deve avvisare nessuno. L'HTML dentro le note si vede come testo.
+- **Formule matematiche** rimandate: la libreria pesa e nessuno le ha chieste.
+
+**Importazione**
+- Le cartelle diventano categorie, e si può dire di no nell'anteprima. Un testo identico è un doppione e resta fuori; uno con lo stesso titolo arriva accanto, senza sostituire nulla.
+- Annullare un'importazione manda nel cestino solo ciò che ha portato, comprese le note modificate nel frattempo: si recuperano da lì per 30 giorni.
+
+**Aggiornamento**
+- **Copia prima di migrare**: un normale backup, senza password, dentro la memoria dell'app, senza ricopiare gli allegati. Se non riesce, per esempio per poco spazio, si prosegue: la migrazione aggiunge tabelle e non tocca quelle esistenti.

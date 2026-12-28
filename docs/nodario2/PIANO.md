@@ -15,7 +15,7 @@ Regole che valgono in ogni fase:
 
 | Fase | Contenuto | Stato |
 | --- | --- | --- |
-| 1 | Design, Oggi, Corsi, note formattate, domande a mano, ripasso FSRS, importazione | In corso: scelta del design |
+| 1 | Design, Oggi, Corsi, note formattate, domande a mano, ripasso FSRS, importazione | Fatta, versione 0.3.0 |
 | 2 | Tipi di domanda, modalità esame, progressi, carte difficili, promemoria, import ed export delle carte | |
 | 3 | AI facoltativa: domande proposte, correzione delle risposte, Spiegalo tu, tutor, controllo delle note, proposte da agenti esterni | |
 | 4 | Laboratorio: codice eseguibile in riquadro isolato, simulatori, strumenti su misura, progetti pratici | |

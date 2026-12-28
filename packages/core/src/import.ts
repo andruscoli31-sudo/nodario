@@ -27,7 +27,7 @@ export function decodeText(b: Uint8Array): string {
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
   let s: string;
-  try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { s = new TextDecoder('windows-1252').decode(b); }
+  try { s = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(b); } catch { s = new TextDecoder('windows-1252').decode(b); }
   return s.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\0/g, '');
 }
 async function whole(src: Source, e: Entry): Promise<Uint8Array> {

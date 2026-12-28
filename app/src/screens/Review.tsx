@@ -1,9 +1,9 @@
 import { CheckIcon, XIcon } from '@phosphor-icons/react';
 import type { Card, Suggestion } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
-import { app, cats, catOf, open, say, useLive, type Cat } from '../app';
+import { app, cats, catOf, close, open, say, useLive, type Cat } from '../app';
 import { actorName, reasonText, t } from '../i18n';
-import { Bullet, Button, Empty, lineStyle } from '../ui';
+import { Bullet, Button, Empty, lineStyle, Top } from '../ui';
 
 export async function suggestionLabel(s: Suggestion): Promise<{ text: string; verb: string; cat?: Pick<Cat, 'color' | 'icon'>; detail?: string }> {
   const p = JSON.parse(s.payload) as Record<string, string>;
@@ -42,8 +42,8 @@ export function Review() {
     });
   };
   return (
-    <main className="screen tabbed">
-      <header className="head"><h1>{t('review')}</h1>{!!total && <b style={{ paddingRight: 16 }}>{total}</b>}</header>
+    <main className="screen over">
+      <Top title={t('sort')} onBack={close}>{!!total && <b style={{ paddingRight: 16 }}>{total}</b>}</Top>
       {items && !left.length ? <div className="scroll"><Empty title={t('review.empty')} text={t('review.emptyText')} /></div> : <>
         <div className="deck">{left.slice(0, 2).reverse().map((i) => <Ticket key={i.key} i={i} top={i === left[0]} onDecide={(y) => void decide(i, y)} />)}</div>
         <div className="deck-btns"><Button icon={XIcon} disabled={!left.length} onClick={() => void decide(left[0]!, false)}>{t('reject')}</Button><Button kind="primary" icon={CheckIcon} disabled={!left.length} onClick={() => void decide(left[0]!, true)}>{t('accept')}</Button></div></>}
