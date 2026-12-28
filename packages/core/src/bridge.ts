@@ -6,7 +6,8 @@ import { uuid } from './ids.ts';
 import { compose, kindOf, KINDS, readExtra, type Draft, type Kind } from './kinds.ts';
 import { plain } from './markdown.ts';
 import { PROMPTS, type Lang3, type Level, type Words } from './prompts.ts';
-import { fieldList, fieldText, findQuote, FORMAT, leaks, readNote, readQuestion, readReply, twinKey, type Bad, type Raw, type Why } from './reply.ts';
+import { fieldList, fieldText, findQuote, FORMAT, leaks, readNote, readProject, readQuestion, readReply, twinKey, type Bad, type Raw, type Why } from './reply.ts';
+import { stepChange, type ProjectDraft, type StepDraft } from './labs.ts';
 import { ME, type Actor, type Change, type Row } from './store.ts';
 import type { Asked, Question, Vote } from './study.ts';
 import { fold, groupBy } from './text.ts';
@@ -15,9 +16,9 @@ import { fold, groupBy } from './text.ts';
  * Il ponte con l'AI: una richiesta diventa uno o più prompt da copiare; la risposta incollata diventa proposte; solo ciò che la persona approva
  * entra nel corso. Funziona senza rete e senza chiave. Note e categorie private non entrano mai in un prompt.
  */
-export type RequestKind = 'gaps' | 'explain' | 'check' | 'grade';
+export type RequestKind = 'gaps' | 'explain' | 'check' | 'grade' | 'project';
 export interface Want { count: number; kinds: Kind[]; level: Level; lang: Lang3 }
-export const WANT: Want = { count: 10, kinds: KINDS, level: 'mid', lang: 'it' };
+export const WANT: Want = { count: 10, kinds: KINDS.filter((k) => k !== 'code'), level: 'mid', lang: 'it' };
 interface Slice { code: string; id: string; from?: string; to?: string }
 interface RoundTopic { code: string; id: string; ask: number; empty?: boolean; slices: Slice[]; focus?: string[]; avoid?: Kind; part?: [number, number] }
 export interface Round { state: 'todo' | 'copied' | 'done'; topics: RoundTopic[]; questions: { code: string; id: string }[]; replies: { code: string; review: string }[]; invent?: boolean; hard?: boolean; arrived?: number }
@@ -86,9 +87,15 @@ export async function planRequest(a: Archive, o: Plan0): Promise<Payload> {
   const want = async (topic: string, ids: string[], p: { focus?: string[]; avoid?: Kind; empty?: boolean } = {}) => {
     const all = await live(a, ids), secret = await hiddenNotes(a, all), w = wanted.get(topic) ?? { notes: [], focus: new Set<string>(), empty: false };
     for (const id of all) if (secret.has(id) || dark.has(topic)) left.add(id); else if (!w.notes.includes(id)) w.notes.push(id);
-    p.focus?.forEach((f) => w.focus.add(f)); w.avoid ??= p.avoid; w.empty = !!p.empty && !all.length;
+    p.focus?.forEach((f) => w.focus.add(f)); w.avoid ??= p.avoid; w.empty = (!!p.empty || o.kind === 'project') && !all.length;
     if (!dark.has(topic) && (w.notes.length || w.empty)) wanted.set(topic, w);
   };
+  if (o.kind === 'project' && !o.topic) {
+    // Un progetto sul corso intero parte dai nomi degli argomenti: le note non servono e non escono.
+    const all = (await a.study.topics(course)).filter((t) => !dark.has(t.id)).slice(0, 60);
+    out.rounds.push(round({ topics: all.map((t, i) => ({ code: `A${i + 1}`, id: t.id, ask: 0, slices: [] })) }));
+    return out;
+  }
   if (o.kind !== 'gaps') await want(o.topic!, o.notes ?? (await a.study.topicNotes(o.topic!)).map((n) => n.id));
   for (const g of o.gaps ?? []) {
     if (g.kind === 'no_topics') out.rounds.push(round({ invent: true }));
@@ -105,7 +112,7 @@ export async function planRequest(a: Archive, o: Plan0): Promise<Payload> {
     const chunks: Piece[][] = [];
     for (const p of await pieces(a, w.notes)) { const last = chunks.at(-1); if (last && last.reduce((n, x) => n + x.size, 0) + p.size <= TEXT) last.push(p); else chunks.push([p]); }
     if (!chunks.length) { if (!w.empty) continue; chunks.push([]); }
-    const total = chunks.flat().reduce((n, x) => n + x.size, 0) || 1, count = o.kind === 'check' ? 0 : o.kind === 'explain' ? 3 : o.want.count, topic = `A${++na}`;
+    const total = chunks.flat().reduce((n, x) => n + x.size, 0) || 1, count = o.kind === 'check' || o.kind === 'project' ? 0 : o.kind === 'explain' ? 3 : o.want.count, topic = `A${++na}`;
     let given = 0, seen = 0;
     chunks.forEach((c, i) => {
       seen += c.reduce((n, x) => n + x.size, 0);
@@ -113,7 +120,7 @@ export async function planRequest(a: Archive, o: Plan0): Promise<Payload> {
       given += ask;
       const t: RoundTopic = { code: topic, id, ask: Math.max(count ? 1 : 0, ask), slices: c.map((p) => { const k = p.id; if (!code.has(k)) code.set(k, `N${++nn}`); return { code: code.get(k)!, id: p.id, ...(p.from ? { from: p.from, to: p.to } : {}) }; }), ...(w.empty ? { empty: true } : {}), ...(w.focus.size ? { focus: [...w.focus].slice(0, 12) } : {}), ...(w.avoid ? { avoid: w.avoid } : {}), ...(chunks.length > 1 ? { part: [i + 1, chunks.length] } : {}) };
       // Spiegare un argomento va fatto in un giro solo: oltre la misura si mandano le note più importanti, le prime.
-      if (alone && o.kind === 'explain' && out.rounds.length) return;
+      if (alone && (o.kind === 'explain' || o.kind === 'project') && out.rounds.length) return;
       const size = (r: Round) => r.topics.reduce((n, x) => n + (weight.get(x) ?? 0), 0), mine = c.reduce((n, x) => n + x.size, 0) + (w.empty ? 2500 : 0), last = out.rounds.at(-1);
       weight.set(t, mine);
       if (last && !last.invent && size(last) + mine <= TEXT && last.topics.reduce((n, x) => n + x.ask, 0) + t.ask <= ASK) last.topics.push(t); else out.rounds.push(round({ topics: [t] }));
@@ -132,12 +139,13 @@ const weight = new WeakMap<RoundTopic, number>();
 const q1 = (s: string, n: number) => { const x = plain(s).replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
 const sample = (w: Words, r: Round, kind: RequestKind, want: Want, id: string, n: number): string => {
   const s = w.sample, note = r.topics.find((t) => t.slices.length)?.slices[0]!.code ?? `N${r.topics[0]?.code ?? 'A1'}`, topic = r.topics.find((t) => t.slices.length)?.code ?? r.topics[0]?.code ?? 'A1', base = { topic, note };
-  const forms: Record<Kind, object> = { open: { ...base, kind: 'open', prompt: s.prompt, answer: s.answer, why: s.why, quote: s.quote }, short: { ...base, kind: 'short', prompt: s.prompt, answer: s.answer, accept: [], why: s.why, quote: s.quote }, cloze: { ...base, kind: 'cloze', text: s.word, why: s.why, quote: s.quote }, choice: { ...base, kind: 'choice', prompt: s.prompt, answer: s.answer, wrong: [s.w, s.w, s.w], why: s.why, quote: s.quote }, order: { ...base, kind: 'order', prompt: s.prompt, steps: [`${s.s} 1`, `${s.s} 2`, `${s.s} 3`], why: s.why, quote: s.quote } };
+  const forms: Record<Kind, object> = { open: { ...base, kind: 'open', prompt: s.prompt, answer: s.answer, why: s.why, quote: s.quote }, short: { ...base, kind: 'short', prompt: s.prompt, answer: s.answer, accept: [], why: s.why, quote: s.quote }, cloze: { ...base, kind: 'cloze', text: s.word, why: s.why, quote: s.quote }, choice: { ...base, kind: 'choice', prompt: s.prompt, answer: s.answer, wrong: [s.w, s.w, s.w], why: s.why, quote: s.quote }, order: { ...base, kind: 'order', prompt: s.prompt, steps: [`${s.s} 1`, `${s.s} 2`, `${s.s} 3`], why: s.why, quote: s.quote }, code: { ...base, kind: 'code', lang: 'python', prompt: s.task, start: 'def f(n):\n    ', answer: 'def f(n):\n    return n * 2', tests: [{ run: 'f(2)', want: '4' }, { run: 'f(0)', want: '0' }], why: s.why, quote: s.quote } };
   const questions = want.kinds.map((k) => forms[k]), o: Record<string, unknown> = { format: FORMAT, request: codeOf(id), block: n + 1 };
   if (r.invent) o.topics = [{ name: s.topic }];
   if (kind === 'gaps' && r.topics.some((t) => t.empty)) o.notes = [{ topic: r.topics.find((t) => t.empty)!.code, title: s.title, text: s.text }];
   if (kind === 'explain') { o.feedback = { good: [s.good], wrong: [s.wrong], missing: [s.missing] }; o.questions = [forms.open]; }
   if (kind === 'check') o.remarks = [{ note, quote: s.quote, text: s.remark }];
+  if (kind === 'project') o.projects = [{ title: s.project, goal: s.goal, steps: [{ text: `${s.step} 1`, done: s.done }, { text: `${s.step} 2`, done: s.done }] }];
   if (r.replies.length) o.grades = [{ answer: r.replies[0]!.code, score: 0.5, good: s.good, missing: s.missing }];
   if (r.questions.length) { o.explanations = [{ question: r.questions[0]!.code, why: s.why }]; if (r.hard) o.questions = [{ question: r.questions[0]!.code, kind: 'open', prompt: s.prompt, answer: s.answer, why: s.why }]; }
   if (kind === 'gaps' && r.topics.length) o.questions = questions;
@@ -148,7 +156,7 @@ const sample = (w: Words, r: Round, kind: RequestKind, want: Want, id: string, n
 export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'course_id' | 'payload'>, n: number): Promise<string> {
   const { payload: p } = r, round = p.rounds[n]!, w = PROMPTS[p.want.lang] ?? PROMPTS.it, course = r.course_id ? await a.study.course(r.course_id) : undefined, out: string[] = [], tasks: string[] = [];
   const shut = r.course_id ? await hiddenCourse(a, r.course_id) : false, dark = r.course_id ? await hiddenTopics(a, r.course_id) : new Set<string>();
-  if (shut || (r.kind === 'explain' && p.topic && dark.has(p.topic))) throw new Error('PRIVATE_COURSE');
+  if (shut || ((r.kind === 'explain' || r.kind === 'project') && p.topic && dark.has(p.topic))) throw new Error('PRIVATE_COURSE');
   out.push(w.role);
   if (course && r.kind !== 'grade') out.push([`${w.course}: ${course.name}`, course.goal ? `${w.goal}: ${course.goal}` : ''].filter(Boolean).join('\n'));
   const slices = round.topics.flatMap((t) => t.slices), secret = await hiddenNotes(a, p.rounds.flatMap((x) => x.topics.flatMap((t) => t.slices.map((s) => s.id)))), alive = new Set(await live(a, slices.map((s) => s.id))), texts = await a.texts([...new Set(slices.map((s) => s.id))]), told = new Set<string>();
@@ -183,10 +191,12 @@ export async function promptOf(a: Archive, r: Pick<Request, 'id' | 'kind' | 'cou
     out.push(...round.replies.flatMap(({ code, review }) => { const x = by.get(review); return x && ok.has(x.id) ? [data(code, `${w.question}: ${x.prompt}\n${w.expected}: ${x.answer}\n${w.given}: ${x.given}`)] : []; }));
   }
   if (r.kind === 'explain' && p.text) out.push(data(w.mine, p.text));
+  if (r.kind === 'project' && p.text) out.push(`${w.wish}: ${p.text}`);
   if (round.invent) tasks.push(w.invent);
   if (r.kind === 'explain') tasks.push(w.feedback, w.quote);
   if (r.kind === 'check') tasks.push(w.remarks);
   if (r.kind === 'grade') tasks.push(w.grade);
+  if (r.kind === 'project') tasks.push(w.project);
   if (round.questions.length) tasks.push(round.hard ? w.hard : w.explain);
   if (r.kind === 'gaps' && round.topics.length) tasks.push(...(round.topics.some((t) => t.empty) ? [w.writeNote] : []), w.writeQuestions, w.level[p.want.level], `${w.kinds}:\n${p.want.kinds.map((k) => `  - ${w.kind[k]}`).join('\n')}`, ...w.quality, w.quote);
   else if (r.kind === 'explain' || round.hard) tasks.push(...w.quality);
@@ -248,7 +258,7 @@ export interface Arrived { status: 'ok' | 'none' | 'other' | 'prompt'; other?: s
 /** L'esempio che sta nel prompt, in tutte le lingue: se si incolla il prompt, o tutta la conversazione, non è materiale. */
 const SAMPLES = new Set(Object.values(PROMPTS).flatMap((w) => Object.values(w.sample)));
 const isSample = (o: Record<string, unknown>, ...keys: string[]): boolean => { const l = keys.flatMap((k) => { const v = o[k]; return Array.isArray(v) ? v : [v]; }).filter((x): x is string => typeof x === 'string' && !!x.trim()); return l.length > 0 && l.every((x) => SAMPLES.has(x.trim())); };
-const TELLS: Record<Raw['section'], string[]> = { topics: ['name'], notes: ['title', 'text'], questions: ['prompt', 'text'], explanations: ['why'], remarks: ['text'], grades: ['good', 'missing'] };
+const TELLS: Record<Raw['section'], string[]> = { topics: ['name'], notes: ['title', 'text'], questions: ['prompt', 'text'], explanations: ['why'], remarks: ['text'], grades: ['good', 'missing'], projects: ['title', 'goal'] };
 
 /**
  * Trasforma la risposta incollata in proposte. Nulla entra nel corso: ogni elemento resta in attesa finché la persona non lo approva.
@@ -330,13 +340,19 @@ export async function importReply(a: Archive, id: string, text: string, o: { rou
         if (have.some((s) => s.kind === 'remark' && s.p.text === body)) { again++; return null; }
         put('remark', n.id, { topic: n.topic, note: n.id, quote, text: body }); last = body; return null;
       }
+      if (section === 'projects') {
+        const x = readProject(v);
+        if (typeof x === 'string') return x;
+        if (have.some((s) => s.kind === 'project' && fold(String(s.p.title)) === fold(x.title))) { again++; return null; }
+        put('project', null, { topic: p.topic ?? topicFor(v), ...x }); have.push({ ...({} as Sug), kind: 'project', p: { title: x.title } }); last = x.title; return null;
+      }
       const review = replies.get(fieldText(v, 'answer', 'code', 'risposta').toLowerCase()), row = review ? await a.store.get<{ question_id: string; note_id: string }>('reviews', review) : undefined, n = Number(String(v.score ?? '').replace(',', '.')), score = v.score === undefined || Number.isNaN(n) ? null : n >= 0.75 ? 1 : n > 0.25 ? 0.5 : 0;
       if (!row) return 'NO_TARGET';
       if (score === null || n < 0 || n > 1) return 'NO_SCORE';
       if (have.some((s) => s.kind === 'grade' && s.p.review === review)) { again++; return null; }
       put('grade', row.note_id, { review, question: row.question_id, score, good: fieldText(v, 'good').slice(0, 1500), missing: fieldText(v, 'missing').slice(0, 1500) }); last = fieldText(v, 'answer'); return null;
     };
-    const order = ['topics', 'notes', 'questions', 'explanations', 'remarks', 'grades'], items = [...reading.items].sort((x, y) => order.indexOf(x.section) - order.indexOf(y.section));
+    const order = ['topics', 'notes', 'questions', 'explanations', 'remarks', 'grades', 'projects'], items = [...reading.items].sort((x, y) => order.indexOf(x.section) - order.indexOf(y.section));
     for (const x of items) { const why = await handle(x); if (why) bad.push({ section: x.section, n: x.n, why, text: JSON.stringify(x.value).slice(0, 1200), round: at }); }
     const f = reading.feedback, good = f && { good: fieldList(f, 'good').slice(0, 12), wrong: fieldList(f, 'wrong').slice(0, 12), missing: fieldList(f, 'missing').slice(0, 12) };
     if (good && r.kind === 'explain' && !have.some((s) => s.kind === 'feedback') && good.good.length + good.wrong.length + good.missing.length) { put('feedback', null, { topic: p.topic, ...good }); added--; if (!added) again++; }
@@ -359,9 +375,11 @@ export async function importReply(a: Archive, id: string, text: string, o: { rou
 
 // ---------- controllare
 export interface Proposal {
-  id: string; kind: 'topic' | 'study_note' | 'question' | 'explain' | 'remark' | 'grade' | 'feedback'; status: 'pending' | 'accepted' | 'rejected';
+  id: string; kind: 'topic' | 'study_note' | 'question' | 'explain' | 'remark' | 'grade' | 'feedback' | 'project'; status: 'pending' | 'accepted' | 'rejected';
   topic_id: string | null; topic: string;
   title?: string; body?: string; draft?: Draft; quote?: string; note_id?: string; note_title?: string; why?: string; text?: string;
+  /** Progetto: l'obiettivo è in `body`. */
+  steps?: StepDraft[];
   question?: Asked; score?: 0 | 0.5 | 1; before?: 0 | 0.5 | 1; answer?: string; good?: string; missing?: string; feedback?: { good: string[]; wrong: string[]; missing: string[] };
   /** Che cosa guardare prima di dire sì. `lost`: la citazione non è nella nota. `needs`: serve una nota proposta che è stata scartata. `gone`: argomento o nota eliminati nel frattempo. */
   warn: ('twin' | 'close' | 'lost' | 'leak' | 'needs' | 'gone')[];
@@ -383,6 +401,7 @@ export async function proposals(a: Archive, id: string): Promise<Proposal[]> {
     const topic_id = p.topic ?? null, base = { id: s.id, status: s.status, topic_id, topic: names.get(topic_id ?? '') ?? '', warn: [] as Proposal['warn'] };
     if (s.kind === 'topic') return [{ ...base, kind: 'topic', title: String(p.name) }];
     if (s.status !== 'accepted' && ['study_note', 'question'].includes(s.kind) && (missing.has(topic_id ?? '') || (p.note && missing.has(r.payload.ids?.[p.note] ?? p.note)))) base.warn.push('gone');
+    if (s.kind === 'project') return [{ ...base, kind: 'project', title: String(p.title), body: String(p.goal ?? ''), steps: (p as unknown as ProjectDraft).steps }];
     if (s.kind === 'study_note') return [{ ...base, kind: 'study_note', title: String(p.title), body: String(p.body) }];
     if (s.kind === 'feedback') return [{ ...base, kind: 'feedback', feedback: p as unknown as Proposal['feedback'] }];
     if (s.kind === 'remark') { const body = bodies.get(String(p.note)); return body === undefined ? [] : [{ ...base, kind: 'remark', text: String(p.text), quote: p.quote, note_id: String(p.note), note_title: titles.get(String(p.note)), warn: p.quote && !findQuote(body, p.quote) ? ['lost'] : [] }]; }
@@ -404,7 +423,7 @@ export async function setProposals(a: Archive, ids: string[], on: boolean): Prom
   if (ids.length) await a.store.mutate(ids.map((id): Change => ({ entity: 'suggestions', id, patch: { status: on ? 'pending' : 'rejected' } })));
 }
 /** Corregge una proposta prima di approvarla: domanda, nota, spiegazione o nome dell'argomento. */
-export async function editProposal(a: Archive, id: string, patch: { draft?: Draft; topic?: string; title?: string; body?: string; why?: string; name?: string }): Promise<void> {
+export async function editProposal(a: Archive, id: string, patch: { draft?: Draft; topic?: string; title?: string; body?: string; why?: string; name?: string; goal?: string; steps?: StepDraft[] }): Promise<void> {
   const s = await a.store.get<Sug>('suggestions', id);
   if (!s) return;
   if (patch.draft && !compose(patch.draft)) throw new Error('QUESTION_INCOMPLETE');
@@ -412,7 +431,7 @@ export async function editProposal(a: Archive, id: string, patch: { draft?: Draf
 }
 
 // ---------- approvare e tornare indietro
-export interface Outcome { topics: { id: string; name: string; notes: number; questions: number; explained: number }[]; notes: number; questions: number; explained: number; remarks: number; grades: number; made: number; ids: string[] }
+export interface Outcome { topics: { id: string; name: string; notes: number; questions: number; explained: number }[]; notes: number; questions: number; explained: number; remarks: number; grades: number; made: number; ids: string[]; projects: { id: string; name: string; steps: number }[] }
 /** Scrive tutto ciò che è rimasto scelto, in un'operazione sola: o entra tutto, o niente. Le scritture sono della persona, che ha detto sì. */
 export function applyRequest(a: Archive, id: string, only?: string[]): Promise<number> {
   return a.serial(async () => {
@@ -454,6 +473,12 @@ export function applyRequest(a: Archive, id: string, only?: string[]): Promise<n
       const q = p.question!, e = readExtra(q.extra);
       if (!e.note) { changes.push({ entity: 'questions', id: q.id, patch: { extra: JSON.stringify({ ...e, note: p.why! }), ...(q.verify ? {} : { verify: 2 }) } }); done(p.id); n++; }
     }
+    for (const p of go.filter((x) => x.kind === 'project')) {
+      const x = `al-${p.id}`, was = await have('labs', x), old = was ? new Set((await a.db.query<{ id: string }>(`SELECT id FROM lab_steps WHERE lab_id = ?`, [x])).map((s) => s.id)) : new Set<string>();
+      changes.push(was ? { entity: 'labs', id: x, patch: { deleted_at: null } } : { entity: 'labs', id: x, create: true, patch: { kind: 'project', title: p.title!, lang: null, body: p.body!, course_id: r.course_id, topic_id: p.topic_id, from_note: null, extra: null, verify: 1 } });
+      if (!was) p.steps!.forEach((s, i) => { if (!old.has(`${x}-${i}`)) changes.push(stepChange(x, s, i, `${x}-${i}`)); });
+      done(p.id); n++;
+    }
     for (const p of go.filter((x) => x.kind === 'remark')) { done(p.id); n++; }
     for (const p of go.filter((x) => x.kind === 'grade')) {
       const s = JSON.parse((await a.store.get<Sug>('suggestions', p.id))!.payload) as { review: string }, v = (await have<{ id: string; created_at: number; question_id: string; note_id: string; rating: number; answer: string | null; ms: number | null; mode: string; deleted_at: number | null }>('reviews', s.review))!;
@@ -472,9 +497,10 @@ export function applyRequest(a: Archive, id: string, only?: string[]): Promise<n
   });
 }
 export async function outcome(a: Archive, id: string): Promise<Outcome> {
-  const l = (await proposals(a, id)).filter((p) => p.status === 'accepted'), out: Outcome = { topics: [], notes: 0, questions: 0, explained: 0, remarks: 0, grades: 0, made: 0, ids: [] };
+  const l = (await proposals(a, id)).filter((p) => p.status === 'accepted'), out: Outcome = { topics: [], notes: 0, questions: 0, explained: 0, remarks: 0, grades: 0, made: 0, ids: [], projects: [] };
   for (const p of l) {
     if (p.kind === 'topic') { out.made++; out.topics.push({ id: `at-${p.id}`, name: p.title!, notes: 0, questions: 0, explained: 0 }); continue; }
+    if (p.kind === 'project') { out.projects.push({ id: `al-${p.id}`, name: p.title!, steps: p.steps!.length }); continue; }
     if (p.kind === 'remark') out.remarks++; else if (p.kind === 'grade') out.grades++;
     if (!['study_note', 'question', 'explain'].includes(p.kind) || !p.topic_id) continue;
     let t = out.topics.find((x) => x.id === p.topic_id);
@@ -495,7 +521,7 @@ export function undoRequest(a: Archive, id: string): Promise<{ kept: number; ids
     if (!r) return { kept: 0, ids: [] };
     const list = (await suggestionsOf(a, id)).filter((s) => s.status === 'accepted').map((s) => ({ s, p: JSON.parse(s.payload) as Record<string, string> })), changes: Change[] = [], now = a.now(), out = new Set<string>(), undone: string[] = [], back = (s: string) => { undone.push(s); changes.push({ entity: 'suggestions', id: s, patch: { status: 'pending' } }); };
     let kept = 0;
-    const drop = async (entity: 'questions' | 'notes' | 'topics' | 'reviews', x: string) => { const row = await a.store.get<{ deleted_at: number | null }>(entity, x); if (row && !row.deleted_at) changes.push({ entity, id: x, patch: { deleted_at: now } }); };
+    const drop = async (entity: 'questions' | 'notes' | 'topics' | 'reviews' | 'labs', x: string) => { const row = await a.store.get<{ deleted_at: number | null }>(entity, x); if (row && !row.deleted_at) changes.push({ entity, id: x, patch: { deleted_at: now } }); };
     for (const { s, p } of list.filter((x) => x.s.kind === 'question')) {
       const q = await a.store.get<Question>('questions', `aq-${s.id}`);
       out.add(`aq-${s.id}`); await drop('questions', `aq-${s.id}`); back(s.id);
@@ -522,6 +548,12 @@ export function undoRequest(a: Archive, id: string): Promise<{ kept: number; ids
       back(s.id);
     }
     for (const { s } of list.filter((x) => x.s.kind === 'remark')) back(s.id);
+    for (const { s } of list.filter((x) => x.s.kind === 'project')) {
+      const x = `al-${s.id}`, row = await a.store.get<{ deleted_at: number | null }>('labs', x);
+      const mine = (await a.db.query(`SELECT 1 FROM events WHERE note_id = ? AND actor_kind = 'user' AND coalesce(source, '') NOT LIKE ? UNION ALL SELECT 1 FROM labs l JOIN lab_steps t ON t.id = json_extract(coalesce(l.extra, '{}'), '$.step') WHERE t.lab_id = ? AND l.deleted_at IS NULL LIMIT 1`, [`lab:${x}`, `ai:${id}%`, x])).length > 0;
+      if (mine && row && !row.deleted_at) { kept++; continue; }
+      await drop('labs', x); back(s.id);
+    }
     for (const { s, p } of list.filter((x) => x.s.kind === 'grade')) {
       const mine = await a.store.get<{ deleted_at: number | null }>('reviews', `ag-${s.id}`);
       if (mine && !mine.deleted_at) changes.push({ entity: 'reviews', id: `ag-${s.id}`, patch: { deleted_at: now } }, { entity: 'reviews', id: p.review!, patch: { deleted_at: null } });

@@ -16,6 +16,14 @@
   "license": "MIT"
  },
  {
+  "name": "Python (dentro Pyodide)",
+  "license": "PSF-2.0"
+ },
+ {
+  "name": "NumPy (scaricato su richiesta)",
+  "license": "BSD-3-Clause"
+ },
+ {
   "name": "@capacitor/android",
   "license": "MIT"
  },
@@ -148,6 +156,10 @@
   "license": "MIT"
  },
  {
+  "name": "@types/emscripten",
+  "license": "MIT"
+ },
+ {
   "name": "@types/hast",
   "license": "MIT"
  },
@@ -165,6 +177,10 @@
  },
  {
   "name": "@types/unist",
+  "license": "MIT"
+ },
+ {
+  "name": "acorn",
   "license": "MIT"
  },
  {
@@ -388,6 +404,10 @@
   "license": "BSD-3-Clause"
  },
  {
+  "name": "pyodide",
+  "license": "MPL-2.0"
+ },
+ {
   "name": "react",
   "license": "MIT"
  },
@@ -425,6 +445,10 @@
  },
  {
   "name": "unist-util-visit-parents",
+  "license": "MIT"
+ },
+ {
+  "name": "ws",
   "license": "MIT"
  },
  {

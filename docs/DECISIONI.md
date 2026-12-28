@@ -133,3 +133,28 @@
 - Una domanda proposta da un agente su una nota fuori dai corsi chiede in quale argomento metterla.
 - Gli appunti del telefono si leggono solo quando si tocca «Incolla la risposta».
 - Il tutor non salva la conversazione: ciò che vale la pena di tenere diventa una nota o una domanda.
+
+## Nodario 2, fase 4 (28 dicembre 2026)
+
+**Laboratorio**
+- **Un posto solo**, dentro Corsi e dentro ogni corso: la barra in basso resta com'è. In Oggi si vede solo il prossimo passo di un progetto.
+- **Il codice di una nota si prova senza toccare la nota.** Guardare non lascia traccia; se si cambia qualcosa, la versione cambiata si salva nel laboratorio.
+- **Python sta dentro l'app** (Pyodide). L'APK cresce di qualche megabyte, ma funziona dal primo momento e senza rete. NumPy si scarica solo su richiesta, con il controllo dell'impronta. Le altre librerie non ci sono: l'app lo dice.
+- **Dieci secondi al massimo** per ogni esecuzione, poi si ferma. Nella sessione vale lo stesso limite.
+
+**Sicurezza**
+- **Due pareti**: un riquadro senza origine e un lavoratore separato, con la rete chiusa da entrambe le parti. Il codice non vede note, chiavi, file né Android. Vale per il codice della persona e per quello di un'AI: tutto è un dato.
+- **Gli strumenti sono pagine chiuse.** Salvano fino a un limite nella propria memoria e nient'altro. Chi vuole dati dalla rete resta fuori: è il prezzo per poter incollare codice scritto da altri.
+
+**Domande di codice**
+- **L'app esegue, la persona giudica.** Le prove propongono il voto, non lo impongono. Se il motore non parte, si risponde come a una domanda aperta.
+- **Una soluzione che non supera le sue prove** non entra da sola: arriva spenta, con il motivo.
+- «Stampa invece di restituire» ha un messaggio suo: è lo sbaglio più comune di chi comincia.
+
+**Simulatori**
+- **Prima si prevede, poi si guarda.** Le previsioni si contano senza voti e non entrano nel ripasso.
+- Sono disegnati per l'app e sempre gli stessi: per tutto il resto ci sono gli strumenti su misura.
+
+**Progetti**
+- **Pochi passi, uno alla volta**, ognuno con come capire se è riuscito. Nessuna scadenza.
+- Alla fine «Che cosa ho imparato» diventa una nota, ed è quella che si ripassa.

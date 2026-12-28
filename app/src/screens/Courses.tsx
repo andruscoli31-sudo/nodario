@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArrowsClockwiseIcon, ArrowsDownUpIcon, CaretRightIcon, ChartBarIcon, ExamIcon, CheckIcon, DotsSixVerticalIcon, ChatCircleDotsIcon, MagnifyingGlassIcon, MicrophoneStageIcon, MinusCircleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, QuestionIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowsClockwiseIcon, ArrowsDownUpIcon, CaretRightIcon, ChartBarIcon, ExamIcon, CheckIcon, DotsSixVerticalIcon, FlaskIcon, ChatCircleDotsIcon, MagnifyingGlassIcon, MicrophoneStageIcon, MinusCircleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, QuestionIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
 import { exams, hardQuestions, hiddenCourse, hiddenTopics, plain, type Asked, type TopicCard } from '@nodario/core';
 import { useRef, useState } from 'react';
 import { app, cats, close, open, say, useBack, useLive } from '../app';
@@ -7,6 +7,7 @@ import { iconOf } from '../palette';
 import { examIn, minutes, Stop, until, useHeader } from '../study';
 import { Button, Empty, IconButton, lineStyle, NoteRow, Sheet, Top } from '../ui';
 import { AiTag, GapBox } from './Bridge';
+import { LabDoor } from './Lab';
 import { ExamSheet, percent } from './Exam';
 import { CourseSheet, NotesSheet, QuestionSheet } from './StudySheets';
 
@@ -20,7 +21,7 @@ export function Courses() {
     <main className="screen tabbed">
       <header className="head"><h1>{t('courses')}</h1>{!!list?.length && <IconButton icon={PlusIcon} label={t('course.new')} onClick={() => setMake(true)} />}</header>
       <div className="scroll">
-        {list?.length === 0 && <Empty title={t('courses.empty')} text={t('courses.emptyText')}><Button kind="primary" onClick={() => setMake(true)}>{t('course.first')}</Button></Empty>}
+        {list?.length === 0 && <Empty title={t('courses.empty')} text={t('courses.emptyText')}><Button kind="primary" onClick={() => setMake(true)}>{t('course.first')}</Button><Button icon={FlaskIcon} onClick={() => open({ name: 'lab' })}>{t('lab')}</Button></Empty>}
         {list?.map((c) => { const I = iconOf(c.icon); return (
           <button key={c.id} type="button" className="course" style={lineStyle(c.color)} onClick={() => open({ name: 'course', id: c.id })}>
             <span className="course-top"><I size={28} weight="fill" aria-hidden /><b>{c.name}</b></span>
@@ -28,6 +29,7 @@ export function Courses() {
             {c.stops.length > 0 && <span className="course-line" aria-hidden>{c.stops.slice(0, 14).map((s, i) => <i key={i} className={s} />)}</span>}
             <span className="course-foot"><span>{c.topics ? t('course.solid', { n: c.solid, m: c.topics }) : t('course.noTopics')}</span>{c.due > 0 && <span>{t('course.due', { n: c.due })}</span>}</span>
           </button>); })}
+        {!!list?.length && <button type="button" className="course lab-door" onClick={() => open({ name: 'lab' })}><span className="course-top"><FlaskIcon size={28} weight="fill" aria-hidden /><b>{t('lab')}</b></span><span className="course-goal">{t('lab.door')}</span></button>}
         {!!past?.length && <><Button kind="ghost" icon={ArchiveIcon} onClick={() => setOld(!old)}>{t('courses.archived', { n: past.length })}</Button>
           {old && past.map((c) => <div key={c.id} className="item"><span>{c.name}</span><Button kind="ghost" onClick={() => void app.a.study.updateCourse(c.id, { archived: 0 })}>{t('course.unarchive')}</Button></div>)}</>}
         {!!gone?.length && <><Button kind="ghost" icon={TrashIcon} onClick={() => setBin(!bin)}>{t('courses.removed', { n: gone.length })}</Button>
@@ -84,7 +86,8 @@ export function Course({ id }: { id: string }) {
         {!order && <div className="pad">
           {!topics.length && <p className="p">{t('course.topicsEmpty')}</p>}
           <form className="add-row" onSubmit={(e) => { e.preventDefault(); add(); }}><input className="input" value={name} placeholder={t('topic.new')} aria-label={t('topic.new')} autoCapitalize="sentences" enterKeyHint="done" onChange={(e) => setName(e.target.value)} /><IconButton icon={PlusIcon} label={t('add')} type="submit" disabled={!name.trim()} /></form>
-          {topics.some((x) => x.questions > 0) && <><h2 className="sec-h" style={{ marginTop: 20 }}>{t('course.more')}</h2>
+          <h2 className="sec-h" style={{ marginTop: 20 }}>{t('course.more')}</h2><LabDoor course={id} />
+          {topics.some((x) => x.questions > 0) && <>
             <button type="button" className="item" onClick={() => setTest(true)}><ExamIcon size={24} weight="bold" aria-hidden /><span>{t('exam.do')}<small>{t('exam.doHint')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>
             <button type="button" className="item" onClick={() => open({ name: 'progress', course: id })}><ChartBarIcon size={24} weight="bold" aria-hidden /><span>{t('progress')}<small>{t('progress.hint')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>
             {hard > 0 && <button type="button" className="item" onClick={() => open({ name: 'hard', course: id })}><ArrowsClockwiseIcon size={24} weight="bold" aria-hidden /><span>{t('hard')}<small>{t('today.hard', { n: hard })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}</>}
@@ -132,6 +135,7 @@ export function Topic({ id }: { id: string }) {
           <h2 className="sec-h" style={{ marginTop: 28 }}>{t('questions')}{notes.length > 0 && <Button kind="ghost" icon={PlusIcon} onClick={() => (notes.length === 1 ? setAsk({ note: notes[0]!.id }) : setWhich(true))}>{t('q.new')}</Button>}</h2>
           {!qs.length && <p className="p">{t('topic.noQuestions')}</p>}
           {qs.map((y) => <QuestionRow key={y.id} q={y} onClick={() => setQ(y)} />)}
+          <h2 className="sec-h" style={{ marginTop: 28 }}>{t('lab.practice')}</h2><LabDoor course={c.id} topic={id} />
           <h2 className="sec-h" style={{ marginTop: 28 }}>{t('withAi')}</h2>
           {priv ? <p className="p">{t('gap.locked')}</p> : <>
             {(['more', 'explain', 'checkNotes', ...(ai ? ['tutor'] : [])] as const).map((k) => (k === 'checkNotes' && !notes.length ? null : <button key={k} type="button" className="item" onClick={() => open(k === 'more' ? { name: 'fill', kind: 'gaps', course: c.id, keys: [`more:${id}`] } : k === 'explain' ? { name: 'explain', topic: id } : k === 'tutor' ? { name: 'tutor', topic: id } : { name: 'fill', kind: 'check', course: c.id, topic: id })}><WITH k={k} /><span>{t(k === 'more' ? (notes.length ? 'ai.more' : 'ai.first') : k)}<small>{t(k === 'more' ? (notes.length ? 'ai.moreHint' : 'ai.firstHint') : `${k}.hint`)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>))}</>}

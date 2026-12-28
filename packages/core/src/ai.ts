@@ -265,6 +265,8 @@ export class Ai {
       out.added += got.added; out.bad += got.bad;
     }
   }
+  /** Scrive uno strumento per il laboratorio. Torna il testo della risposta: lo legge `readTool`, e la persona lo prova prima di tenerlo. */
+  async tool(prompt: string): Promise<string> { return (await this.call('tool', undefined, { system: 'Scrivi pagine HTML piccole, complete e corrette, che funzionano senza rete.', parts: [{ text: prompt }], maxTokens: 32_000 })).r.text; }
   /** Tutor su un argomento: parla solo delle note che possono uscire dal telefono. La conversazione non si salva. */
   async tutor(topic: string, talk: { me: boolean; text: string }[], lang = 'it'): Promise<string> {
     const x = await this.a.study.topic(topic), c = x && await this.a.study.course(x.course_id);

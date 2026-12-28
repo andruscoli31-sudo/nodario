@@ -63,4 +63,19 @@ describe('studio e sincronizzazione', () => {
     await a.updateNote(n, { private: true }); sent = []; await sync.run(); expect(forgot).toEqual(expect.arrayContaining([n, 'req:11111111-a'])); expect(JSON.stringify(sent)).not.toMatch(/11111111-a|Testo arrivato"/);
     await a.updateNote(n, { private: false }); await s.updateCourse(c, { category_id: cat }); sent = []; await sync.run(); expect(JSON.stringify(sent)).not.toContain('Testo arrivato","'); expect(await sync.pending()).toBe(0);
   });
+  it('il laboratorio viaggia, tranne ciò che nasce da qualcosa di privato', async () => {
+    const { Sync, Remote, addLab, addProject, steps, updateStep, labs } = await import('../src/index.ts'), ok = (v: unknown) => ({ status: 200, url: '', type: '', bytes: new TextEncoder().encode(JSON.stringify(v)) });
+    let sent: { entity: string }[] = []; const forgot: string[] = [];
+    const http = async (url: string, o?: { body?: string | Uint8Array }) => { if (url.includes('/sync/pull')) return ok({ events: [], next: null }); if (url.includes('/withheld')) return ok(forgot); if (url.includes('/missing')) return ok([]); if (url.endsWith('/sync/forget')) { forgot.push(...JSON.parse(String(o!.body))); return ok({ ok: true }); } if (url.endsWith('/sync/push')) sent.push(...JSON.parse(typeof o!.body === 'string' ? o!.body : new TextDecoder().decode(o!.body))); return ok({ ok: true }); };
+    const a = await Archive.open(new NodeDriver()), s = a.study, cat = await a.createCategory({ name: 'Riservata', color: 'red', icon: 'tag', private: true });
+    const c = await s.createCourse({ name: 'Aperto', color: 'blue', icon: 'tag', topics: ['Uno', 'Due'] }), shut = await s.createCourse({ name: 'Chiuso', color: 'red', icon: 'tag', category_id: cat }), [t1, t2] = (await s.topics(c)).map((x) => x.id) as [string, string];
+    const n = await a.createNote({ body: 'Il router sceglie.' }), hush = await a.createNote({ body: 'zitto', private: true }); await s.putNotes(t1, [n]); await s.putNotes(t2, [hush]);
+    await addLab(a, { kind: 'code', title: 'Aperto uno', lang: 'python', body: 'print("visibile")', topic_id: t1, from_note: n }); const p = await addProject(a, { title: 'Progetto aperto', goal: '', steps: [{ text: 'Passo aperto' }], course_id: c });
+    await addLab(a, { kind: 'code', title: 'x', lang: 'python', body: 'segreto 1', from_note: hush }); await addLab(a, { kind: 'tool', title: 'x', body: 'segreto 2', course_id: shut }); await addProject(a, { title: 'segreto 3', goal: '', steps: [{ text: 'segreto 4' }], topic_id: t2 });
+    const sync = new Sync(a, { has: async () => false } as never, async () => new Remote(http as never, 'http://x', 'k')); await sync.enable('http://x'); await sync.run(); const all = JSON.stringify(sent);
+    for (const w of ['visibile', 'Progetto aperto', 'Passo aperto']) expect(all).toContain(w); expect(all).not.toContain('segreto'); expect(await sync.pending()).toBe(0);
+    const b = await Archive.open(new NodeDriver()); await b.store.applyMany(sent as never); expect((await labs(b)).map((x) => x.title).sort()).toEqual(['Aperto uno', 'Progetto aperto']);
+    // Il corso diventa privato: progetto e passi si ritirano, e ciò che si scrive dopo non parte più.
+    await s.updateCourse(c, { category_id: cat }); await updateStep(a, (await steps(a, p))[0]!.id, { note: 'appunto segreto' }); sent = []; await sync.run(); expect(forgot).toContain(`lab:${p}`); expect(JSON.stringify(sent)).not.toContain('segreto');
+  });
 });

@@ -2,7 +2,7 @@ import type { SqlDriver, SqlValue, Stmt } from './driver.ts';
 import { Clock, uuid } from './ids.ts';
 
 export type Entity = 'notes' | 'attachments' | 'derived' | 'categories' | 'tags' | 'links' | 'suggestions'
-  | 'courses' | 'topics' | 'topic_notes' | 'questions' | 'reviews' | 'requests';
+  | 'courses' | 'topics' | 'topic_notes' | 'questions' | 'reviews' | 'requests' | 'labs' | 'lab_steps';
 export type Row = Record<string, SqlValue>;
 export interface Actor { kind: 'user' | 'agent' | 'ai' | 'system'; id: string; model?: string | null; source?: string | null }
 export const ME: Actor = { kind: 'user', id: 'me' };
@@ -22,14 +22,17 @@ export const FIELDS: Record<Entity, readonly string[]> = {
   questions: ['note_id', 'topic_id', 'kind', 'prompt', 'answer', 'extra', 'origin', 'block', 'anchor', 'stale', 'suspended', 'verify'],
   reviews: ['question_id', 'note_id', 'rating', 'answer', 'ms', 'mode'],
   requests: ['course_id', 'kind', 'payload', 'status'],
+  labs: ['course_id', 'topic_id', 'from_note', 'kind', 'title', 'lang', 'body', 'extra', 'verify'],
+  lab_steps: ['lab_id', 'text', 'detail', 'note', 'position', 'done_at'],
 };
 /** Campi per cui, in caso di modifiche contemporanee, si conservano e si mostrano entrambe le versioni. */
 const CONTENT: Partial<Record<Entity, readonly string[]>> = {
   notes: ['title', 'body'], derived: ['value'], categories: ['name'], links: ['remark'],
   courses: ['name', 'goal'], topics: ['name'], questions: ['prompt', 'answer', 'extra'],
+  labs: ['title', 'body'], lab_steps: ['text', 'detail', 'note'],
 };
 const ORIGINAL = ['title', 'body', 'blocks', 'kind', 'source_url', 'source_key', 'source_app', 'private'];
-const STUDY: readonly Entity[] = ['courses', 'topics', 'topic_notes', 'questions', 'reviews', 'requests'];
+const STUDY: readonly Entity[] = ['courses', 'topics', 'topic_notes', 'questions', 'reviews', 'requests', 'labs', 'lab_steps'];
 const REINDEX: readonly Entity[] = ['notes', 'attachments', 'derived', 'tags'];
 export const ENTITIES = Object.keys(FIELDS) as Entity[];
 
@@ -45,9 +48,9 @@ export interface Change { entity: Entity; id?: string; patch: Row; create?: bool
 export class ForbiddenError extends Error { constructor(m: string) { super(m); this.name = 'ForbiddenError'; } }
 
 /** Elementi che non appartengono a una nota. */
-export const OWNERLESS: readonly Entity[] = ['categories', 'courses', 'topics', 'requests'];
+export const OWNERLESS: readonly Entity[] = ['categories', 'courses', 'topics', 'requests', 'labs', 'lab_steps'];
 const noteOf = (e: Entity, id: string, row: Row): string | null =>
-  e === 'notes' ? id : e === 'links' ? (row.from_id as string) : e === 'requests' ? `req:${id}` : OWNERLESS.includes(e) ? null : ((row.note_id as string) ?? null);
+  e === 'notes' ? id : e === 'links' ? (row.from_id as string) : e === 'requests' ? `req:${id}` : e === 'labs' ? `lab:${id}` : e === 'lab_steps' ? `lab:${row.lab_id as string}` : OWNERLESS.includes(e) ? null : ((row.note_id as string) ?? null);
 
 const eventStmt = (e: ChangeEvent, synced: number): Stmt => ({
   sql: `INSERT INTO events(id,entity,entity_id,note_id,op,patch,before,base,hlc,at,actor_kind,actor_id,model,source,device,synced) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,

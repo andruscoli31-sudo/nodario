@@ -76,3 +76,15 @@ Fatta. Schermate approvate da Andrea, poi tappe B, C, D ed E.
 - **E. Il resto**, con lo stesso ponte: correzione delle risposte aperte, anche a fine esame; «Spiegalo tu»; controllo delle note; proposte da agenti esterni tramite il server. Con la chiave già attiva anche «Fallo qui», con la stessa anteprima. Il tutor a conversazione per ultimo, solo con la chiave.
 
 Prove: risposte vere, troncate, malformate e ripetute; backup e sincronizzazione dei dati nuovi; aggiornamento da un archivio 0.4.0 con dati; schermate in chiaro e scuro.
+
+## Fase 4 (versione 0.6.0): il laboratorio
+Dopo aver capito e ricordato, si prova. Tutto gira sul telefono, senza rete, senza chiave e senza spese. Le schermate stanno in `docs/nodario2/design/fase4.mjs`.
+
+- **Dove**: un posto solo, «Laboratorio», dalla scheda Corsi e da dentro ogni corso. Il prossimo passo di un progetto si vede in Oggi.
+- **Codice**: Python, JavaScript, SQL e pagine HTML. Un blocco di codice in una nota ha «Prova»: si modifica e si esegue senza toccare la nota. Prove salvate nel laboratorio. Python intero sta nell'app; NumPy si scarica una volta sola, se serve.
+- **Riquadro isolato**: iframe `sandbox` senza origine, con regole che chiudono la rete, e dentro un lavoratore che si può fermare. Il codice non vede note, chiavi, file né ponte con Android. Un ciclo infinito si ferma, l'app resta viva.
+- **Domande di codice**: sesto tipo, `code`. Consegna, codice di partenza facoltativo, prove. L'app esegue le prove e propone il giudizio, la persona decide. Entrano nel ripasso. Anche il ponte con l'AI le può scrivere: prima di mostrarle, l'app controlla che la soluzione superi le sue prove.
+- **Simulatori** già pronti: ordinamento, ricerca binaria, strada più breve, numeri binari, discesa del gradiente, neurone, temperatura di un modello. Prima si prevede, poi si guarda. Ciò che si è capito diventa una nota.
+- **Strumenti su misura**: descrivo che cosa mi serve, copio il prompt, incollo la risposta, provo lo strumento e poi lo tengo. Si può chiedere una modifica o la correzione di un errore. Con la chiave, «Fallo qui».
+- **Progetti pratici**: obiettivo e passi, scritti a mano o proposti da un'AI con lo stesso ponte. Ogni passo ha come capire se è riuscito e un posto per gli appunti. Alla fine «Che cosa ho imparato» diventa una nota dell'argomento.
+- **Dati**: migrazione 5, tabelle `labs` e `lab_steps`, con cronologia, backup, esportazione e sincronizzazione. Ciò che sta in un corso privato non esce.

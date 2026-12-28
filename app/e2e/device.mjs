@@ -67,6 +67,21 @@ await test('fase 3: lacuna, prompt negli appunti, risposta letta, annulla tutto'
     return [open.length > 0, prompt.includes('Vuoto'), read === text, got.added, n, made, left];
   }); assert.deepEqual(r, [true, true, true, 2, 2, 1, 0]);
 });
+await test('fase 4: Python, JavaScript e SQL sul telefono', async () => {
+  const r = await inside(async () => {
+    const { lab, judge } = window.nodario, t = performance.now(), a = await lab.run({ lang: 'python', code: 'print("è 汉字")\n2 ** 70' }), first = Math.round(performance.now() - t), u = performance.now(), b = await lab.run({ lang: 'python', code: '1 / 0' }), again = Math.round(performance.now() - u);
+    const js = await lab.run({ lang: 'javascript', code: 'console.log([1, 2])' }), sql = await lab.run({ lang: 'sql', code: 'create table t(a); insert into t values (7); select a from t' }), loop = await lab.run({ lang: 'python', code: 'while True: pass' });
+    const j = await judge.judge({ answer: '```python\ndef f(n):\n    return n * 2\n```', extra: JSON.stringify({ lang: 'python', tests: [{ run: 'f(2)', want: '4' }] }) }, 'def f(n): return n + n');
+    return { first, again, got: [a.out, a.value, b.error, b.line, js.out, sql.tables[0]?.rows[0][0], loop.error, j.score] };
+  }, null, 120_000); assert.deepEqual(r.got, ['è 汉字\n', '1180591620717411303424', 'ZeroDivisionError: division by zero', 1, '[1, 2]\n', '7', 'TIMEOUT', 1]); return { prima_volta_ms: r.first, poi_ms: r.again };
+});
+await test('fase 4: uno strumento funziona e non esce dal riquadro', async () => {
+  const r = await inside(async () => {
+    const { app, core, stack } = window.nodario, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), said = []; addEventListener('message', (e) => { if (e.data?.prova) said.push(e.data.prova); });
+    const id = await core.addLab(app.a, { kind: 'tool', title: 'Prova', body: '<!doctype html><html><a id="l" href="https://example.com/link">x</a><script>const say = (x) => parent.postMessage({ prova: x }, "*"); say("vivo"); fetch("https://example.com/").then(() => say("RETE"), () => say("chiuso")); document.getElementById("l").click(); setTimeout(() => { location.href = "https://example.com/via"; }, 300); setTimeout(() => { location.href = "intent://example.com#Intent;scheme=https;end"; }, 600);</script></html>' });
+    window.nodario.open({ name: 'tool', id }); await wait(4000); const here = document.visibilityState, frames = document.querySelectorAll('iframe.page-frame').length; stack.set([]); await core.removeLab(app.a, id); return [said, here, frames, location.hostname];
+  }); assert.deepEqual(r, [['vivo', 'chiuso'], 'visible', 1, 'localhost']);
+});
 await test('5.000 note', () => inside(async () => { const { app, core } = window.nodario; await core.seedDemo(app.a, 5000); await app.a.flushIndex(); const r = {}; for (const q of ['farina', 'perch', '汉字', 'grafia', 'neuroni sonno']) { const t = performance.now(); await app.a.search(q); r[q] = Math.round(performance.now() - t); } const t = performance.now(); await app.a.createNote({ body: 'misura' }); r.salvataggio = Math.round(performance.now() - t); return r; }, null, 240_000));
 writeFileSync(`${out}/parti-native.json`, JSON.stringify(report, null, 1));
 ws.close(); await mf.dispose();

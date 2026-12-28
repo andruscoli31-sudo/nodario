@@ -8,6 +8,7 @@ import { examIn, minutes, useHeader } from '../study';
 import { Button, IconButton, lineStyle, NoteRow } from '../ui';
 import { PendingPlaces } from './Bridge';
 import { ExamPlace } from './Exam';
+import { ProjectPlace } from './Lab';
 import { CourseSheet } from './StudySheets';
 
 const date = () => { const s = new Intl.DateTimeFormat(lang(), { weekday: 'long', day: 'numeric', month: 'long' }).format(Date.now()); return s[0]!.toUpperCase() + s.slice(1); };
@@ -66,6 +67,7 @@ export function Today() {
         <PendingPlaces />
         {soon && <button type="button" className="place to-day" style={lineStyle(soon.color)} onClick={() => open({ name: 'course', id: soon.id })}><i><CalendarDotsIcon size={24} weight="fill" /></i><span><b>{soon.name}</b><small>{examIn(soon.exam_at!)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
         {lack && <button type="button" className="place to-gaps" style={lineStyle(lack.color)} onClick={() => open({ name: 'gaps', course: lack.course_id })}><i><SignpostIcon size={24} weight="fill" /></i><span><b>{t('today.gaps', { n: lack.n })}</b><small>{lack.course}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
+        <ProjectPlace />
         {last && <><h2 className="sec-h">{t('today.last')}</h2><button type="button" className="place" style={lineStyle(last.topic?.color ?? cats.value.find((c) => c.id === last.card.category_id)?.color)} onClick={() => open({ name: 'note', id: last.card.id })}><i><NotePencilIcon size={24} weight="fill" /></i><span><b>{last.card.title || t(`kind.${last.card.kind}`)}</b><small>{last.topic ? `${last.topic.course}, ${last.topic.name}` : t('today.opened', { when: ago(last.at) })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button></>}
         {sort + stale + hard > 0 && <><h2 className="sec-h">{t('sort')}</h2>
           {sort > 0 && <button type="button" className="place to-sort" style={lineStyle('yellow')} onClick={() => open({ name: 'sort' })}><i><TrayIcon size={24} weight="fill" /></i><span><b>{t('today.sort', { n: sort })}</b><small>{t('today.sortText')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}

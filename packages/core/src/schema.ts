@@ -107,6 +107,13 @@ export const MIGRATIONS: string[][] = [
     // Come per i corsi: ciò che un'app più vecchia ha scartato si rilegge.
     `UPDATE settings SET value = json_set(value, '$.cursor', 0) WHERE key = 'sync_state' AND json_valid(value)`,
   ],
+  [ // 5: il laboratorio, versione 0.6.0
+    `CREATE TABLE labs (rid INTEGER PRIMARY KEY, ${META}, course_id TEXT, topic_id TEXT, from_note TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, lang TEXT, body TEXT NOT NULL DEFAULT '', extra TEXT, verify INTEGER)`,
+    `CREATE INDEX labs_course ON labs(course_id)`,
+    `CREATE TABLE lab_steps (rid INTEGER PRIMARY KEY, ${META}, lab_id TEXT NOT NULL, text TEXT NOT NULL, detail TEXT, note TEXT, position INTEGER NOT NULL DEFAULT 0, done_at INTEGER)`,
+    `CREATE INDEX lab_steps_lab ON lab_steps(lab_id)`,
+    `UPDATE settings SET value = json_set(value, '$.cursor', 0) WHERE key = 'sync_state' AND json_valid(value)`,
+  ],
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

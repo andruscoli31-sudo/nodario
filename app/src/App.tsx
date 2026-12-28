@@ -11,6 +11,8 @@ import { Exam, ExamResult } from './screens/Exam';
 import { Home } from './screens/Home';
 import { Network } from './screens/Network';
 import { NoteView } from './screens/NoteView';
+import { Code, Lab, Project, Tool } from './screens/Lab';
+import { Sim } from './screens/Sims';
 import { HardPage, Progress } from './screens/Progress';
 import { Review } from './screens/Review';
 import { Search } from './screens/Search';
@@ -29,7 +31,7 @@ function Bar() {
   };
   return <nav className="bar">{TABS.slice(0, 2).map(b)}<button type="button" className="plus" aria-label={t('capture')} onClick={() => { app.p.haptic('light'); open({ name: 'capture' }); }}><PlusIcon size={32} weight="bold" /></button>{TABS.slice(2).map(b)}</nav>;
 }
-const Screen = ({ v }: { v: View }) => (v.name === 'capture' ? <Capture topic={v.topic} /> : v.name === 'note' ? <NoteView id={v.id} at={v.at} /> : v.name === 'course' ? <Course id={v.id} /> : v.name === 'topic' ? <Topic id={v.id} /> : v.name === 'session' ? <Session {...v} /> : v.name === 'exam' ? <Exam /> : v.name === 'result' ? <ExamResult id={v.id} /> : v.name === 'progress' ? <Progress course={v.course} /> : v.name === 'hard' ? <HardPage course={v.course} /> : v.name === 'gaps' ? <Gaps course={v.course} /> : v.name === 'fill' ? <Fill {...v} /> : v.name === 'request' ? <RequestView id={v.id} step={v.step} /> : v.name === 'explain' ? <Explain topic={v.topic} /> : v.name === 'tutor' ? <Tutor topic={v.topic} /> : v.name === 'sort' ? <Review /> : v.name === 'check' ? <Check /> : v.name === 'ask' ? <Ask first={v.q} /> : v.name === 'settings' ? <Settings page={v.page} /> : null);
+const Screen = ({ v }: { v: View }) => (v.name === 'capture' ? <Capture topic={v.topic} /> : v.name === 'lab' ? <Lab course={v.course} topic={v.topic} /> : v.name === 'code' ? <Code id={v.id} start={v.start} /> : v.name === 'tool' ? <Tool id={v.id} start={v.start} /> : v.name === 'project' ? <Project id={v.id} /> : v.name === 'sim' ? <Sim id={v.id} topic={v.topic} /> : v.name === 'note' ? <NoteView id={v.id} at={v.at} /> : v.name === 'course' ? <Course id={v.id} /> : v.name === 'topic' ? <Topic id={v.id} /> : v.name === 'session' ? <Session {...v} /> : v.name === 'exam' ? <Exam /> : v.name === 'result' ? <ExamResult id={v.id} /> : v.name === 'progress' ? <Progress course={v.course} /> : v.name === 'hard' ? <HardPage course={v.course} /> : v.name === 'gaps' ? <Gaps course={v.course} /> : v.name === 'fill' ? <Fill {...v} /> : v.name === 'request' ? <RequestView id={v.id} step={v.step} /> : v.name === 'explain' ? <Explain topic={v.topic} /> : v.name === 'tutor' ? <Tutor topic={v.topic} /> : v.name === 'sort' ? <Review /> : v.name === 'check' ? <Check /> : v.name === 'ask' ? <Ask first={v.q} /> : v.name === 'settings' ? <Settings page={v.page} /> : null);
 
 export function App() {
   useLang();
