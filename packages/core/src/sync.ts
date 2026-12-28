@@ -16,6 +16,10 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const REF = '$grande';
 const HIDDEN = `(n.private = 1 OR EXISTS (SELECT 1 FROM categories c WHERE c.id = n.category_id AND c.private = 1))`;
 
+/** Una categoria privata, e i corsi nati da lei con i loro argomenti, non lasciano il telefono. */
+const HIDDEN_NAMES = `(e.entity = 'categories' AND EXISTS (SELECT 1 FROM categories c WHERE c.id = e.entity_id AND c.private = 1))
+  OR (e.entity IN ('courses','topics') AND EXISTS (SELECT 1 FROM courses k JOIN categories c ON c.id = k.category_id WHERE c.private = 1 AND k.id IN (e.entity_id, (SELECT course_id FROM topics t WHERE t.id = e.entity_id))))`;
+
 /** Collegamento con il server personale. Non decide nulla sul contenuto: l'unione la fa sempre `Store.applyRemote`. */
 export class Remote {
   constructor(private readonly http: Http, private readonly url: string, private readonly key: string) {}
@@ -58,7 +62,7 @@ export class Sync {
   async disable(): Promise<void> { await this.a.setSetting('sync_config', { ...(await this.config()), on: false }); this.a.store.notify(); }
   async setPrivate(v: boolean): Promise<void> { await this.a.setSetting('sync_config', { ...(await this.config()), private: v }); this.a.store.notify(); }
   /** Note con modifiche ancora da inviare. Quelle private non contano: restano qui per scelta. */
-  async pending(): Promise<number> { const p = (await this.config()).private; return (await this.a.db.query<{ n: number }>(`SELECT count(DISTINCT COALESCE(note_id, entity_id)) AS n FROM events e WHERE synced = 0 ${p ? '' : `AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = e.note_id AND ${HIDDEN}) AND NOT (e.entity = 'categories' AND EXISTS (SELECT 1 FROM categories c WHERE c.id = e.entity_id AND c.private = 1))`}`))[0]!.n; }
+  async pending(): Promise<number> { const p = (await this.config()).private; return (await this.a.db.query<{ n: number }>(`SELECT count(DISTINCT COALESCE(note_id, entity_id)) AS n FROM events e WHERE synced = 0 ${p ? '' : `AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = e.note_id AND ${HIDDEN}) AND NOT (${HIDDEN_NAMES})`}`))[0]!.n; }
 
   run(onProgress?: Progress): Promise<void> { return (this.running ??= this.cycle(onProgress).finally(() => { this.running = null; })); }
   private async cycle(onProgress?: Progress): Promise<void> {
@@ -124,7 +128,7 @@ export class Sync {
     await this.save(s);
     const back = new Set(free), others = c.private ? [] : list.filter((id) => !back.has(id));
     const out = c.private ? '' : `AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = e.note_id AND ${HIDDEN})
-      AND NOT (e.entity = 'categories' AND EXISTS (SELECT 1 FROM categories c WHERE c.id = e.entity_id AND c.private = 1))
+      AND NOT (${HIDDEN_NAMES})
       AND NOT (e.entity = 'links' AND EXISTS (SELECT 1 FROM links l JOIN notes n ON n.id = l.to_id WHERE l.id = e.entity_id AND ${HIDDEN}))
       AND (e.note_id IS NULL OR e.note_id NOT IN (SELECT value FROM json_each(?)))`;
     const args = c.private ? [] : [JSON.stringify(others)];

@@ -33,3 +33,18 @@ describe('modifiche arrivate a blocchi', () => {
     expect((await to.note(id))!.body).toBe('buona');
   });
 });
+describe('studio e sincronizzazione', () => {
+  it('le domande di note private e i corsi di categorie private non partono', async () => {
+    const { Sync, Remote } = await import('../src/index.ts'), sent: { entity: string; entity_id: string; patch: Record<string, unknown> }[] = [], ok = (v: unknown) => ({ status: 200, url: '', type: '', bytes: new TextEncoder().encode(JSON.stringify(v)) });
+    const http = async (url: string, o?: { body?: string | Uint8Array }) => { if (url.includes('/sync/pull')) return ok({ events: [], next: null }); if (url.includes('/withheld') || url.includes('/missing')) return ok([]); if (url.endsWith('/sync/push')) sent.push(...JSON.parse(new TextDecoder().decode(o!.body as Uint8Array))); return ok({ ok: true }); };
+    const a = await Archive.open(new NodeDriver()), s = a.study, secret = await a.createCategory({ name: 'Riservata', color: 'red', icon: 'tag', private: true });
+    const [c1, c2] = [await s.createCourse({ name: 'Aperto', color: 'blue', icon: 'tag', topics: ['A'] }), await s.createCourse({ name: 'Chiuso', color: 'red', icon: 'tag', category_id: secret, topics: ['Nascosto'] })];
+    const [t1, t2] = [(await s.topics(c1))[0]!.id, (await s.topics(c2))[0]!.id], open = await a.createNote({ body: 'uno :: visibile' }), hidden = await a.createNote({ body: 'due :: segreto', private: true }), inside = await a.createNote({ body: 'tre :: segreto', category_id: secret });
+    await s.putNotes(t1, [open, hidden]); await s.putNotes(t2, [inside]); for (const n of [open, hidden, inside]) await s.grade((await s.questionsOf(n))[0]!, 3, { answer: n === open ? 'visibile' : 'segreto' });
+    const sync = new Sync(a, { has: async () => false } as never, async () => new Remote(http as never, 'http://x', 'k')); await sync.enable('http://x'); await sync.run();
+    const all = JSON.stringify(sent); expect(all).toContain('visibile'); for (const w of ['segreto', 'Chiuso', 'Nascosto', 'Riservata', hidden, inside]) expect(all).not.toContain(w);
+    expect(sent.map((e) => e.entity)).toEqual(expect.arrayContaining(['courses', 'topics', 'topic_notes', 'questions', 'reviews'])); expect(await sync.pending()).toBe(0);
+    // Un altro telefono riceve tutto e arriva alla stessa memoria.
+    const b = await Archive.open(new NodeDriver()); await b.store.applyMany(sent as never); expect((await b.study.questionsOf(open))[0]!.memory).toEqual((await s.questionsOf(open))[0]!.memory);
+  });
+});

@@ -148,7 +148,7 @@ it('esporta in Markdown con collegamenti e allegati che funzionano', async () =>
   const { a, f, n1 } = await rich();
   await a.createNote({ body: 'Seconda' }); await a.createNote({ body: '../../etc: "passwd"?' });
   const p: Uint8Array[] = [];
-  const n = await writeMarkdown(a, f, async (c) => { p.push(c.slice()); }, { noCategory: 'Senza categoria', files: 'allegati', links: 'Collegamenti', extracted: 'Estratto', untitled: 'Nota', type: (t) => t, kind: (k) => k });
+  const n = await writeMarkdown(a, f, async (c) => { p.push(c.slice()); }, { noCategory: 'Senza categoria', files: 'allegati', links: 'Collegamenti', extracted: 'Estratto', untitled: 'Nota', courses: 'Corsi', questions: 'Domande', type: (t) => t, kind: (k) => k });
   expect(n).toBe(4);
   const z = unzipSync(new Uint8Array(Buffer.concat(p)));
   expect(Object.keys(z).every((k) => !k.includes('..') && k.split('/').length === 2)).toBe(true);

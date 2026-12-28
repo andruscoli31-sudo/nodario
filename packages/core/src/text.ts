@@ -74,6 +74,11 @@ export function highlight(text: string, q: string): Range[] {
   }
   return merged;
 }
+export function groupBy<T, K>(list: T[], key: (x: T) => K): Map<K, T[]> {
+  const m = new Map<K, T[]>();
+  for (const x of list) { const k = key(x), g = m.get(k); if (g) g.push(x); else m.set(k, [x]); }
+  return m;
+}
 export interface Snippet { text: string; ranges: Range[] }
 export function snippet(text: string, q: string, size = 160): Snippet {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -105,9 +110,13 @@ export function terms(s: string): string[] {
   return out;
 }
 
+/** Toglie i segni di formattazione dentro una riga: `**forte**`, `[testo](indirizzo)`, `[[Nota]]`. */
+export const unmark = (s: string): string => (/[*_[`~]/.test(s) ? s.replace(/!\[\[[^\]]*\]\]/g, '').replace(/\[\[(?:[^[\]|]*\|)?([^[\]|]+)\]\]/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__)(?=\S)(.*?\S)\1/g, '$2').replace(/~~(?=\S)(.*?\S)~~/g, '$1').replace(/(^|[^\p{L}\p{N}*])\*(?=[^\s*])([^*]*[^\s*])\*(?![\p{L}\p{N}*])/gu, '$1$2').replace(/`([^`]+)`/g, '$1').trim() : s);
+
 /** Titolo leggibile ricavato dalla prima riga, quando l'utente non ne ha scelto uno. */
 export function firstLine(body: string, max = 90): string {
-  const line = body.split('\n').map((l) => l.replace(/^[#>\-*\s]+/, '').trim()).find(Boolean) ?? '';
+  const line = body.split('\n').map((l) => l.replace(/^[#>\-*\s]+/, '').replace(/^\[[ xX]\]\s+/, '').trim()).filter((l) => !/^(`{3,}|~{3,})/.test(l)).map(unmark).find(Boolean) ?? '';
   if (line.length <= max) return line;
   const cut = line.slice(0, max);
   const sp = cut.lastIndexOf(' ');

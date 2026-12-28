@@ -1,4 +1,5 @@
 import type { Archive, LinkType, NoteKind } from './archive.ts';
+import { plain } from './markdown.ts';
 
 /**
  * Mappa della rete. Ogni categoria è una linea che parte dal centro e cresce verso l'esterno:
@@ -69,13 +70,13 @@ export async function assignPositions(a: Archive): Promise<void> {
 
 export async function buildMetro(a: Archive, fmtMonth: (ms: number) => string = (ms) => new Date(ms).toISOString().slice(0, 7)): Promise<Metro> {
   await assignPositions(a);
-  const [rows, cats, tags, links, sugg] = await Promise.all([
+  const [rows, cats, tags, links, sugg, cited] = await Promise.all([
     a.db.query<{ id: string; title: string | null; body: string; kind: NoteKind; at: number; line: string; slot: number }>(
       `SELECT n.id, COALESCE(n.title, (SELECT value FROM derived d WHERE d.note_id = n.id AND d.kind IN ('title','page_title') AND d.deleted_at IS NULL ORDER BY d.kind DESC LIMIT 1)) AS title, substr(n.body, 1, 220) AS body, n.kind, n.created_at AS at, p.line, p.slot
        FROM notes n JOIN positions p ON p.note_id = n.id WHERE n.deleted_at IS NULL AND n.pending = 0 ORDER BY p.line, p.slot`),
     a.db.query<{ id: string; name: string; color: string; icon: string; position: number }>(`SELECT id, name, color, icon, position FROM categories WHERE deleted_at IS NULL ORDER BY position, created_at`),
     a.db.query<{ note_id: string; name: string }>(`SELECT note_id, name FROM tags WHERE deleted_at IS NULL`),
-    a.allLinks(), a.suggestedLinks(),
+    a.allLinks(), a.suggestedLinks(), a.mentions(),
   ]);
   const tagOf = new Map<string, string[]>();
   for (const x of tags) { const l = tagOf.get(x.note_id); if (l) l.push(x.name); else tagOf.set(x.note_id, [x.name]); }
@@ -95,7 +96,7 @@ export async function buildMetro(a: Archive, fmtMonth: (ms: number) => string = 
       const { stop, k } = slotToStop(r.slot);
       const s = stops[stop]!;
       const off = cap(stop) === 1 ? 0 : (Math.floor(k / 2) + 0.75) * GAP * (k % 2 ? -1 : 1);
-      const body = r.body.trim();
+      const body = plain(r.body).trim();
       const first = body.split('\n')[0]!.trim();
       const n: MetroNote = { id: r.id, title: r.title ?? first.slice(0, 90), excerpt: (r.title ? body : body.slice(first.length)).trim().replace(/\s+/g, ' ').slice(0, 120), kind: r.kind, line: c.id, stop, x: s.x + nx * off, y: s.y + ny * off, at: r.at, degree: 0 };
       s.count++; s.from = Math.min(s.from, r.at); s.to = Math.max(s.to, r.at);
@@ -110,6 +111,9 @@ export async function buildMetro(a: Archive, fmtMonth: (ms: number) => string = 
     lines.push({ id: c.id, index: c.index, name: c.name, color: c.color, icon: c.icon, pts, lead, stops, count: g.length });
   }
   const all: MetroLink[] = [];
+  // Un `[[collegamento]]` scritto nel testo vale come uno fatto a mano, se quello a mano non c'è già.
+  const tied = new Set(links.map((l) => [l.from_id, l.to_id].sort().join('|')));
+  for (const m of cited) { const k = [m.from_id, m.to_id].sort().join('|'); if (!tied.has(k)) { tied.add(k); links.push({ id: `m-${k}`, ...m, type: 'related' }); } }
   for (const l of links) if (byId.has(l.from_id) && byId.has(l.to_id)) { all.push({ id: l.id, a: l.from_id, b: l.to_id, type: l.type, suggested: false, reason: null, confidence: 1 }); byId.get(l.from_id)!.degree++; byId.get(l.to_id)!.degree++; }
   for (const s of sugg) { const to = (JSON.parse(s.payload) as { to: string; type?: LinkType }); if (byId.has(s.note_id) && byId.has(to.to)) all.push({ id: s.id, a: s.note_id, b: to.to, type: to.type ?? 'related', suggested: true, reason: s.reason, confidence: s.confidence }); }
   const xs = [-HUB, HUB, ...notes.map((n) => n.x)], ys = [-HUB, HUB, ...notes.map((n) => n.y)];

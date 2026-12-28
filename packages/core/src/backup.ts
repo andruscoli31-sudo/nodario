@@ -2,8 +2,8 @@ import { Inflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import type { Archive, Attachment, Derived, Note } from './archive.ts';
 import type { SqlValue, Stmt } from './driver.ts';
 import { SCHEMA_VERSION } from './schema.ts';
-import { ENTITIES, parseEvent, type ChangeEvent, type Entity } from './store.ts';
-import { firstLine, fold } from './text.ts';
+import { ENTITIES, OWNERLESS, parseEvent, type ChangeEvent, type Entity } from './store.ts';
+import { firstLine, fold, groupBy } from './text.ts';
 
 /** Formato descritto in docs/FORMATO-BACKUP.md. */
 export const BACKUP_VERSION = 1;
@@ -25,7 +25,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const PIECE = 1 << 20;
 const LIMIT = 3.9 * 2 ** 30;
 /** Impostazioni legate a questo telefono: non si copiano su un altro. */
-const LOCAL = /^(device_id|sync|backup|agent|ai_|inbox_done|draft|recent_searches)/;
+const LOCAL = /^(device_id|sync|backup|agent|ai_|inbox_done|draft|recent_searches|last_|draft_)/;
 const TABLES = [...ENTITIES, 'events', 'clocks', 'conflicts', 'jobs', 'positions', 'settings'] as const;
 type Table = (typeof TABLES)[number];
 
@@ -154,7 +154,11 @@ export async function writeBackup(a: Archive, files: FileStore, sink: Sink, o: {
 }
 
 // ---------- lettura
-interface Entry { name: string; offset: number; packed: number; size: number; method: number }
+export interface Entry { name: string; offset: number; packed: number; size: number; method: number; at: number | null }
+// I nomi con accenti fatti da Windows usano ancora la tabella del DOS.
+const DOS: Record<number, string> = { 0x81: 'ü', 0x82: 'é', 0x84: 'ä', 0x85: 'à', 0x87: 'ç', 0x88: 'ê', 0x8a: 'è', 0x8b: 'ï', 0x8c: 'î', 0x8d: 'ì', 0x8e: 'Ä', 0x90: 'É', 0x93: 'ô', 0x94: 'ö', 0x95: 'ò', 0x97: 'ù', 0x99: 'Ö', 0x9a: 'Ü', 0xa0: 'á', 0xa1: 'í', 0xa2: 'ó', 0xa3: 'ú', 0xa4: 'ñ', 0xe1: 'ß' };
+const entryName = (b: Uint8Array): string => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return Array.from(b, (x) => (x < 128 ? String.fromCharCode(x) : DOS[x] ?? '_')).join(''); } };
+const dosTime = (t: number, d: number): number | null => { const at = new Date(1980 + (d >> 9), ((d >> 5) & 15) - 1, d & 31, t >> 11, (t >> 5) & 63, (t & 31) * 2).getTime(); return d >> 9 && Number.isFinite(at) ? at : null; };
 /** Legge l'indice in fondo allo ZIP: così un allegato che è a sua volta uno ZIP non confonde la lettura. */
 export async function readZip(src: Source): Promise<Map<string, Entry>> {
   const tail = Math.min(src.size, 66_000);
@@ -169,8 +173,8 @@ export async function readZip(src: Source): Promise<Map<string, Entry>> {
   const out = new Map<string, Entry>();
   for (let p = 0; p + 46 <= len;) {
     if (d.getUint32(p, true) !== 0x02014b50) throw new BackupError('DAMAGED');
-    const nl = d.getUint16(p + 28, true), name = dec.decode(c.subarray(p + 46, p + 46 + nl));
-    out.set(name, { name, method: d.getUint16(p + 10, true), packed: d.getUint32(p + 20, true), size: d.getUint32(p + 24, true), offset: d.getUint32(p + 42, true) });
+    const nl = d.getUint16(p + 28, true), name = entryName(c.subarray(p + 46, p + 46 + nl));
+    out.set(name, { name, at: dosTime(d.getUint16(p + 12, true), d.getUint16(p + 14, true)), method: d.getUint16(p + 10, true), packed: d.getUint32(p + 20, true), size: d.getUint32(p + 24, true), offset: d.getUint32(p + 42, true) });
     p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
   }
   // Il conteggio nello ZIP è a 16 bit: con più di 65.535 file fa fede l'indice.
@@ -268,18 +272,19 @@ export async function prepareRestore(a: Archive, files: FileStore, source: Sourc
     const c = cols.get(t)!.join(',');
     return { sql: `INSERT ${or} INTO ${t}(${c}) SELECT ${c} FROM ${stage(t)} WHERE ${cond} ORDER BY rowid` };
   };
-  const wake: Stmt[] = [{ sql: `INSERT OR IGNORE INTO dirty(note_id) SELECT id FROM restore_notes WHERE id IN (SELECT id FROM notes)` }, { sql: `UPDATE jobs SET status = 'queued', next_at = 0 WHERE status IN ('running','waiting')` }];
+  const wake: Stmt[] = [{ sql: `INSERT OR IGNORE INTO dirty(note_id) SELECT id FROM restore_notes WHERE id IN (SELECT id FROM notes)` },
+    { sql: `INSERT OR IGNORE INTO dirty_questions(question_id) SELECT DISTINCT question_id FROM reviews` }, { sql: `UPDATE jobs SET status = 'queued', next_at = 0 WHERE status IN ('running','waiting')` }];
 
   const replace = () => a.store.exclusive(() => db.batch([
     ...TABLES.filter((t) => t !== 'settings').map((t) => ({ sql: `DELETE FROM ${t}` })),
-    { sql: `DELETE FROM fts` }, { sql: `DELETE FROM dirty` }, { sql: `DELETE FROM vectors` },
+    { sql: `DELETE FROM fts` }, { sql: `DELETE FROM dirty` }, ...['vectors', 'memory', 'dirty_questions', 'names', 'mentions'].map((t) => ({ sql: `DELETE FROM ${t}` })),
     ...TABLES.map((t) => move(t, '1', t === 'settings' ? 'OR REPLACE' : '')), ...wake, ...drop(),
   ]));
   const merge = async () => {
     // Ciò che qui non esiste si copia in blocco; ciò che esiste in entrambi passa dalle regole di unione.
     await a.store.exclusive(async () => {
       const gone = `(SELECT entity_id FROM events WHERE op = 'purge')`;
-      const isNew = (t: Entity) => { const own = t === 'notes' ? 'id' : t === 'links' ? 'from_id' : t === 'categories' ? null : 'note_id'; return `id NOT IN (SELECT id FROM ${t})${own ? ` AND ${own} NOT IN ${gone}` : ''}${t === 'links' ? ` AND to_id NOT IN ${gone}` : ''}`; };
+      const isNew = (t: Entity) => { const own = t === 'notes' ? 'id' : t === 'links' ? 'from_id' : OWNERLESS.includes(t) ? null : 'note_id'; return `id NOT IN (SELECT id FROM ${t})${own ? ` AND (${own} IS NULL OR ${own} NOT IN ${gone})` : ''}${t === 'links' ? ` AND to_id NOT IN ${gone}` : ''}`; };
       await db.batch([
         { sql: `DROP TABLE IF EXISTS restore_new` }, { sql: `CREATE TABLE restore_new(entity TEXT, id TEXT, PRIMARY KEY(entity, id)) WITHOUT ROWID` },
         ...ENTITIES.map((t) => ({ sql: `INSERT OR IGNORE INTO restore_new SELECT '${t}', id FROM ${stage(t)} WHERE ${isNew(t)}` })),
@@ -317,7 +322,7 @@ export async function prepareRestore(a: Archive, files: FileStore, source: Sourc
 // ---------- Markdown
 const safe = (s: string) => s.normalize('NFC').replace(/[\\/:*?"<>|#^[\]\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80).trim();
 const href = (s: string) => s.split('/').map(encodeURIComponent).join('/');
-export interface MarkdownWords { noCategory: string; files: string; links: string; extracted: string; untitled: string; type: (t: string) => string; kind: (k: string) => string }
+export interface MarkdownWords { noCategory: string; files: string; links: string; extracted: string; untitled: string; courses: string; questions: string; type: (t: string) => string; kind: (k: string) => string }
 export async function writeMarkdown(a: Archive, files: FileStore, sink: Sink, w: MarkdownWords, onProgress?: Progress): Promise<number> {
   const zip = new ZipOut(sink);
   const cats = new Map((await a.categories()).map((c) => [c.id, c.name]));
@@ -334,6 +339,14 @@ export async function writeMarkdown(a: Archive, files: FileStore, sink: Sink, w:
   const links = await a.allLinks();
   const near = new Map<string, { to: string; type: string }[]>();
   for (const l of links) for (const [x, y] of [[l.from_id, l.to_id], [l.to_id, l.from_id]] as const) { const n = near.get(x); if (n) n.push({ to: y, type: l.type }); else near.set(x, [{ to: y, type: l.type }]); }
+  const flat = (x: string) => x.replace(/\s*\n\s*/g, ' ').trim();
+  // Quelle scritte nel testo con `::` ci sono già.
+  const asked = groupBy(await a.db.query<{ note_id: string; prompt: string; answer: string }>(`SELECT note_id, prompt, answer FROM questions WHERE deleted_at IS NULL AND origin <> 'inline' ORDER BY created_at, id`), (q) => q.note_id);
+  for (const c of [...(await a.study.courses()), ...(await a.study.courses(true))]) {
+    let md = `# ${c.name}\n${c.goal ? `\n${c.goal}\n` : ''}`;
+    for (const x of await a.study.topics(c.id)) md += `\n## ${x.name}\n\n${(await a.study.topicNotes(x.id)).filter((n) => path.has(n.id)).map((n) => `- [${title.get(n.id)!.replace(/[[\]]/g, '')}](../${href(path.get(n.id)!)})\n`).join('')}`;
+    await zip.add(unique(w.courses, safe(c.name) || w.untitled, '.md'), one(md), c.updated_at);
+  }
   let done = 0;
   for (const h of heads) {
     const [n, att, der, tags] = await Promise.all([a.note(h.id), a.attachments(h.id), a.derived(h.id), a.noteTags(h.id)]) as [Note, Attachment[], Derived[], { name: string }[]];
@@ -353,6 +366,8 @@ export async function writeMarkdown(a: Archive, files: FileStore, sink: Sink, w:
     if (list.length) md += `\n## ${w.files}\n\n${list.join('\n\n')}\n`;
     const ln = near.get(h.id);
     if (ln) md += `\n## ${w.links}\n\n${ln.map((l) => `- ${w.type(l.type)}: [${title.get(l.to)!.replace(/[[\]]/g, '')}](../${href(path.get(l.to)!)})`).join('\n')}\n`;
+    const qs = asked.get(h.id);
+    if (qs) md += `\n## ${w.questions}\n\n${qs.map((q) => `- ${flat(q.prompt)} :: ${flat(q.answer)}`).join('\n')}\n`;
     const extra = der.filter((d) => !['title', 'page_title', 'page_image'].includes(d.kind));
     if (extra.length) md += `\n## ${w.extracted}\n\n${extra.map((d) => `### ${w.kind(d.kind)}\n\n${d.value}`).join('\n\n')}\n`;
     await zip.add(path.get(h.id)!, one(md), n.updated_at);

@@ -1,7 +1,8 @@
 import type { SqlDriver, SqlValue, Stmt } from './driver.ts';
 import { Clock, uuid } from './ids.ts';
 
-export type Entity = 'notes' | 'attachments' | 'derived' | 'categories' | 'tags' | 'links' | 'suggestions';
+export type Entity = 'notes' | 'attachments' | 'derived' | 'categories' | 'tags' | 'links' | 'suggestions'
+  | 'courses' | 'topics' | 'topic_notes' | 'questions' | 'reviews';
 export type Row = Record<string, SqlValue>;
 export interface Actor { kind: 'user' | 'agent' | 'ai' | 'system'; id: string; model?: string | null; source?: string | null }
 export const ME: Actor = { kind: 'user', id: 'me' };
@@ -15,12 +16,19 @@ export const FIELDS: Record<Entity, readonly string[]> = {
   tags: ['note_id', 'name'],
   links: ['from_id', 'to_id', 'type', 'from_anchor', 'to_anchor', 'remark'],
   suggestions: ['note_id', 'kind', 'dedupe', 'payload', 'reason', 'confidence', 'status'],
+  courses: ['name', 'goal', 'color', 'icon', 'category_id', 'position', 'archived', 'exam_at'],
+  topics: ['course_id', 'name', 'position'],
+  topic_notes: ['topic_id', 'note_id', 'position'],
+  questions: ['note_id', 'topic_id', 'kind', 'prompt', 'answer', 'extra', 'origin', 'block', 'anchor', 'stale', 'suspended'],
+  reviews: ['question_id', 'note_id', 'rating', 'answer', 'ms', 'mode'],
 };
 /** Campi per cui, in caso di modifiche contemporanee, si conservano e si mostrano entrambe le versioni. */
 const CONTENT: Partial<Record<Entity, readonly string[]>> = {
   notes: ['title', 'body'], derived: ['value'], categories: ['name'], links: ['remark'],
+  courses: ['name', 'goal'], topics: ['name'], questions: ['prompt', 'answer'],
 };
 const ORIGINAL = ['title', 'body', 'blocks', 'kind', 'source_url', 'source_key', 'source_app', 'private'];
+const STUDY: readonly Entity[] = ['courses', 'topics', 'topic_notes', 'questions', 'reviews'];
 const REINDEX: readonly Entity[] = ['notes', 'attachments', 'derived', 'tags'];
 export const ENTITIES = Object.keys(FIELDS) as Entity[];
 
@@ -35,8 +43,10 @@ export const parseEvent = (r: RawEvent): ChangeEvent => ({ ...r, patch: JSON.par
 export interface Change { entity: Entity; id?: string; patch: Row; create?: boolean; at?: number }
 export class ForbiddenError extends Error { constructor(m: string) { super(m); this.name = 'ForbiddenError'; } }
 
+/** Elementi che non appartengono a una nota. */
+export const OWNERLESS: readonly Entity[] = ['categories', 'courses', 'topics'];
 const noteOf = (e: Entity, id: string, row: Row): string | null =>
-  e === 'notes' ? id : e === 'links' ? (row.from_id as string) : e === 'categories' ? null : ((row.note_id as string) ?? null);
+  e === 'notes' ? id : e === 'links' ? (row.from_id as string) : OWNERLESS.includes(e) ? null : ((row.note_id as string) ?? null);
 
 const eventStmt = (e: ChangeEvent, synced: number): Stmt => ({
   sql: `INSERT INTO events(id,entity,entity_id,note_id,op,patch,before,base,hlc,at,actor_kind,actor_id,model,source,device,synced) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -92,6 +102,7 @@ export class Store {
       actor_kind: actor.kind, actor_id: actor.id, model: actor.model ?? null, source: actor.source ?? null, device: this.clock.device,
     };
     if (c.create) {
+      if (STUDY.includes(c.entity)) this.guard(c.entity, {}, [], actor);
       e.patch = Object.fromEntries(Object.entries(c.patch).filter(([, v]) => v !== undefined));
       e.note_id = noteOf(c.entity, c.id, c.patch);
       out.push(this.insert(e));
@@ -117,7 +128,9 @@ export class Store {
 
   /** Difesa di fondo: né l'AI né un agente possono toccare un originale o eliminare una nota. */
   private guard(entity: Entity, row: Row, fields: string[], actor: Actor): void {
-    if (actor.kind === 'user' || actor.kind === 'system' || entity !== 'notes') return;
+    if (actor.kind === 'user' || actor.kind === 'system') return;
+    if (STUDY.includes(entity)) throw new ForbiddenError('Un agente propone, non cambia corsi e domande');
+    if (entity !== 'notes') return;
     if (fields.includes('deleted_at')) throw new ForbiddenError('Un agente non può eliminare una nota');
     if (fields.some((f) => ORIGINAL.includes(f))) throw new ForbiddenError(`Un agente non può modificare l'originale (${String(row.id)})`);
   }
@@ -131,6 +144,8 @@ export class Store {
   }
   private markDirty(out: Stmt[], e: ChangeEvent): void {
     if (e.note_id && REINDEX.includes(e.entity)) out.push({ sql: `INSERT OR IGNORE INTO dirty(note_id) VALUES (?)`, params: [e.note_id] });
+    // La memoria di una domanda si ricalcola sempre dal registro dei ripassi.
+    if (e.entity === 'reviews') out.push({ sql: `INSERT OR IGNORE INTO dirty_questions(question_id) SELECT question_id FROM reviews WHERE id = ?`, params: [e.entity_id] });
   }
   private async clocks(entity: Entity, id: string): Promise<Record<string, string>> {
     const rows = await this.db.query<{ field: string; hlc: string }>(`SELECT field, hlc FROM clocks WHERE entity = ? AND entity_id = ?`, [entity, id]);
@@ -293,7 +308,8 @@ function purgeStmts(id: string): Stmt[] {
     { sql: `DELETE FROM events WHERE note_id = ?`, params: [id] },
     { sql: `DELETE FROM links WHERE from_id = ?1 OR to_id = ?1`, params: [id] },
     { sql: `DELETE FROM notes WHERE id = ?`, params: [id] },
+    ...['memory', 'dirty_questions'].map((t) => ({ sql: `DELETE FROM ${t} WHERE question_id IN (SELECT id FROM questions WHERE note_id = ?)`, params: [id] })),
   ];
-  for (const t of ['attachments', 'derived', 'tags', 'suggestions', 'conflicts', 'jobs', 'positions', 'vectors', 'dirty']) s.push({ sql: `DELETE FROM ${t} WHERE note_id = ?`, params: [id] });
+  for (const t of ['attachments', 'derived', 'tags', 'suggestions', 'topic_notes', 'questions', 'reviews', 'conflicts', 'jobs', 'positions', 'vectors', 'dirty', 'names', 'mentions']) s.push({ sql: `DELETE FROM ${t} WHERE note_id = ?`, params: [id] });
   return s;
 }
