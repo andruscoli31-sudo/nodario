@@ -1,5 +1,15 @@
 # Novità
 
+## 0.6.0
+- **Laboratorio**: un posto nuovo, in Corsi e dentro ogni corso, per provare quello che studi. Funziona sul telefono, senza rete e senza chiavi.
+- **Esegui il codice**: Python, JavaScript, SQL e pagine web. Quando il programma si ferma, l'app ti porta alla riga e ti spiega l'errore in parole semplici. NumPy si scarica una volta sola, se ti serve.
+- **Prova il codice delle note**: ogni blocco di codice ha il tasto «Prova». La nota non cambia.
+- **Domande di codice**: scrivi la soluzione, l'app la esegue e ti dice quali prove supera. Entrano nel ripasso e negli esami; il voto resta tuo.
+- **Sette simulatori**: ordinamento, ricerca binaria, percorso più breve, numeri in base 2, discesa del gradiente, un neurone, temperatura di un modello. Prima prevedi, poi guardi.
+- **Strumenti su misura**: descrivi che cosa ti serve, copi il prompt, incolli la risposta e hai un piccolo strumento tuo. Puoi chiedere modifiche.
+- **Progetti pratici**: un obiettivo diviso in passi, scritto da te o proposto da un'AI. Il prossimo passo ti aspetta in Oggi.
+- Codice e strumenti girano chiusi in un riquadro: non vedono le tue note e non vanno in rete.
+
 ## 0.5.0
 - **Che cosa manca**: ogni corso ti dice quali argomenti sono vuoti, quali note non hanno domande, quali parti sono rimaste scoperte. Prima ciò che blocca lo studio. Quello che non ti interessa si ignora.
 - **Colma con l'AI che vuoi**: scegli la lacuna, copi il prompt già pronto, lo incolli in Claude, ChatGPT o Gemini e riporti la risposta in Nodario. Non serve nessuna chiave e non si paga niente.

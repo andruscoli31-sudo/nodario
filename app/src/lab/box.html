@@ -1,0 +1,18 @@
+<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob: data:"><script>
+// Il riquadro del codice: non vede l'app, non ha rete e non ha archivio. Fa solo da tramite con un operaio per linguaggio, che si può fermare in qualunque momento.
+const jobs = {};
+addEventListener('message', (e) => {
+  if (e.source !== parent) return;
+  const { do: what, lang, turn, src, msg, move } = e.data;
+  if (what === 'stop') { jobs[lang]?.terminate(); delete jobs[lang]; return; }
+  if (what === 'start') {
+    jobs[lang]?.terminate();
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = (jobs[lang] = new Worker(url));
+    w.onmessage = (m) => parent.postMessage({ lang, turn, msg: m.data }, '*');
+    w.onerror = (x) => { x.preventDefault(); parent.postMessage({ lang, turn, msg: { broken: x.message || 'worker' } }, '*'); };
+    return;
+  }
+  jobs[lang]?.postMessage(msg, move ?? []);
+});
+parent.postMessage({ ready: true }, '*');
+</script>

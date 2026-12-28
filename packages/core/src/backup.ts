@@ -2,6 +2,7 @@ import { Inflate, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import type { Archive, Attachment, Derived, Note } from './archive.ts';
 import type { SqlDriver, SqlValue, Stmt } from './driver.ts';
 import { SCHEMA_VERSION, schemaVersion } from './schema.ts';
+import { labs, stepCode, steps, type Lab } from './labs.ts';
 import { ENTITIES, OWNERLESS, parseEvent, type ChangeEvent, type Entity } from './store.ts';
 import { firstLine, fold, groupBy } from './text.ts';
 
@@ -341,7 +342,7 @@ export async function prepareRestore(a: Archive, files: FileStore, source: Sourc
 // ---------- Markdown
 const safe = (s: string) => s.normalize('NFC').replace(/[\\/:*?"<>|#^[\]\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80).trim();
 const href = (s: string) => s.split('/').map(encodeURIComponent).join('/');
-export interface MarkdownWords { noCategory: string; files: string; links: string; extracted: string; untitled: string; courses: string; questions: string; type: (t: string) => string; kind: (k: string) => string }
+export interface MarkdownWords { noCategory: string; files: string; links: string; extracted: string; untitled: string; courses: string; questions: string; lab: string; type: (t: string) => string; kind: (k: string) => string }
 export async function writeMarkdown(a: Archive, files: FileStore, sink: Sink, w: MarkdownWords, onProgress?: Progress): Promise<number> {
   const zip = new ZipOut(sink);
   const cats = new Map((await a.categories()).map((c) => [c.id, c.name]));
@@ -365,6 +366,15 @@ export async function writeMarkdown(a: Archive, files: FileStore, sink: Sink, w:
     let md = `# ${c.name}\n${c.goal ? `\n${c.goal}\n` : ''}`;
     for (const x of await a.study.topics(c.id)) md += `\n## ${x.name}\n\n${(await a.study.topicNotes(x.id)).filter((n) => path.has(n.id)).map((n) => `- [${title.get(n.id)!.replace(/[[\]]/g, '')}](../${href(path.get(n.id)!)})\n`).join('')}`;
     await zip.add(unique(w.courses, safe(c.name) || w.untitled, '.md'), one(md), c.updated_at);
+  }
+  const EXT = { python: '.py', javascript: '.js', sql: '.sql', html: '.html' }, code = (x: Lab, dir: string) => zip.add(unique(dir, safe(x.title) || w.untitled, EXT[x.lang ?? 'html']), one(`${x.body}\n`), x.updated_at);
+  for (const x of await labs(a)) {
+    if (x.kind !== 'project') { if (x.body.trim()) await code(x, w.lab); continue; }
+    const l = await steps(a, x.id), own = await stepCode(a, l.map((s) => s.id));
+    let md = `# ${x.title}\n${x.body ? `\n${x.body}\n` : ''}\n`;
+    for (const s of l) md += `- [${s.done_at ? 'x' : ' '}] ${flat(s.text)}\n${s.detail ? `  ${flat(s.detail)}\n` : ''}${s.note ? `\n${s.note.split('\n').map((y) => `  ${y}`).join('\n')}\n\n` : ''}`;
+    await zip.add(unique(w.lab, safe(x.title) || w.untitled, '.md'), one(md), x.updated_at);
+    for (const y of own.values()) await code(y, w.lab);
   }
   let done = 0;
   for (const h of heads) {

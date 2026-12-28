@@ -3,13 +3,15 @@ import { blank, examQuestions, examResult, gradesOf, kindOf, mark, openAnswers, 
 import { useEffect, useRef, useState } from 'react';
 import { app, close, open, say, stack, useBack, useLive } from '../app';
 import { ago, t } from '../i18n';
+import { judge } from '../lab/judge';
+import { stop } from '../lab/run';
 import { spot, useHeader } from '../study';
 import { Button, cx, IconButton, lineStyle, Sheet, Top } from '../ui';
 import { Answer, Given, Text } from './Answer';
 
 type Score = 0 | 0.5 | 1;
 /** Un esame in corso. Sta nell'archivio a ogni risposta: se l'app si chiude, si riprende da dove si era. */
-export interface ExamDraft { id: string; course: string; name: string; ids: string[]; at: number; ends: number | null; pos: number; replies: Record<string, Reply>; ms: Record<string, number>; grading?: boolean; scores: Record<string, Score> }
+export interface ExamDraft { id: string; course: string; name: string; ids: string[]; at: number; ends: number | null; pos: number; replies: Record<string, Reply>; ms: Record<string, number>; grading?: boolean; /** Codice che non si è potuto eseguire: lo giudica la persona. */ byHand?: string[]; scores: Record<string, Score> }
 export const examDraft = (): Promise<ExamDraft | null> => app.a.setting<ExamDraft | null>('exam_draft', null);
 let writing: Promise<unknown> = Promise.resolve();
 const keep = (d: ExamDraft | null) => (writing = writing.catch(() => undefined).then(() => app.a.setSetting('exam_draft', d)));
@@ -50,21 +52,29 @@ function Timer({ ends, onEnd }: { ends: number; onEnd: () => void }) {
   return <span className={cx('timer', left < 60_000 && 'last')} role="timer"><TimerIcon size={20} weight="bold" aria-hidden />{clock(left)}<span className="sr" aria-live="polite">{m === 5 || m === 1 ? t('exam.left', { n: m }) : ''}</span></span>;
 }
 
+/** Risposte di codice non ancora eseguite. */
+const codes = (qs: Asked[], d: ExamDraft) => qs.filter((x) => kindOf(x) === 'code' && typeof d.replies[x.id] === 'string' && !blank(d.replies[x.id]) && d.scores[x.id] === undefined && !d.byHand?.includes(x.id));
+
 export function Exam() {
   const [d, setD] = useState<ExamDraft | null>(null), [qs, setQs] = useState<Asked[] | null>(null), [ask, setAsk] = useState<'end' | 'leave' | null>(null);
-  const since = useRef(Date.now()), busy = useRef(false);
+  const since = useRef(Date.now()), busy = useRef(false), alive = useRef(true), cur = useRef<ExamDraft | null>(null), resumed = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; stop(); }; }, []);
+  useEffect(() => { if (d?.grading && qs && !resumed.current && codes(qs, d).length) { resumed.current = true; void resume.current(); } }, [!!qs]);
+  const resume = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => { void (async () => { await writing; const x = await examDraft(); if (!x) { close(); return; } const l = await app.a.study.session(x.ids.length, { ids: x.ids }); if (!l.length) { await keep(null); app.a.store.notify(); close(); say(t('exam.gone')); return; } setQs(l); setD({ ...x, pos: Math.min(x.pos, l.length - 1) }); since.current = Date.now(); })(); }, []);
   const color = qs?.[0]?.color;
   useHeader(color);
   useBack(!!d && !ask, () => setAsk('leave'));
   if (!d || !qs) return <main className="screen over session" style={lineStyle(color)} />;
-  const q = qs[d.pos]!, set = (p: Partial<ExamDraft>) => { const x = { ...d, ...p }; setD(x); void keep(x); return x; };
+  // L'ultima bozza sta in `cur`: mentre il codice si esegue la persona può già giudicare le altre risposte.
+  cur.current ??= d;
+  const q = qs[d.pos]!, set = (p: Partial<ExamDraft>) => { const x = { ...cur.current!, ...p }; cur.current = x; setD(x); void keep(x); return x; };
   const spent = () => { const x = Math.min(Date.now() - since.current, 600_000); since.current = Date.now(); return { ...d.ms, [q.id]: (d.ms[q.id] ?? 0) + x }; };
   const go = (pos: number) => set({ pos, ms: d.grading ? d.ms : spent() });
   const reply = (r: Reply | null) => { const x = { ...d.replies }; if (r === null) delete x[q.id]; else x[q.id] = r; set({ replies: x }); };
   const done = qs.filter((x) => !blank(d.replies[x.id])).length;
   /** Le risposte che l'app non sa giudicare: aperte e scritte. Una alla volta, accanto alla soluzione. */
-  const mine = qs.filter((x) => kindOf(x) === 'open' && !blank(d.replies[x.id])), next = mine.find((x) => d.scores[x.id] === undefined);
+  const mine = qs.filter((x) => (kindOf(x) === 'open' || d.byHand?.includes(x.id)) && !blank(d.replies[x.id])), next = mine.find((x) => d.scores[x.id] === undefined);
   const finish = async (x: ExamDraft) => {
     if (busy.current) return;
     busy.current = true;
@@ -74,16 +84,27 @@ export function Exam() {
       stack.set([...stack.value.slice(0, -1), { name: 'result', id: x.id }]);
     } catch (e) { console.warn('esame', (e as Error).message); say(t('saveError')); } finally { busy.current = false; }
   };
-  const hand = () => { if (d.grading) return; setAsk(null); (document.activeElement as HTMLElement | null)?.blur(); const x = set({ grading: true, ms: spent() }); if (!mine.length) void finish(x); };
-  const score = (s: Score) => { app.p.haptic('light'); const x = set({ scores: { ...d.scores, [next!.id]: s } }); if (mine.every((y) => x.scores[y.id] !== undefined)) void finish(x); };
+  /** Consegnato l'esame, le domande di codice si eseguono una per una con le loro prove. */
+  const check = async () => {
+    for (let y = codes(qs, cur.current!)[0]; y; y = codes(qs, cur.current!)[0]) {
+      const v = await judge(y, cur.current!.replies[y.id] as string).catch(() => null), x = cur.current!;
+      if (!alive.current) return;
+      set(v && !v.broken ? { scores: { ...x.scores, [y.id]: v.score } } : { byHand: [...(x.byHand ?? []), y.id] });
+    }
+    after(cur.current!);
+  };
+  const hand = () => { if (d.grading) return; setAsk(null); (document.activeElement as HTMLElement | null)?.blur(); set({ grading: true, ms: spent() }); void check(); };
+  const after = (x: ExamDraft) => { if (!codes(qs, x).length && qs.every((y) => blank(x.replies[y.id]) || x.scores[y.id] !== undefined || (kindOf(y) !== 'open' && !x.byHand?.includes(y.id)))) void finish(x); };
+  const score = (s: Score) => { app.p.haptic('light'); const x = set({ scores: { ...cur.current!.scores, [next!.id]: s } }); after(x); };
   const leave = ask === 'leave' && <Sheet title={t('exam.leave')} onClose={() => setAsk(null)}><p className="p">{t(d.ends && !d.grading ? 'exam.leaveTimed' : 'exam.leaveText')}</p><Button kind="primary" className="wide" onClick={() => { setAsk(null); if (!d.grading) void keep({ ...d, ms: spent() }); app.a.store.notify(); close(); }}>{t('exam.later')}</Button><Button kind="ghost" className="wide danger" onClick={() => { void keep(null).then(() => app.a.store.notify()); close(); say(t('exam.dropped'), t('undo'), () => { void keep(d).then(() => app.a.store.notify()); }); }}>{t('exam.drop')}</Button></Sheet>;
+  resume.current = check;
   if (d.grading) return (
     <main className="screen over session open" style={lineStyle(color)}>
       <header className="top"><IconButton icon={XIcon} label={t('close')} onClick={() => setAsk('leave')} /><h1>{t('exam.grade')}</h1><span className="ib" aria-hidden /></header>
       {next ? <><div className="ask-side"><small>{t('of', { n: mine.length - mine.filter((x) => d.scores[x.id] === undefined).length + 1, m: mine.length })}</small><div className="prompt md"><Text q={next} src={next.prompt} /></div></div>
-        <div className="solution" key={next.id} tabIndex={-1} role="region" aria-label={t('session.solution')}><Given reply={d.replies[next.id] ?? null} /><div className="md body"><Text q={next} src={next.answer} />{readExtra(next.extra).note && <div className="why"><Text q={next} src={readExtra(next.extra).note!} /></div>}</div></div>
+        <div className="solution" key={next.id} tabIndex={-1} role="region" aria-label={t('session.solution')}><Given reply={d.replies[next.id] ?? null} code={kindOf(next) === 'code'} /><div className="md body"><Text q={next} src={next.answer} />{readExtra(next.extra).note && <div className="why"><Text q={next} src={readExtra(next.extra).note!} /></div>}</div></div>
         <div className="votes three" role="group" aria-label={t('exam.gradeHow')}>{([[0, 'v1'], [0.5, 'v2'], [1, 'v3']] as const).map(([s, c]) => <button key={s} type="button" className={c} onClick={() => score(s)}><b>{t(`score.${s}`)}</b></button>)}</div></>
-        : <div className="ask-side"><Button className="show" onClick={() => void finish(d)}>{t('exam.see')}</Button></div>}
+        : codes(qs, d).length ? <div className="ask-side" role="status"><div className="prompt">{t('code.judging')}</div><p>{t('exam.codes', { n: codes(qs, d).length })}</p></div> : <div className="ask-side"><Button className="show" onClick={() => void finish(d)}>{t('exam.see')}</Button></div>}
       {leave}
     </main>);
   const last = d.pos === qs.length - 1;
@@ -124,7 +145,7 @@ export function ExamResult({ id }: { id: string }) {
         {r.topics.length > 1 && <><h2 className="sec-h">{t('exam.byTopic')}</h2><ul className="meters">{r.topics.map((x) => <li key={x.id}><span>{x.name}<b>{percent(x.score)}</b></span><i aria-hidden><u style={{ width: percent(x.score) }} /></i></li>)}</ul></>}
         <h2 className="sec-h">{wrong.length || r.score < 1 ? t('exam.wrong') : t('exam.perfect')}</h2>
         {[...wrong, ...graded].map(({ q, score, answer, review }) => <article key={q.id} className="card"><small>{q.topic}</small><h2>{plain(q.prompt)}</h2>
-          <dl><dt>{t('session.wrote')}</dt><dd>{answer ? plain(answer) : t('exam.blank')}{score === 0.5 && ` (${t('score.0.5').toLowerCase()})`}</dd><dt>{t('session.solution')}</dt></dl><div className="md"><Text q={q} src={q.answer} /></div>{mine?.notes.has(review) && <GradeNote g={mine.notes.get(review)!} />}
+          <dl><dt>{t('session.wrote')}</dt><dd>{answer ? kindOf(q) === 'code' ? <pre className="mine" tabIndex={0}>{answer}</pre> : plain(answer) : t('exam.blank')}{score === 0.5 && ` (${t('score.0.5').toLowerCase()})`}</dd><dt>{t('session.solution')}</dt></dl><div className="md"><Text q={q} src={q.answer} /></div>{mine?.notes.has(review) && <GradeNote g={mine.notes.get(review)!} />}
           <Button kind="ghost" icon={CaretRightIcon} onClick={() => open({ name: 'note', id: q.note_id, at: spot(q) })}>{t('q.toNote')}</Button></article>)}
         <p className="p">{t('exam.after')}</p>
       </div></div></main>

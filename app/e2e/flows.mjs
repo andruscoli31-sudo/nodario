@@ -104,6 +104,7 @@ extra?.register({ test, save, db, assert, BASE });
 (await import('./flows-studio.mjs')).register({ test, save, db, assert, BASE });
 (await import('./flows-fase2.mjs')).register({ test, save, db, assert, BASE });
 (await import('./flows-fase3.mjs')).register({ test, db, assert });
+(await import('./flows-fase4.mjs')).register({ test, db, assert });
 
 const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 let bad = 0;
@@ -116,7 +117,7 @@ await Promise.all(Array.from({ length: 3 }, async () => {
     await c.route((u) => u.hostname !== new URL(BASE).hostname && u.protocol.startsWith('http'), (r) => r.abort('internetdisconnected'));
     const p = await c.newPage(); p.setDefaultTimeout(7000);
     p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errors.push(m.text()); });
-    try { await p.goto(BASE); await p.waitForSelector('.plus'); await fn({ p, c, b }); assert.deepEqual(errors, []); console.log('✓', name); } catch (e) { bad++; console.log('✗', name, '\n  ', String(e.message).split('\n').slice(0, 6).join('\n   ')); await p.screenshot({ path: join(tmpdir(), `ko-${name.slice(0, 20).replace(/\W/g, '-')}.png`) }).catch(() => {}); }
+    try { await p.goto(BASE); await p.waitForSelector('.plus'); await fn({ p, c, b, errors }); assert.deepEqual(errors, []); console.log('✓', name); } catch (e) { bad++; console.log('✗', name, '\n  ', String(e.message).split('\n').slice(0, 6).join('\n   ')); await p.screenshot({ path: join(tmpdir(), `ko-${name.slice(0, 20).replace(/\W/g, '-')}.png`) }).catch(() => {}); }
     await c.close();
   }
 }));

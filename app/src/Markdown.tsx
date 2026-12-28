@@ -1,9 +1,10 @@
-import { CheckIcon, CopyIcon, ImageIcon } from '@phosphor-icons/react';
-import { parseMarkdown, sourceMap, type Attachment, type Range } from '@nodario/core';
+import { CheckIcon, CopyIcon, ImageIcon, PlayIcon } from '@phosphor-icons/react';
+import { langOf, parseMarkdown, sourceMap, type CodeLang, type Attachment, type Range } from '@nodario/core';
 import type { PhrasingContent, RootContent, TableCell } from 'mdast';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { app, say } from './app';
 import { t } from './i18n';
+import { paint, type Hast } from './paint';
 import { cx } from './ui';
 
 interface Ctx {
@@ -13,6 +14,8 @@ interface Ctx {
   files: Attachment[];
   onNote?: (id: string | null, title: string) => void;
   onCheck?: (at: number) => void;
+  /** Apre il codice nel laboratorio: la nota resta com'è. */
+  onTry?: (lang: CodeLang, code: string) => void;
 }
 /** Per i tratti in cui il testo mostrato non coincide con quello scritto: dove sta ogni carattere nell'originale. */
 const MAPS = new WeakMap<Element, number[]>();
@@ -59,9 +62,6 @@ const Picture = ({ c, path, alt }: { c: Ctx; path: string; alt: string }) => {
   return <button type="button" className="chip text" disabled={!web} onClick={() => setOn(true)}><ImageIcon weight="bold" aria-hidden />{web ? t('md.loadImage') : alt || base(path)}</button>;
 };
 
-type Hast = { type: string; value?: string; children?: Hast[]; properties?: { className?: string[] } };
-let painter: Promise<ReturnType<typeof import('lowlight').createLowlight>> | null = null;
-const paint = () => (painter ??= import('lowlight').then((m) => m.createLowlight(m.common)));
 function Code({ c, value, lang, start, end, k }: { c: Ctx; value: string; lang: string; start: number; end: number; k: string }) {
   const [tree, setTree] = useState<Hast | null>(null), [ok, setOk] = useState(false);
   useEffect(() => {
@@ -78,7 +78,8 @@ function Code({ c, value, lang, start, end, k }: { c: Ctx; value: string; lang: 
     return n.type === 'element' ? <span key={key} className={n.properties?.className?.join(' ')}>{inner}</span> : inner;
   };
   const copy = () => { void navigator.clipboard.writeText(value).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); }, () => say(t('copy.fail'))); };
-  return <figure className="code"><figcaption><span>{lang || t('md.code')}</span><button type="button" aria-label={t('md.copy')} onClick={copy}>{ok ? <CheckIcon size={20} weight="bold" /> : <CopyIcon size={20} weight="bold" />}</button></figcaption><pre tabIndex={0}><code>{tree ? walk(tree, k) : leaf(c, value, start, end, k, 0, value.length, map)}</code></pre></figure>;
+  const runs: CodeLang | undefined = lang === 'html' ? 'html' : langOf(lang);
+  return <figure className="code"><figcaption><span>{lang || t('md.code')}</span>{runs && c.onTry && <button type="button" className="try" onClick={() => c.onTry!(runs, value)}><PlayIcon size={16} weight="fill" aria-hidden />{t('lab.try')}</button>}<button type="button" aria-label={t('md.copy')} onClick={copy}>{ok ? <CheckIcon size={20} weight="bold" /> : <CopyIcon size={20} weight="bold" />}</button></figcaption><pre tabIndex={0}><code>{tree ? walk(tree, k) : leaf(c, value, start, end, k, 0, value.length, map)}</code></pre></figure>;
 }
 
 type Node = RootContent | PhrasingContent;
@@ -129,9 +130,9 @@ export function leadOf(body: string): number {
   return n && (n.type === 'paragraph' || n.type === 'heading') && !/^\s*\|/.test(first) ? first.length : 0;
 }
 const NAMES = new Map<string, string>(), NONE: never[] = [];
-export function Markdown({ src, marks = NONE, names = NAMES, files = NONE, lead = 0, onNote, onCheck }: { src: string; marks?: Range[]; names?: Map<string, string>; files?: Attachment[]; lead?: number; onNote?: Ctx['onNote']; onCheck?: Ctx['onCheck'] }) {
+export function Markdown({ src, marks = NONE, names = NAMES, files = NONE, lead = 0, onNote, onCheck, onTry }: { src: string; marks?: Range[]; names?: Map<string, string>; files?: Attachment[]; lead?: number; onNote?: Ctx['onNote']; onCheck?: Ctx['onCheck']; onTry?: Ctx['onTry'] }) {
   const [head, tree] = useMemo(() => [lead ? parseMarkdown(src.slice(0, lead)).children[0] : undefined, parseMarkdown(lead ? ' '.repeat(lead) + src.slice(lead) : src)], [src, lead]);
-  const c: Ctx = { src, marks, names, files, onNote, onCheck };
+  const c: Ctx = { src, marks, names, files, onNote, onCheck, onTry };
   return <>{head && 'children' in head && <h1 className="lead">{many(c, head.children as PhrasingContent[], 'l')}</h1>}{many(c, tree.children, 'b')}</>;
 }
 /** Il tratto selezionato, in posizioni del testo originale. */

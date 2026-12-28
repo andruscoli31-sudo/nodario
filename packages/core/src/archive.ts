@@ -236,6 +236,9 @@ export class Archive {
   restore(ids: string[]) { return this.store.mutate(ids.map((id) => ({ entity: 'notes', id, patch: { deleted_at: null } }))); }
   async emptyTrash(olderThanDays = 0): Promise<number> {
     const rows = await this.db.query<{ id: string }>(`SELECT id FROM notes WHERE deleted_at IS NOT NULL AND deleted_at <= ?`, [this.now() - olderThanDays * 86_400_000]);
+    // Il codice nato da una nota privata resta privato anche quando la nota non c'è più a dirlo.
+    const labs = await this.db.query<{ id: string; extra: string | null }>(`SELECT l.id, l.extra FROM labs l JOIN notes n ON n.id = l.from_note LEFT JOIN categories c ON c.id = n.category_id WHERE n.id IN (SELECT value FROM json_each(?)) AND (n.private = 1 OR coalesce(c.private, 0) = 1)`, [JSON.stringify(rows.map((r) => r.id))]);
+    if (labs.length) await this.store.mutate(labs.map((l) => ({ entity: 'labs' as const, id: l.id, patch: { extra: JSON.stringify({ ...(JSON.parse(l.extra ?? '{}') as object), hidden: 1 }) } })), SYSTEM);
     for (const r of rows) await this.store.purge(r.id, SYSTEM);
     return rows.length;
   }

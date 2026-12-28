@@ -2,10 +2,17 @@ import { fold } from './text.ts';
 
 /**
  * Aperta: la giudica chi risponde. Le altre le controlla l'app: risposta breve esatta, spazi da riempire, scelta, passi in ordine.
+ * Codice: lo giudicano le sue prove, eseguite nel riquadro isolato.
  * `prompt` e `answer` restano sempre testo leggibile da solo; ciò che serve al tipo sta in `extra`.
  */
-export type Kind = 'open' | 'short' | 'cloze' | 'choice' | 'order';
-export const KINDS: Kind[] = ['open', 'short', 'cloze', 'choice', 'order'];
+export type Kind = 'open' | 'short' | 'cloze' | 'choice' | 'order' | 'code';
+export const KINDS: Kind[] = ['open', 'short', 'cloze', 'choice', 'order', 'code'];
+/** Linguaggi che l'app sa eseguire in una domanda. Le pagine HTML si provano, ma non si interrogano. */
+export type Lang = 'python' | 'javascript' | 'sql';
+export const LANGS: Lang[] = ['python', 'javascript', 'sql'];
+export const langOf = (s: unknown): Lang | undefined => { const x = typeof s === 'string' ? s.trim().toLowerCase() : ''; return /^(python3?|py|pyodide)$/.test(x) ? 'python' : /^(javascript|js|node|ecmascript|mjs)$/.test(x) ? 'javascript' : /^(sql|sqlite3?)$/.test(x) ? 'sql' : undefined; };
+/** Una prova: che cosa si chiama e che cosa deve dare, scritti nel linguaggio della domanda. */
+export interface Test { run: string; want: string }
 export interface Extra {
   /** Spiegazione facoltativa, mostrata con la soluzione. */
   note?: string;
@@ -17,6 +24,8 @@ export interface Extra {
   wrong?: string[];
   /** Ordine: i passi nell'ordine giusto. */
   steps?: string[];
+  /** Codice: linguaggio, da dove si parte, ciò che si prepara prima, prove. Senza prove si confronta ciò che esce con la soluzione. */
+  lang?: Lang; start?: string; setup?: string; tests?: Test[];
 }
 export interface Draft { kind: Kind; prompt: string; answer: string; extra?: Extra }
 export type Reply = string | string[];
@@ -26,12 +35,21 @@ export interface Marked { score: 0 | 0.5 | 1; parts?: (0 | 0.5 | 1)[] }
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
 const list = (v: unknown): string[] | undefined => { const l = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : []; return l.length ? l : undefined; };
 const strs = (v: unknown): string[] | undefined => { const l = list(v); return l && [...new Set(l)]; };
+const tests = (v: unknown): Test[] | undefined => { const l = (Array.isArray(v) ? v : []).flatMap((x: Record<string, unknown> | null): Test[] => (x && str(x.run) && str(x.want) ? [{ run: String(x.run).trim(), want: String(x.want).trim() }] : [])).slice(0, 20); return l.length ? l : undefined; };
+/** Le prove come si scrivono a mano, una per riga: `somma(2, 3) → 5`. */
+export const parseTests = (s: string): Test[] => s.split('\n').flatMap((l) => { const m = /^(.+)\s+(?:→|->|⇒)\s+(.+)$/.exec(l.trim()) ?? /^(.+?)\s*(?:→|->|⇒)\s*(.+)$/.exec(l.trim()); return m ? [{ run: m[1]!.trim(), want: m[2]!.trim() }] : []; });
+export const showTests = (l: Test[] | undefined): string => (l ?? []).map((x) => `${x.run} → ${x.want}`.replace(/\s*\n\s*/g, ' ')).join('\n');
+const FENCED = /^\s*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?\1\s*$/;
+/** La soluzione di una domanda di codice, senza la cornice che la fa leggere bene come testo. */
+export const unfence = (s: string): string => FENCED.exec(s)?.[2] ?? s;
+export const fence = (lang: string, code: string): string => { const mark = '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map((m) => m[0].length + 1))); return `${mark}${lang}\n${code}\n${mark}`; };
+const clean = (s: string) => s.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+|\s+$/g, '');
 /** Può arrivare da un file o da un altro telefono: si tiene solo ciò che si riconosce. */
 export function readExtra(raw: string | null | undefined): Extra {
   let x: Record<string, unknown>;
   try { x = JSON.parse(raw ?? '{}') as never; } catch { return {}; }
   if (!x || typeof x !== 'object') return {};
-  const out: Extra = { note: str(x.note), accept: strs(x.accept), text: str(x.text), wrong: strs(x.wrong), steps: list(x.steps) };
+  const out: Extra = { note: str(x.note), accept: strs(x.accept), text: str(x.text), wrong: strs(x.wrong), steps: list(x.steps), lang: langOf(x.lang), start: str(x.start), setup: str(x.setup), tests: tests(x.tests) };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Extra;
 }
 const GAP = /\{\{((?:(?!\{\{)[\s\S])+?)\}\}(?!\})/g;
@@ -48,6 +66,7 @@ export function compose(d: Draft): { kind: Kind; prompt: string; answer: string;
   else if (d.kind === 'order') { const steps = list(e.steps); if (!steps || steps.length < 2) return null; keep.steps = steps; answer = numbered(steps); }
   else if (d.kind === 'choice') { const wrong = strs(e.wrong)?.filter((w) => w !== answer); if (!wrong?.length) return null; keep.wrong = wrong; }
   else if (d.kind === 'short') { const accept = strs(e.accept)?.filter((w) => w !== answer); if (accept?.length) keep.accept = accept; }
+  else if (d.kind === 'code') { const code = clean(unfence(d.answer)), t = tests(e.tests); if (!e.lang || !code.trim()) return null; keep.lang = e.lang; answer = fence(e.lang, code); if (str(e.start)) keep.start = e.start!.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+|\n+$/g, ''); if (str(e.setup)) keep.setup = clean(e.setup!); if (t && e.lang !== 'sql') keep.tests = t; }
   if (!prompt || !answer) return null;
   return { kind: d.kind, prompt, answer, extra: Object.keys(keep).length ? JSON.stringify(keep) : null };
 }
@@ -58,7 +77,7 @@ type Q = { kind: string; prompt?: string; answer: string; extra: string | null }
  */
 export function kindOf(q: Q): Kind {
   const e = readExtra(q.extra);
-  return (q.kind === 'cloze' && e.text && gapsOf(e.text).length && filled(e.text) === q.answer && (q.prompt === undefined || gapped(e.text) === q.prompt)) || (q.kind === 'choice' && e.wrong) || (q.kind === 'order' && (e.steps?.length ?? 0) > 1 && numbered(e.steps!) === q.answer) || q.kind === 'short' ? (q.kind as Kind) : 'open';
+  return (q.kind === 'cloze' && e.text && gapsOf(e.text).length && filled(e.text) === q.answer && (q.prompt === undefined || gapped(e.text) === q.prompt)) || (q.kind === 'choice' && e.wrong) || (q.kind === 'order' && (e.steps?.length ?? 0) > 1 && numbered(e.steps!) === q.answer) || (q.kind === 'code' && e.lang && FENCED.test(q.answer)) || q.kind === 'short' ? (q.kind as Kind) : 'open';
 }
 
 /** Mescola sempre allo stesso modo a parità di seme, così ridisegnando la schermata nulla si sposta. */
@@ -99,10 +118,10 @@ export function compare(given: string, right: string[]): 0 | 0.5 | 1 {
   return all.includes(g) ? 1 : all.some((r) => close(g, r)) ? 0.5 : 0;
 }
 export const blank = (r: Reply | null | undefined): boolean => !r || (typeof r === 'string' ? !r.trim() : r.every((x) => !x.trim()));
-/** Controlla una risposta. `null` se è vuota o se la domanda è aperta: lì giudica la persona. */
+/** Controlla una risposta. `null` se è vuota, se la domanda è aperta (giudica la persona) o di codice (giudicano le prove). */
 export function mark(q: Q, reply: Reply | null | undefined): Marked | null {
   const k = kindOf(q), e = readExtra(q.extra);
-  if (k === 'open' || blank(reply)) return null;
+  if (k === 'open' || k === 'code' || blank(reply)) return null;
   const list = Array.isArray(reply) ? reply : [reply!];
   if (k === 'short') return { score: compare(list[0]!, [q.answer, ...(e.accept ?? [])]) };
   if (k === 'choice') return { score: list[0] === q.answer ? 1 : 0 };
@@ -110,4 +129,6 @@ export function mark(q: Q, reply: Reply | null | undefined): Marked | null {
   const sum = parts.reduce<number>((a, b) => a + b, 0);
   return { score: sum === want.length ? 1 : sum * 2 >= want.length ? 0.5 : 0, parts };
 }
+/** Il giudizio che le prove propongono: tutte, almeno metà, o meno. */
+export const codeScore = (ok: boolean[]): 0 | 0.5 | 1 => { const n = ok.filter(Boolean).length; return ok.length > 0 && n === ok.length ? 1 : n > 0 && n * 2 >= ok.length ? 0.5 : 0; };
 export const replyText = (r: Reply | null | undefined): string => (blank(r) ? '' : Array.isArray(r) ? r.map((x) => x.trim() || '…').join(' / ') : r!.trim());

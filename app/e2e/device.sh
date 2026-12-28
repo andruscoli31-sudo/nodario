@@ -5,6 +5,8 @@ OUT=app/build/device; mkdir -p $OUT
 P=app.nodario.android.prova
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 trap 'adb logcat -d -t 2000 > '$OUT'/logcat.txt; shot fine || true' EXIT
+# Se si blocca un'app di sistema dell'emulatore, la sua finestra ruba il primo piano e Android nega gli appunti. I blocchi della nostra app si cercano nel registro, in fondo.
+adb shell settings put global hide_error_dialogs 1
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk && adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/strumentazione.txt; grep -q '^OK' $OUT/strumentazione.txt
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -26,12 +28,12 @@ for w in Agenda Counters Proposals Write; do adb pull /sdcard/Android/data/$P/fi
 adb shell cmd uimode night yes; adb shell am start -W -n $P/app.nodario.android.DiarioActivity; sleep 5; shot diario-scuro; adb shell cmd uimode night no
 adb shell am force-stop $P
 
-# Aggiornamento dalla 0.4.0 con 5.000 note e un corso già studiato, poi apertura, nella versione compressa come quella definitiva ma con l'accesso per le prove.
+# Aggiornamento dalla 0.5.0 con 5.000 note e un corso già studiato, poi apertura, nella versione compressa come quella definitiva ma con l'accesso per le prove.
 R=app.nodario.android
 collega() { adb forward tcp:9223 localabstract:webview_devtools_remote_$(adb shell pidof $R | tr -d '\r'); }
 adb install app/build/vecchia.apk; adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 5; collega; node ../e2e/device-open.mjs $OUT riempi
 adb shell am force-stop $R; adb install -r app/build/prova-release.apk; adb shell cmd package compile -m speed-profile -f $R
-adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 12; collega; node ../e2e/device-open.mjs $OUT conta; shot aggiornata-dalla-0.4.0
+adb shell am start -W -n $R/app.nodario.android.MainActivity; sleep 12; collega; node ../e2e/device-open.mjs $OUT conta; shot aggiornata-dalla-0.5.0
 for _ in 1 2 3; do
   adb shell am force-stop $R; sleep 2; T0=$(adb shell date +%s%3N | tr -d '\r'); adb shell am start -n $R/app.nodario.android.MainActivity; sleep 7
   collega; node ../e2e/device-open.mjs $OUT "$T0"

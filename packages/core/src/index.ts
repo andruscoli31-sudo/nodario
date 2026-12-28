@@ -15,6 +15,8 @@ export * from './prompts.ts';
 export * from './bridge.ts';
 export * from './import.ts';
 export * from './cards.ts';
+export * from './labs.ts';
+export * from './sims.ts';
 export * from './jobs.ts';
 export * from './organize.ts';
 export * from './metro.ts';

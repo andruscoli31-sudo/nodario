@@ -1,4 +1,5 @@
-import { compose, filled, gapsOf, type Draft, type Kind } from './kinds.ts';
+import { compose, filled, gapsOf, langOf, parseTests, type Draft, type Kind, type Test } from './kinds.ts';
+import type { ProjectDraft } from './labs.ts';
 import { maskCode } from './markdown.ts';
 import { fold } from './text.ts';
 
@@ -7,9 +8,9 @@ import { fold } from './text.ts';
  * il testo può finire a metà: si salva ogni elemento completo, e di quelli sbagliati si dice quale e perché. Non esegue e non crede a nulla.
  */
 export const FORMAT = 'nodario/studio@1';
-export type Section = 'topics' | 'notes' | 'questions' | 'explanations' | 'remarks' | 'grades';
-export const SECTIONS: Section[] = ['topics', 'notes', 'questions', 'explanations', 'remarks', 'grades'];
-export type Why = 'BROKEN' | 'EMPTY' | 'NO_TOPIC' | 'NO_NOTE' | 'NO_ANSWER' | 'NO_WRONG' | 'NO_GAPS' | 'NO_STEPS' | 'NO_PROMPT' | 'NO_TARGET' | 'NO_SCORE';
+export type Section = 'topics' | 'notes' | 'questions' | 'explanations' | 'remarks' | 'grades' | 'projects';
+export const SECTIONS: Section[] = ['topics', 'notes', 'questions', 'explanations', 'remarks', 'grades', 'projects'];
+export type Why = 'BROKEN' | 'EMPTY' | 'NO_TOPIC' | 'NO_NOTE' | 'NO_ANSWER' | 'NO_WRONG' | 'NO_GAPS' | 'NO_STEPS' | 'NO_PROMPT' | 'NO_TARGET' | 'NO_SCORE' | 'NO_LANG';
 export interface Bad { section: Section; n: number; why: Why; text: string }
 export interface Raw { section: Section; n: number; value: Record<string, unknown> }
 export interface Reading { found: boolean; cut: boolean; request: string | null; block: number | null; items: Raw[]; bad: Bad[]; feedback: Record<string, unknown> | null }
@@ -152,7 +153,7 @@ class Loose {
   }
 }
 
-const NAMES: Record<string, Section> = { topics: 'topics', argomenti: 'topics', notes: 'notes', note: 'notes', questions: 'questions', domande: 'questions', cards: 'questions', explanations: 'explanations', spiegazioni: 'explanations', remarks: 'remarks', osservazioni: 'remarks', grades: 'grades', corrections: 'grades', correzioni: 'grades' };
+const NAMES: Record<string, Section> = { topics: 'topics', argomenti: 'topics', notes: 'notes', note: 'notes', questions: 'questions', domande: 'questions', cards: 'questions', explanations: 'explanations', spiegazioni: 'explanations', remarks: 'remarks', osservazioni: 'remarks', grades: 'grades', corrections: 'grades', correzioni: 'grades', projects: 'projects', progetti: 'projects' };
 export function readReply(text: string): Reading {
   const s = text.slice(0, MAX), out: Reading = { found: false, cut: false, request: null, block: null, items: [], bad: [], feedback: null }, count: Partial<Record<Section, number>> = {};
   const take = (section: Section, list: unknown) => {
@@ -194,14 +195,33 @@ export function readReply(text: string): Reading {
 // ---------- dagli elementi alle proposte
 const text = (o: Record<string, unknown>, ...keys: string[]): string => { for (const k of keys) { const v = o[k]; if (typeof v === 'string' && v.trim()) return v.trim(); if (typeof v === 'number') return String(v); } return ''; };
 const list = (o: Record<string, unknown>, ...keys: string[]): string[] => { for (const k of keys) { const v = o[k]; if (Array.isArray(v)) { const l = v.filter((x) => typeof x === 'string' || typeof x === 'number').map((x) => String(x).trim()).filter(Boolean); if (l.length) return l; } if (typeof v === 'string' && v.trim()) return v.split('\n').map((x) => x.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim()).filter(Boolean); } return []; };
-const KIND: [RegExp, Kind][] = [[/cloze|spaz|fill|gap|complet|填空/, 'cloze'], [/choice|scelta|multipl|quiz|选择/, 'choice'], [/order|ordin|sequen|排序/, 'order'], [/short|brev|简答/, 'short'], [/open|apert|essay|问答/, 'open']];
+const KIND: [RegExp, Kind][] = [[/^cod(?:e|ing)|codice|program|编程|代码/, 'code'], [/cloze|spaz|fill|gap|complet|填空/, 'cloze'], [/choice|scelta|multipl|quiz|选择/, 'choice'], [/order|ordin|sequen|排序/, 'order'], [/short|brev|简答/, 'short'], [/open|apert|essay|问答/, 'open']];
 const LIMIT = { prompt: 2000, answer: 8000, note: 40_000 };
 
+/** Il codice conserva i suoi rientri. */
+const raw = (o: Record<string, unknown>, ...keys: string[]): string => { for (const k of keys) { const v = o[k]; if (typeof v === 'string' && v.trim()) return v; } return ''; };
+/** Prove scritte come oggetti, come `f(2) → 4` o come `assert f(2) == 4`. */
+/** I valori di JSON scritti come li vuole Python, fuori dai testi. */
+const pythonic = (s: string) => s.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b(?:true|false|null)\b/g, (m) => ({ true: 'True', false: 'False', null: 'None' })[m] ?? m);
+function readTests(v: unknown): Test[] {
+  return (Array.isArray(v) ? v : typeof v === 'string' ? v.split('\n') : []).flatMap((x): Test[] => {
+    if (typeof x === 'string') { const own = parseTests(x); if (own.length) return own; const m = /^(?:assert\s+)?(.+?)\s*===?\s*(.+)$/.exec(x.trim()); return m ? [{ run: m[1]!, want: m[2]! }] : []; }
+    if (!x || typeof x !== 'object') return [];
+    const t = x as Record<string, unknown>, run = text(t, 'run', 'call', 'input', 'chiamata'), w = t.want ?? t.expected ?? t.output ?? t.atteso, want = typeof w === 'string' ? w.trim() : w === undefined ? '' : JSON.stringify(w);
+    return run && want ? [{ run: run.slice(0, 500), want: want.slice(0, 500) }] : [];
+  }).slice(0, 12);
+}
+/** Un progetto proposto: titolo, obiettivo e almeno due passi. */
+export function readProject(o: Record<string, unknown>): ProjectDraft | Why {
+  const title = text(o, 'title', 'titolo', 'name', 'nome').replace(/^#+\s*/, '').replace(/\s+/g, ' ').slice(0, 120), goal = text(o, 'goal', 'obiettivo', 'description', 'descrizione').slice(0, 2000), l = o.steps ?? o.passi;
+  const steps = (Array.isArray(l) ? l : []).flatMap((x: unknown) => { if (typeof x === 'string') return x.trim() ? [{ text: x.trim().replace(/\s+/g, ' ').slice(0, 300) }] : []; if (!x || typeof x !== 'object') return []; const s = x as Record<string, unknown>, flat = (v: string) => v.replace(/\s+/g, ' '), t = flat(text(s, 'text', 'title', 'step', 'testo', 'titolo', 'name')), d = flat(text(s, 'done', 'detail', 'check', 'criterion', 'riuscito', 'dettaglio')); return t ? [{ text: t.slice(0, 300), ...(d ? { detail: d.slice(0, 1000) } : {}) }] : []; }).slice(0, 15);
+  return !title ? 'EMPTY' : steps.length < 2 ? 'NO_STEPS' : { title, goal, steps };
+}
 /** Una domanda dell'AI diventa una bozza come quelle scritte a mano, o dice che cosa le manca. */
 export function readQuestion(o: Record<string, unknown>): { draft: Draft; quote: string } | Why {
   const said = fold(text(o, 'kind', 'type', 'tipo')), steps = list(o, 'steps', 'passi'), wrong = list(o, 'wrong', 'distractors', 'sbagliate'), options = list(o, 'options', 'opzioni', 'choices');
   let prompt = text(o, 'prompt', 'question', 'domanda', 'front').slice(0, LIMIT.prompt), answer = text(o, 'answer', 'risposta', 'back').slice(0, LIMIT.answer), gaps = text(o, 'text', 'testo');
-  const kind = KIND.find(([r]) => r.test(said))?.[1] ?? (gapsOf(gaps || prompt).length ? 'cloze' : wrong.length || options.length ? 'choice' : steps.length ? 'order' : 'open');
+  const lang = langOf(o.lang ?? o.language ?? o.linguaggio), kind = KIND.find(([r]) => r.test(said))?.[1] ?? (lang ? 'code' : gapsOf(gaps || prompt).length ? 'cloze' : wrong.length || options.length ? 'choice' : steps.length ? 'order' : 'open');
   const why = text(o, 'why', 'explanation', 'spiegazione', 'note'), quote = text(o, 'quote', 'citazione', 'source'), extra: Draft['extra'] = why ? { note: why.slice(0, LIMIT.answer) } : {};
   if (kind === 'cloze') {
     // Anche la forma di Anki, `{{c1::parola::aiuto}}`.
@@ -210,6 +230,13 @@ export function readQuestion(o: Record<string, unknown>): { draft: Draft; quote:
     if (!gapsOf(gaps).length) return 'NO_GAPS';
     if (!filled(gaps).trim()) return 'NO_PROMPT';
     extra.text = gaps; prompt = ''; answer = '';
+  } else if (kind === 'code') {
+    if (!prompt) return 'NO_PROMPT';
+    if (!lang) return 'NO_LANG';
+    answer = (answer || text(o, 'solution', 'soluzione', 'code')).slice(0, LIMIT.answer);
+    if (!answer) return 'NO_ANSWER';
+    const start = raw(o, 'start', 'starter', 'partenza'), setup = raw(o, 'setup', 'preparazione'), tests = readTests(o.tests ?? o.prove).map((x) => (lang === 'python' ? { ...x, want: pythonic(x.want) } : x));
+    Object.assign(extra, { lang }, start && { start: start.slice(0, LIMIT.answer) }, setup && { setup: setup.slice(0, LIMIT.answer) }, tests.length && { tests });
   } else {
     if (!prompt) return 'NO_PROMPT';
     if (kind === 'order') { const l = steps.length ? steps : list(o, 'answer'); if (l.length < 2) return 'NO_STEPS'; extra.steps = l.slice(0, 20); answer = ''; } else {

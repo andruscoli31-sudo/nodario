@@ -54,7 +54,7 @@ async function boot() {
     look();
   }
   root.render(<App />);
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, open, core: await import('@nodario/core'), local: await import('./local-model'), meaning: await import('./meaning') };
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') (window as unknown as { nodario: unknown }).nodario = { app, open, stack, core: await import('@nodario/core'), local: await import('./local-model'), lab: await import('./lab/run'), judge: await import('./lab/judge'), meaning: await import('./meaning') };
 
   const work = async () => {
     const n = await importInbox();

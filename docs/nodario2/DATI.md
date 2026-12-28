@@ -34,11 +34,22 @@ Un corso o un argomento eliminato porta una data e si recupera; ciò che contien
 - **Lacune**: si ricalcolano ogni volta in `gaps.ts`. Quelle ignorate stanno nelle impostazioni.
 - **Privato**: una richiesta che tocca note private non parte verso il server, e nemmeno le sue proposte.
 
+## Fase 4: migrazione 5
+- **`labs`**: ciò che si costruisce nel laboratorio. `kind` vale `code`, `tool` (una pagina HTML), `project`; `lang`, `body`, corso e argomento, `from_note` (la nota da cui viene il codice), `extra` (dati in ingresso, richiesta fatta all'AI, passo del progetto), `verify`. Cronologia, sincronizzazione, backup ed esportazione.
+- **`lab_steps`**: i passi di un progetto, con come capire se è riuscito, appunti e data di fine.
+- **Domande di codice**: `kind` `code`. `answer` è la soluzione in un blocco di codice, sempre leggibile; `extra` tiene `lang`, `tests` (`run` e `want`), `setup`, `start`. Un telefono con la 0.5.0 la mostra come aperta.
+- **Progetti dall'AI**: richiesta con `kind` `project`, proposta di tipo `project`. Una domanda di codice proposta si esegue prima di mostrarla: se la soluzione non supera le sue prove parte spenta.
+- **Impostazioni**: `sims` conta le previsioni nei simulatori, `tool:<id>` è la memoria di uno strumento.
+- **Privato**: un lavoro legato a un corso o a una nota privati non parte verso il server, e il codice di un passo segue il suo progetto. Se la nota privata si elimina per sempre, il codice nato da lei porta `extra.hidden`.
+- **NumPy** sta nella cache della pagina, non nell'archivio: se manca si riscarica.
+
+## Il laboratorio, dall'esterno all'interno
+`run.ts` manda il codice a `box.html`, un iframe `sandbox="allow-scripts"` senza origine e con la rete chiusa, che lo passa a un lavoratore per linguaggio (`js`, `py`, `sql`). Dopo dieci secondi il lavoratore si butta e se ne fa uno nuovo. Le pagine HTML passano da `page.ts`, che aggiunge regole, aspetto e un freno ai cicli infiniti; con l'app parlano solo per salvare la propria memoria e mostrare un avviso, sempre preceduto da «La pagina dice». Non possono contenere altri riquadri, che riavrebbero WebRTC. Il freno copre gli script scritti nella pagina e gli attributi come `onclick`; uno script costruito mentre la pagina gira può ancora bloccare l'app finché non la si chiude: alla riapertura si parte da Oggi. Il codice può falsificare l'esito delle proprie prove: inganna solo chi lo ha scritto. Su Android `MainActivity` blocca gli indirizzi aperti dai riquadri.
+
 ## Il posto delle fasi successive
 
 | Fase | Dove va |
 | --- | --- |
-| 4 | Esercizi di codice come `kind`, con prove e linguaggio in `extra` |
 | 5 | Prerequisiti: collegamenti tra argomenti, in una tabella nuova |
 | 6 | Nessun dato nuovo previsto |
 

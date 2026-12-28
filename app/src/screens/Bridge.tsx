@@ -1,9 +1,10 @@
-import { ArrowsClockwiseIcon, CaretDownIcon, CaretRightIcon, CheckIcon, ClipboardTextIcon, CopyIcon, EyeIcon, EyeSlashIcon, LightbulbIcon, LockSimpleIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, PlugsConnectedIcon, QuestionIcon, ShapesIcon, ShareNetworkIcon, SignpostIcon, SparkleIcon, TextboxIcon, TicketIcon, WarningIcon, XIcon, type Icon } from '@phosphor-icons/react';
-import { applyRequest, closeRequest, dropBad, editProposal, fixPrompt, gapped, gaps, gapsOf, groupBy, ignoreGap, importReply, KINDS, markCopied, markFixing, outcome, plain, planRequest, promptOf, proposals, request, requests, saveRequest, stuck, setProposals, undoRequest, uuid, waiting, WANT, type Draft, type Gap, type GapKind, type Kind, type Lang3, type Level, type Proposal, type Request, type RequestKind, type TopicState, type Want } from '@nodario/core';
+import { ArrowsClockwiseIcon, CaretDownIcon, CaretRightIcon, CheckIcon, ClipboardTextIcon, CopyIcon, FlagIcon, EyeIcon, EyeSlashIcon, LightbulbIcon, LockSimpleIcon, NotePencilIcon, PencilSimpleIcon, PlayIcon, PlugsConnectedIcon, QuestionIcon, ShapesIcon, ShareNetworkIcon, SignpostIcon, SparkleIcon, TextboxIcon, TicketIcon, WarningIcon, XIcon, type Icon } from '@phosphor-icons/react';
+import { applyRequest, closeRequest, compose, dropBad, editProposal, fixPrompt, fence, gapped, gaps, gapsOf, groupBy, ignoreGap, importReply, KINDS, langOf, markCopied, markFixing, outcome, parseSteps, plain, planRequest, promptOf, proposals, request, requests, saveRequest, stuck, setProposals, undoRequest, unfence, uuid, waiting, WANT, type Draft, type Gap, type GapKind, type Kind, type Lang3, type Level, type Proposal, type Request, type RequestKind, type TopicState, type Want } from '@nodario/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { aiError } from '../ai';
 import { app, close, open, say, stack, useBack, useLive, type View } from '../app';
 import { ago, langCode, t } from '../i18n';
+import { sound } from '../lab/judge';
 import { Markdown } from '../Markdown';
 import { examIn, Stop, useHeader } from '../study';
 import { Button, cx, IconButton, lineStyle, Sheet, Top } from '../ui';
@@ -40,7 +41,7 @@ export function GapBox({ course }: { course: string }) {
 }
 
 export function Gaps({ course }: { course: string }) {
-  const d = useLive(async () => { const c = await app.a.study.course(course); return c && !c.deleted_at ? { c, ...(await load(course)), past: (await Promise.all((await requests(app.a, { course })).filter((r) => r.status !== 'closed').map(async (r) => ({ r, o: await outcome(app.a, r.id) })))).filter((x) => x.o.topics.length || x.o.remarks) } : null; }, [course]);
+  const d = useLive(async () => { const c = await app.a.study.course(course); return c && !c.deleted_at ? { c, ...(await load(course)), past: (await Promise.all((await requests(app.a, { course })).filter((r) => r.status !== 'closed').map(async (r) => ({ r, o: await outcome(app.a, r.id) })))).filter((x) => x.o.topics.length || x.o.remarks || x.o.projects.length) } : null; }, [course]);
   const [on, setOn] = useState<string[]>([]), [off, setOff] = useState(false);
   useHeader(d ? d.c.color : undefined);
   if (!d) return <main className="screen over"><Top onBack={close} />{d === null && <div className="scroll"><p className="p">{t('course.gone')}</p></div>}</main>;
@@ -53,21 +54,23 @@ export function Gaps({ course }: { course: string }) {
           {([1, 2, 3] as const).map((level) => { const l = list.filter((g) => g.level === level); return l.length > 0 && <section key={level}><h2 className="gap-h">{t(`gaps.${level}`)}{level === 1 && !!c.exam_at && c.exam_at > Date.now() && <small>{examIn(c.exam_at).toLowerCase()}</small>}</h2>
             {l.map((g, i) => <GapRow key={g.key} g={g} busy={busy.get(g.key)} first={!i} last={i === l.length - 1} picked={on.includes(g.key) && able(g)} onPick={() => (able(g) ? setOn(on.includes(g.key) ? on.filter((k) => k !== g.key) : [...on, g.key]) : fill(g, busy.get(g.key)))}><IconButton icon={EyeSlashIcon} label={t('gap.ignore', { name: gapTitle(g) })} onClick={() => skip(g)} /></GapRow>)}</section>; })}
           {ignored.length > 0 && <><Button kind="ghost" icon={EyeSlashIcon} aria-expanded={off} onClick={() => setOff(!off)}>{t('gaps.ignored', { n: ignored.length })}</Button>{off && ignored.map((g) => <div key={g.key} className="item"><span>{gapTitle(g)}<small>{gapText(g)}</small></span><IconButton icon={EyeIcon} label={t('gap.back', { name: gapTitle(g) })} onClick={() => void ignoreGap(app.a, g.key, false)} /></div>)}</>}
-          {past.length > 0 && <><h2 className="sec-h">{t('gaps.past')}</h2>{past.slice(0, 12).map(({ r, o }) => <button key={r.id} type="button" className="item" onClick={() => open({ name: 'request', id: r.id, step: 'end' })}><span>{o.topics.map((x) => x.name).join(', ') || t('remarks')}<small>{ago(r.created_at)}, {tally(o)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>)}</>}
+          {past.length > 0 && <><h2 className="sec-h">{t('gaps.past')}</h2>{past.slice(0, 12).map(({ r, o }) => <button key={r.id} type="button" className="item" onClick={() => open({ name: 'request', id: r.id, step: 'end' })}><span>{o.topics.map((x) => x.name).join(', ') || o.projects.map((x) => x.name).join(', ') || t('remarks')}<small>{ago(r.created_at)}, {tally(o)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>)}</>}
         </div></div>
       {list.length > 0 && <div className="footbar"><Button className="main" disabled={!chosen.length} onClick={() => { open({ name: 'fill', kind: 'gaps', course, keys: chosen.map((g) => g.key) }); setOn([]); }}>{chosen.length ? t('gaps.fillN', { n: chosen.length }) : t('gaps.choose')}</Button></div>}
     </main>
   );
 }
-const tally = (o: { topics?: unknown; notes: number; questions: number; explained: number; made?: number; remarks?: number; grades?: number }): string => [o.made && t('n.topics', { n: o.made }), o.notes && t('n.notes', { n: o.notes }), o.questions && t('n.questions', { n: o.questions }), o.explained && t('n.whys', { n: o.explained }), o.remarks && t('n.remarks', { n: o.remarks }), o.grades && t('n.grades', { n: o.grades })].filter(Boolean).join(', ');
+const tally = (o: { topics?: unknown; notes: number; questions: number; explained: number; made?: number; remarks?: number; grades?: number; projects?: unknown[] }): string => [!!o.projects?.length && t('n.projects', { n: o.projects.length }), o.made && t('n.topics', { n: o.made }), o.notes && t('n.notes', { n: o.notes }), o.questions && t('n.questions', { n: o.questions }), o.explained && t('n.whys', { n: o.explained }), o.remarks && t('n.remarks', { n: o.remarks }), o.grades && t('n.grades', { n: o.grades })].filter(Boolean).join(', ');
 
 // ---------- il percorso: Scegli, Copia, Incolla, Controlla
 const STEPS = ['choose', 'copy', 'paste', 'check'] as const;
-const Trip = ({ at }: { at: number }) => <ol className="trip" aria-label={t('trip', { name: t(`trip.${STEPS[at]}`), n: at + 1 })}><u style={{ width: `${at * 25}%` }} aria-hidden />{STEPS.map((x, i) => <li key={x} className={i < at ? 'done' : i === at ? 'now' : undefined} aria-hidden><i>{i < at && <CheckIcon size={16} weight="bold" />}</i>{t(`trip.${x}`)}</li>)}</ol>;
+export const Trip = ({ at }: { at: number }) => <ol className="trip" aria-label={t('trip', { name: t(`trip.${STEPS[at]}`), n: at + 1 })}><u style={{ width: `${at * 25}%` }} aria-hidden />{STEPS.map((x, i) => <li key={x} className={i < at ? 'done' : i === at ? 'now' : undefined} aria-hidden><i>{i < at && <CheckIcon size={16} weight="bold" />}</i>{t(`trip.${x}`)}</li>)}</ol>;
 const Chips = <T extends string | number>({ label, hint, all, on, name, onTap, many }: { label: string; hint?: string; all: readonly T[]; on: readonly T[]; name: (x: T) => string; onTap: (x: T) => void; many?: boolean }) => (
   <div className="opt" role={many ? 'group' : 'radiogroup'} aria-label={label}><b>{label}{hint && <small>{hint}</small>}</b><div>{all.map((x) => <button key={x} type="button" className={cx('chip text', on.includes(x) && 'on')} {...(many ? { 'aria-pressed': on.includes(x) } : { role: 'radio', 'aria-checked': on.includes(x) })} onClick={() => onTap(x)}>{name(x)}</button>)}</div></div>
 );
-const copyText = async (text: string): Promise<boolean> => { try { await navigator.clipboard.writeText(text); app.p.haptic('light'); return true; } catch { say(t('copy.fail')); return false; } };
+export const copyText = async (text: string): Promise<boolean> => { try { await navigator.clipboard.writeText(text); app.p.haptic('light'); return true; } catch { say(t('copy.fail')); return false; } };
+/** Codice nelle note: solo allora ha senso proporre domande di codice. */
+const hasCode = (body: string | null | undefined) => [...(body ?? '').matchAll(/^\s*(?:`{3,}|~{3,})([\w+-]+)/gm)].some((m) => !!langOf(m[1]));
 const swap = (v: View) => stack.set([...stack.value.slice(0, -1), v]);
 export const LANGS: Record<Lang3, string> = { it: 'Italiano', en: 'English', zh: '中文' };
 export interface FillProps { kind: RequestKind; course?: string; keys?: string[]; topic?: string; notes?: string[]; text?: string; reviews?: string[] }
@@ -76,25 +79,34 @@ export interface FillProps { kind: RequestKind; course?: string; keys?: string[]
 export function Fill(o: FillProps) {
   const id = useRef(uuid()).current, [want, setWant] = useState<Want | null>(null), [read, setRead] = useState(false), [busy, setBusy] = useState(false);
   const ai = useLive(() => app.ai.config().then((c) => c.on), []) ?? false;
-  useEffect(() => { void app.a.setting<Partial<Want>>('want', {}).then((w) => setWant({ ...WANT, lang: langCode(), ...w })); }, []);
-  const d = useLive(async () => {
+  const [wish, setWish] = useState('');
+  useEffect(() => { void (async () => {
+    const w = { ...WANT, lang: langCode(), ...(await app.a.setting<Partial<Want>>('want', {})) };
+    // Finché la persona non sceglie, le domande di codice ci sono solo dove le note contengono codice.
+    const said = await app.a.setting<boolean | null>('want_code', null), code = said ?? (!!o.course && (await app.a.db.query<{ body: string }>(`SELECT n.body FROM notes n JOIN topic_notes tn ON tn.note_id = n.id AND tn.deleted_at IS NULL JOIN topics x ON x.id = tn.topic_id WHERE x.course_id = ? AND n.deleted_at IS NULL AND (n.body LIKE '%\`\`\`%' OR n.body LIKE '%~~~%')`, [o.course])).some((n) => hasCode(n.body)));
+    setWant({ ...w, kinds: KINDS.filter((k) => (k === 'code' ? code : w.kinds.includes(k))) });
+  })(); }, []);
+  const make = async () => {
     if (!want) return null;
     const c = o.course ? await app.a.study.course(o.course) : undefined, x = o.topic ? await app.a.study.topic(o.topic) : undefined, all = o.course && o.keys?.length ? (await gaps(app.a, o.course)).open : [];
     const more = await Promise.all((o.keys ?? []).filter((k) => k.startsWith('more:')).map(async (k): Promise<Gap> => { const tp = (await app.a.study.topic(k.slice(5)))!, notes = (await app.a.study.topicNotes(tp.id)).map((n) => n.id); return { key: k, kind: notes.length ? 'no_questions' : 'no_notes', level: 2, course_id: tp.course_id, topic_id: tp.id, title: tp.name, n: notes.length, notes, parts: {}, questions: [], locked: false }; }));
-    const chosen = [...all.filter((g) => o.keys!.includes(g.key)), ...more], payload = await planRequest(app.a, { ...o, course: o.course ?? null, want, gaps: chosen } as never);
+    const chosen = [...all.filter((g) => o.keys!.includes(g.key)), ...more], payload = await planRequest(app.a, { ...o, ...(o.kind === 'project' ? { text: wish.trim() || undefined } : {}), course: o.course ?? null, want, gaps: chosen } as never);
     return { c, x, chosen, payload, text: payload.rounds.length ? await promptOf(app.a, { id, kind: o.kind, course_id: o.course ?? null, payload }, 0) : '' };
-  }, [want]);
+  }, d = useLive(make, [want, wish]);
   useHeader(d ? d.c?.color ?? 'blue' : undefined);
-  if (!d || !want) return <main className="screen over"><Top onBack={close} /></main>;
-  const { c, x, chosen, payload, text } = d, set = (p: Partial<Want>) => { const w = { ...want, ...p }; setWant(w); void app.a.setSetting('want', w); };
-  const quiz = o.kind === 'gaps' && payload.rounds.some((r) => r.topics.length), names = chosen.map(gapTitle), title = o.kind === 'gaps' ? names[0] ?? t('gap.fill') : o.kind === 'grade' ? t('grade') : x?.name ?? '';
-  const start = async (): Promise<void> => { await saveRequest(app.a, { id, kind: o.kind, course: o.course ?? null, payload }); if (o.kind === 'explain') await app.a.setSetting(`explain:${o.topic}`, null); };
-  const go = async (send: () => Promise<boolean>) => { if (busy) return; setBusy(true); try { if (!(await send())) return; await start(); await markCopied(app.a, id, 0); swap({ name: 'request', id }); } catch (e) { console.warn('richiesta', (e as Error).message); say(t('saveError')); } finally { setBusy(false); } };
-  const here = async () => { if (busy) return; setBusy(true); try { await start(); swap({ name: 'request', id, step: 'run' }); } finally { setBusy(false); } };
+  const seen = useRef(d); if (d) seen.current = d;
+  if (!seen.current || !want) return <main className="screen over"><Top onBack={close} /></main>;
+  const { c, x, chosen, payload, text } = seen.current, set = (p: Partial<Want>) => { const w = { ...want, ...p }; setWant(w); void app.a.setSetting('want', { ...w, kinds: w.kinds.filter((k) => k !== 'code') }); if (p.kinds) void app.a.setSetting('want_code', p.kinds.includes('code')); };
+  const quiz = o.kind === 'gaps' && payload.rounds.some((r) => r.topics.length), names = chosen.map(gapTitle), title = o.kind === 'gaps' ? names[0] ?? t('gap.fill') : o.kind === 'grade' ? t('grade') : x?.name ?? c?.name ?? '';
+  const start = async (p = payload): Promise<void> => { await saveRequest(app.a, { id, kind: o.kind, course: o.course ?? null, payload: p }); if (o.kind === 'explain') await app.a.setSetting(`explain:${o.topic}`, null); };
+  // Il desiderio appena scritto può non essere ancora nel testo mostrato: si rifà prima di copiarlo.
+  const go = async (send: (text: string) => Promise<boolean>) => { if (busy) return; setBusy(true); try { const x = o.kind === 'project' ? await make() ?? { text, payload } : { text, payload }; if (!(await send(x.text))) return; await start(x.payload); await markCopied(app.a, id, 0); swap({ name: 'request', id }); } catch (e) { console.warn('richiesta', (e as Error).message); say(t('saveError')); } finally { setBusy(false); } };
+  const here = async () => { if (busy) return; setBusy(true); try { await start(o.kind === 'project' ? (await make())?.payload : undefined); swap({ name: 'request', id, step: 'run' }); } finally { setBusy(false); } };
   return (
     <main className="screen over" style={lineStyle(c?.color ?? 'blue')}>
-      <div className="scroll flat"><header className="chead small"><Top onBack={close} title={<small>{o.kind === 'gaps' ? t('gap.fill') : o.kind === 'grade' ? t('ai') : t(o.kind === 'explain' ? 'explain' : 'checkNotes')}</small>} /><h1>{title}</h1>{names.length > 1 && <p>{t('fill.and', { list: names.slice(1, 4).join(', ') + (names.length > 4 ? '…' : '') })}</p>}<Trip at={0} /></header>
+      <div className="scroll flat"><header className="chead small"><Top onBack={close} title={<small>{o.kind === 'gaps' ? t('gap.fill') : o.kind === 'grade' ? t('ai') : t(o.kind === 'explain' ? 'explain' : o.kind === 'project' ? 'project.new' : 'checkNotes')}</small>} /><h1>{title}</h1>{names.length > 1 && <p>{t('fill.and', { list: names.slice(1, 4).join(', ') + (names.length > 4 ? '…' : '') })}</p>}<Trip at={0} /></header>
         <div className="pad">
+          {o.kind === 'project' && <label className="field"><span>{t('project.wish')}</span><textarea className="input" value={wish} placeholder={t('project.wishPh')} autoCapitalize="sentences" onChange={(e) => setWish(e.target.value)} /><small>{t('project.wishHint')}</small></label>}
           {quiz && <><Chips label={t('want.count')} hint={t('want.each')} all={[5, 10, 15, 20]} on={[want.count]} name={String} onTap={(count) => set({ count })} />
             <Chips many label={t('want.kinds')} all={KINDS} on={want.kinds} name={(k: Kind) => t(`kindq.${k}`)} onTap={(k) => { const l = want.kinds.includes(k) ? want.kinds.filter((y) => y !== k) : KINDS.filter((y) => y === k || want.kinds.includes(y)); if (l.length) set({ kinds: l }); }} />
             <Chips label={t('want.level')} all={['base', 'mid', 'exam'] as const} on={[want.level]} name={(l: Level) => t(`want.${l}`)} onTap={(level) => set({ level })} /></>}
@@ -103,7 +115,7 @@ export function Fill(o: FillProps) {
           {payload.hidden > 0 && !!text && <p className="safe-line"><LockSimpleIcon size={20} weight="bold" aria-hidden /><span>{t('prompt.hidden', { n: payload.hidden })}</span></p>}
           {ai && !!text && <p style={{ marginTop: 12 }}><Button className="wide" icon={PlugsConnectedIcon} disabled={busy} onClick={() => void here()}>{t('here')}</Button></p>}
         </div></div>
-      <div className="footbar"><Button aria-label={t('share')} icon={ShareNetworkIcon} disabled={!text || busy} onClick={() => void go(async () => { await app.p.shareText(t('prompt'), text); return true; })} /><Button className="main" icon={CopyIcon} disabled={!text || busy} onClick={() => void go(() => copyText(text))}>{t('prompt.copy')}</Button></div>
+      <div className="footbar"><Button aria-label={t('share')} icon={ShareNetworkIcon} disabled={!text || busy} onClick={() => void go(async (text) => { await app.p.shareText(t('prompt'), text); return true; })} /><Button className="main" icon={CopyIcon} disabled={!text || busy} onClick={() => void go(copyText)}>{t('prompt.copy')}</Button></div>
       {read && <Sheet title={t('prompt')} onClose={() => setRead(false)} tall><pre className="full" tabIndex={0}>{text}</pre></Sheet>}
     </main>
   );
@@ -162,37 +174,44 @@ function PasteStep({ r, list, color, auto, onCheck }: { r: Request; list: Propos
     </main>
   );
 }
-const HandSheet = ({ onClose, onRead }: { onClose: () => void; onRead: (text: string) => Promise<boolean> }) => {
+export const HandSheet = ({ onClose, onRead }: { onClose: () => void; onRead: (text: string) => Promise<boolean> }) => {
   const box = useRef<HTMLTextAreaElement>(null), [any, setAny] = useState(false);
   return <Sheet title={t('paste')} onClose={onClose}><p className="p">{t('paste.handText')}</p><textarea ref={box} className="input reply" autoFocus aria-label={t('paste')} placeholder={t('paste.handPh')} autoCapitalize="none" spellCheck={false} onChange={(e) => setAny(!!e.target.value.trim())} /><p style={{ marginTop: 16 }}><Button kind="primary" className="wide" disabled={!any} onClick={() => void onRead(box.current!.value).then((ok) => { if (ok) onClose(); })}>{t('paste.read')}</Button></p></Sheet>;
 };
 
 // ---------- controllare
-const answerOf = (d: Draft): ReactNode => (d.kind === 'order' ? <ol>{d.extra?.steps?.map((x, i) => <li key={i}>{plain(x)}</li>)}</ol> : d.kind === 'cloze' ? <p>{gapsOf(d.extra?.text ?? '').join(', ')}</p> : <p>{plain(d.answer)}</p>);
-function Prop({ p, onTap, onEdit }: { p: Proposal; onTap: () => void; onEdit: () => void }) {
+const answerOf = (d: Draft): ReactNode => (d.kind === 'order' ? <ol>{d.extra?.steps?.map((x, i) => <li key={i}>{plain(x)}</li>)}</ol> : d.kind === 'code' ? <div className="md"><Markdown src={fence(d.extra?.lang ?? '', unfence(d.answer))} files={[]} /></div> : d.kind === 'cloze' ? <p>{gapsOf(d.extra?.text ?? '').join(', ')}</p> : <p>{plain(d.answer)}</p>);
+function Prop({ p, bad, onTap, onEdit }: { p: Proposal; bad?: boolean; onTap: () => void; onEdit: () => void }) {
   const on = p.status !== 'rejected' && !stuck(p), done = p.status === 'accepted', d = p.draft, name = p.kind === 'question' ? t(`kindq.${d!.kind}`) : t(`prop.${p.kind}`), title = d ? plain(d.kind === 'cloze' ? gapped(d.extra?.text ?? '') : d.prompt) : p.kind === 'explain' ? plain(p.question!.prompt) : p.kind === 'grade' ? plain(p.question!.prompt) : p.title ?? p.text ?? '';
-  const editable = !done && ['question', 'study_note', 'explain', 'topic'].includes(p.kind);
+  const editable = !done && ['question', 'study_note', 'explain', 'topic', 'project'].includes(p.kind);
   return <article className={cx('prop', !on && 'dim')}>
     <header><em className={p.kind === 'study_note' ? 'ai' : undefined}>{name}</em>{p.kind === 'grade' && <em className={`s${(p.score ?? 0) * 2}`}>{p.score === p.before ? t(`score.${p.score}`) : t('grade.from', { a: t(`score.${p.before}`).toLowerCase(), b: t(`score.${p.score}`).toLowerCase() })}</em>}
       {editable && <IconButton icon={PencilSimpleIcon} label={`${t('edit')}: ${title.slice(0, 60)}`} onClick={onEdit} />}
       {done ? <span className="tick on" role="img" aria-label={t('prop.added')}><CheckIcon size={18} weight="bold" /></span> : <button type="button" className="tap" role="checkbox" aria-checked={on} aria-label={title.slice(0, 80)} disabled={stuck(p)} onClick={onTap}><span className={cx('tick', on && 'on')} aria-hidden>{on && <CheckIcon size={18} weight="bold" />}</span></button>}</header>
     <h3>{title}</h3>
-    {d && answerOf(d)}{d?.kind === 'choice' && <p className="quiet">{t('prop.wrong', { list: d.extra?.wrong?.map(plain).join(', ') ?? '' })}</p>}{d?.extra?.note && <p className="quiet">{plain(d.extra.note)}</p>}
+    {p.kind === 'project' && <>{p.body && <p>{p.body}</p>}<ol>{p.steps!.map((s, i) => <li key={i}>{s.text}{s.detail && <small className="quiet"> {t('project.ok', { x: s.detail })}</small>}</li>)}</ol></>}
+    {d && answerOf(d)}{d?.kind === 'code' && !!d.extra?.tests?.length && <p className="quiet">{t('prop.tests', { list: d.extra.tests.map((x) => x.run).join(', ') })}</p>}{d?.kind === 'choice' && <p className="quiet">{t('prop.wrong', { list: d.extra?.wrong?.map(plain).join(', ') ?? '' })}</p>}{d?.extra?.note && <p className="quiet">{plain(d.extra.note)}</p>}
     {p.kind === 'study_note' && <NoteBody body={p.body!} />}
     {p.kind === 'explain' && <p>{plain(p.why!)}</p>}
     {p.kind === 'grade' && <><p className="quiet">{t('session.wrote')} {plain(p.answer!)}</p>{p.good && <p>{plain(p.good)}</p>}{p.missing && <p>{plain(p.missing)}</p>}</>}
     {p.quote && !p.warn.includes('lost') && <q>{plain(p.quote)}</q>}
     {p.kind !== 'question' && p.kind !== 'remark' ? null : p.note_title && <p className="quiet">{t('prop.from', { name: p.note_title })}</p>}
+    {bad && <p className="warn-line"><WarningIcon size={20} weight="bold" aria-hidden /><span>{t('warn.code')}</span></p>}
     {p.warn.map((w) => <p key={w} className="warn-line"><WarningIcon size={20} weight="bold" aria-hidden /><span>{t(`warn.${w}`)}</span></p>)}
   </article>;
 }
 const NoteBody = ({ body }: { body: string }) => { const [all, setAll] = useState(body.length < 500); return <><div className={cx('md', !all && 'cut')}><Markdown src={all ? body : body.slice(0, 700)} files={[]} /></div>{!all && <Button kind="ghost" icon={CaretDownIcon} onClick={() => setAll(true)}>{t('more')}</Button>}</>; };
 export const Feedback = ({ f }: { f: NonNullable<Proposal['feedback']> }) => <section className="feedback">{(['good', 'wrong', 'missing'] as const).map((k) => f[k].length > 0 && <div key={k} className={k}><h3>{k === 'good' ? <CheckIcon size={20} weight="bold" aria-hidden /> : k === 'wrong' ? <XIcon size={20} weight="bold" aria-hidden /> : <QuestionIcon size={20} weight="bold" aria-hidden />}{t(`feedback.${k}`)}</h3><ul className="plain">{f[k].map((x, i) => <li key={i}>{plain(x)}</li>)}</ul></div>)}</section>;
 
+const checks = new Map<string, boolean>();
 function CheckStep({ r, list, color, onPaste, onEnd }: { r: Request; list: Proposal[]; color: string; onPaste: () => void; onEnd: () => void }) {
   const [edit, setEdit] = useState<Proposal | null>(null), [busy, setBusy] = useState(false), [seen, setSeen] = useState<string | null>(null), { payload: p } = r;
   const states = useLive(async () => new Map(r.course_id ? (await app.a.study.topics(r.course_id)).map((x) => [x.id, x.state] as const) : []), [r.course_id]) ?? new Map<string, TopicState>();
   const items = list.filter((x) => x.kind !== 'feedback'), feedback = list.find((x) => x.kind === 'feedback')?.feedback, ready = items.filter((x) => x.status === 'pending' && !stuck(x)), twins = items.filter((x) => x.warn.includes('twin')).length, left = p.rounds.filter((x) => x.state !== 'done').length, cut = p.cut !== null && p.cut !== undefined;
+  // Una domanda di codice vale solo se la sua soluzione supera le sue prove: si eseguono qui, e chi non passa esce dalla scelta.
+  const [fails, setFails] = useState<Record<string, boolean>>({}), [tested, setTested] = useState(''), codes = items.filter((x) => x.kind === 'question' && x.draft?.kind === 'code' && x.status !== 'accepted'), key = (x: Proposal) => x.id + JSON.stringify(x.draft);
+  useEffect(() => { let live = true; void (async () => { for (const x of codes) { const k = key(x); if (!checks.has(k)) { const c = compose(x.draft!), ok = c && (await sound(c).catch(() => null)); if (!live) return; if (ok === null) continue; checks.set(k, !!ok); if (!ok && x.status === 'pending') await setProposals(app.a, [x.id], false); } if (!live) return; setFails((f) => ({ ...f, [x.id]: checks.get(k) === false })); } if (live) setTested(codes.map(key).join()); })(); return () => { live = false; }; }, [codes.map(key).join()]);
+  const testing = tested !== codes.map(key).join() && codes.some((x) => x.status === 'pending' && !checks.has(key(x)));
   const groups = useMemo(() => [...groupBy(items, (x) => x.topic_id ?? '')], [list]);
   // Togliere la nota nuova toglie anche le domande che si appoggiano a lei: tornano con lei.
   const tap = (x: Proposal) => { app.p.haptic('light'); void setProposals(app.a, [x.id], x.status === 'rejected'); };
@@ -207,18 +226,19 @@ function CheckStep({ r, list, color, onPaste, onEnd }: { r: Request; list: Propo
         <div className="pad">
           {feedback && <Feedback f={feedback} />}
           {nothing && <p className="p">{t(feedback ? 'check.onlyFeedback' : 'check.nothing')}</p>}
-          {items.some((x) => ['question', 'study_note', 'explain'].includes(x.kind)) && <p className="safe-line"><SparkleIcon size={20} weight="bold" aria-hidden /><span>{t('check.tag')}</span></p>}
+          {items.some((x) => ['question', 'study_note', 'explain', 'project'].includes(x.kind)) && <p className="safe-line"><SparkleIcon size={20} weight="bold" aria-hidden /><span>{t('check.tag')}</span></p>}
           {groups.map(([topic, l]) => { const free = l.filter((x) => x.status !== 'accepted'), full = free.every((x) => x.status === 'pending'); return <section key={topic}>
-            <h2 className="at-topic">{topic && <Stop state={states.get(topic) ?? 'none'} size={28} />}<span>{l[0]!.topic || t('prop.newTopics')}</span>{free.length > 1 && <button type="button" onClick={() => all(l, !full)}>{t(full ? 'check.noneOf' : 'check.allOf')}</button>}</h2>
-            {l.map((x) => <Prop key={x.id} p={x} onTap={() => tap(x)} onEdit={() => setEdit(x)} />)}</section>; })}
+            <h2 className="at-topic">{topic && <Stop state={states.get(topic) ?? 'none'} size={28} />}<span>{l[0]!.topic || t(l.every((x) => x.kind === 'project') ? 'lab.project' : 'prop.newTopics')}</span>{free.length > 1 && <button type="button" onClick={() => all(l, !full)}>{t(full ? 'check.noneOf' : 'check.allOf')}</button>}</h2>
+            {l.map((x) => <Prop key={x.id} p={x} bad={fails[x.id]} onTap={() => tap(x)} onEdit={() => setEdit(x)} />)}</section>; })}
           {(p.bad.length > 0 || cut) && <><h2 className="gap-h">{t('bad.title')}</h2><section className="bad-box">
             {p.bad.map((b, i) => <div key={i}><h3>{t(`bad.${b.section}`, { n: b.n })}</h3><p>{t(`bad.why.${b.why}`)}</p></div>)}
             {cut && <div><h3>{t('bad.cut')}</h3><p>{t('bad.cutText')}</p></div>}
             <Button icon={CopyIcon} onClick={() => void fix()}>{t('bad.copy')}</Button>{(p.fixing || seen) && <Button icon={ClipboardTextIcon} onClick={onPaste}>{t('bad.paste')}</Button>}<Button kind="ghost" onClick={() => void dropBad(app.a, r.id)}>{t('bad.skip')}</Button></section></>}
           {left > 0 && <p style={{ marginTop: 16 }}><Button className="wide" icon={ClipboardTextIcon} onClick={onPaste}>{t('check.more', { n: left })}</Button></p>}
         </div></div>
-      <div className="footbar">{ready.length ? <Button className="main" disabled={busy} onClick={() => void add()}>{t(r.kind === 'grade' ? 'check.grade' : r.kind === 'check' ? 'check.keep' : 'check.add', { n: ready.length })}</Button> : <Button className="main" onClick={close}>{t('close')}</Button>}</div>
+      <div className="footbar">{ready.length ? <Button className="main" disabled={busy || testing} onClick={() => void add()}>{testing ? t('check.testing') : t(r.kind === 'grade' ? 'check.grade' : r.kind === 'check' ? 'check.keep' : 'check.add', { n: ready.length })}</Button> : <Button className="main" onClick={close}>{t('close')}</Button>}</div>
       {edit?.kind === 'question' && <QuestionSheet draft={{ ...edit.draft!, key: edit.id }} onDraft={(draft) => editProposal(app.a, edit.id, { draft })} onClose={() => setEdit(null)} />}
+      {edit?.kind === 'project' && <PlanSheet p={edit} onClose={() => setEdit(null)} />}
       {edit?.kind === 'explain' && <TextSheet title={t('q.why')} value={edit.why!} multiline onClose={() => setEdit(null)} onSave={(why) => { if (why.trim()) void editProposal(app.a, edit.id, { why }); }} />}
       {edit?.kind === 'topic' && <TextSheet title={t('topic.name')} value={edit.title!} onClose={() => setEdit(null)} onSave={(name) => { if (name.trim()) void editProposal(app.a, edit.id, { name: name.trim() }); }} />}
       {edit?.kind === 'study_note' && <TextSheet title={edit.title!} value={edit.body!} multiline onClose={() => setEdit(null)} onSave={(body) => { if (body.trim()) void editProposal(app.a, edit.id, { body }); }} />}
@@ -226,18 +246,28 @@ function CheckStep({ r, list, color, onPaste, onEnd }: { r: Request; list: Propo
   );
 }
 
+function PlanSheet({ p, onClose }: { p: Proposal; onClose: () => void }) {
+  const [title, setTitle] = useState(p.title!), [goal, setGoal] = useState(p.body ?? ''), [body, setBody] = useState(p.steps!.map((s) => (s.detail ? `${s.text} | ${s.detail}` : s.text)).join('\n')), steps = parseSteps(body);
+  return <Sheet title={t('lab.project')} onClose={onClose}>
+    <label className="field"><span>{t('project.title')}</span><input className="input" value={title} autoCapitalize="sentences" onChange={(e) => setTitle(e.target.value)} /></label>
+    <label className="field"><span>{t('project.goal')}</span><textarea className="input" value={goal} autoCapitalize="sentences" onChange={(e) => setGoal(e.target.value)} /></label>
+    <label className="field"><span>{t('project.steps')}</span><textarea className="input" value={body} autoCapitalize="sentences" onChange={(e) => setBody(e.target.value)} /><small>{t('project.stepsHint')}</small></label>
+    <Button kind="primary" className="wide" disabled={!title.trim() || !steps.length} onClick={() => { void editProposal(app.a, p.id, { title: title.trim(), goal: goal.trim(), steps }); onClose(); }}>{t('save')}</Button></Sheet>;
+}
+
 /** L'arrivo, a tutto colore: che cosa è entrato e dove. Da qui si può ancora tornare indietro. */
 function Arrival({ r, out, color, course }: { r: Request; out: Awaited<ReturnType<typeof outcome>>; color: string; course?: string }) {
-  const [busy, setBusy] = useState(false), n = out.questions || out.notes || out.explained || out.made || out.remarks || out.grades, main = out.questions ? 'questions' : out.notes ? 'notes' : out.explained ? 'whys' : out.made ? 'topics' : out.remarks ? 'remarks' : 'grades', rest = tally({ ...out, ...(main === 'questions' ? { questions: 0 } : main === 'notes' ? { notes: 0 } : main === 'whys' ? { explained: 0 } : main === 'topics' ? { made: 0 } : main === 'remarks' ? { remarks: 0 } : { grades: 0 }) }), left = r.payload.rounds.some((x) => x.state !== 'done') || r.payload.bad.length > 0;
+  const [busy, setBusy] = useState(false), n = out.questions || out.notes || out.explained || out.made || out.remarks || out.grades || out.projects.length, main = out.questions ? 'questions' : out.notes ? 'notes' : out.explained ? 'whys' : out.made ? 'topics' : out.remarks ? 'remarks' : out.grades ? 'grades' : 'projects', rest = tally({ ...out, ...(main === 'questions' ? { questions: 0 } : main === 'notes' ? { notes: 0 } : main === 'whys' ? { explained: 0 } : main === 'topics' ? { made: 0 } : main === 'remarks' ? { remarks: 0 } : main === 'grades' ? { grades: 0 } : { projects: [] }) }), left = r.payload.rounds.some((x) => x.state !== 'done') || r.payload.bad.length > 0;
   useBack(true, close);
   const undo = async () => { if (busy) return; setBusy(true); try { const { kept, ids } = await undoRequest(app.a, r.id); say(t(kept ? 'arrival.kept' : 'arrival.undone', { n: kept }), t('undo'), () => void applyRequest(app.a, r.id, ids)); close(); } catch (e) { console.warn('annulla', (e as Error).message); say(t('saveError')); } finally { setBusy(false); } };
   return (
     <main className="screen over arrival" style={lineStyle(color)}>
       <header className="top"><IconButton icon={XIcon} label={t('close')} onClick={close} /><h1><small>{course}</small></h1></header>
       <div className="arrival-main">{n ? <><b className="huge">{n}</b><h2>{t(`arrival.${main}`, { n })}{rest && `, ${t('and', { x: rest })}`}</h2></> : <h2>{t('arrival.empty')}</h2>}
+        {out.projects.length > 0 && <ol>{out.projects.map((x) => <li key={x.id}>{x.name}<small>{t('n.steps', { n: x.steps })}</small></li>)}</ol>}
         {out.topics.length > 0 && <ol>{out.topics.map((x) => <li key={x.id}>{x.name}<small>{tally({ ...x }) || t('arrival.newTopic')}</small></li>)}</ol>}</div>
       <div className="foot">
-        {out.ids.length > 0 ? <Button className="wide a" icon={PlayIcon} onClick={() => swap({ name: 'session', size: out.ids.length, ids: out.ids })}>{t('arrival.study')}</Button> : <Button className="wide a" onClick={close}>{t('done')}</Button>}
+        {out.ids.length > 0 ? <Button className="wide a" icon={PlayIcon} onClick={() => swap({ name: 'session', size: out.ids.length, ids: out.ids })}>{t('arrival.study')}</Button> : out.projects[0] ? <Button className="wide a" icon={FlagIcon} onClick={() => swap({ name: 'project', id: out.projects[0]!.id })}>{t('arrival.project')}</Button> : <Button className="wide a" onClick={close}>{t('done')}</Button>}
         {left && <Button className="wide b" onClick={() => swap({ name: 'request', id: r.id })}>{t('arrival.more')}</Button>}
         {n > 0 && <Button kind="ghost" className="wide" disabled={busy} onClick={() => void undo()}>{t('arrival.undo')}</Button>}</div>
     </main>
@@ -266,7 +296,7 @@ export function Explain({ topic }: { topic: string }) {
 /** In Oggi: una richiesta lasciata a metà, e gli argomenti ancora vuoti del corso con l'esame più vicino. */
 export function PendingPlaces() {
   const l = useLive(async () => Promise.all((await requests(app.a, { status: 'open' })).slice(0, 2).map(async (r) => ({ r, c: r.course_id ? await app.a.study.course(r.course_id) : undefined, n: (await proposals(app.a, r.id)).filter((p) => p.status === 'pending' && p.kind !== 'feedback').length }))), []);
-  return <>{l?.map(({ r, c, n }) => <button key={r.id} type="button" className="place to-request" style={lineStyle(c?.color ?? 'blue')} onClick={() => open({ name: 'request', id: r.id })}><i><TicketIcon size={24} weight="fill" /></i><span><b>{n ? t('pending.check', { n }) : t('pending.paste')}</b><small>{[c?.name, r.kind === 'explain' ? t('explain') : r.kind === 'check' ? t('checkNotes') : r.kind === 'grade' ? t('grade') : ago(r.created_at)].filter(Boolean).join(', ')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>)}</>;
+  return <>{l?.map(({ r, c, n }) => <button key={r.id} type="button" className="place to-request" style={lineStyle(c?.color ?? 'blue')} onClick={() => open({ name: 'request', id: r.id })}><i><TicketIcon size={24} weight="fill" /></i><span><b>{n ? t('pending.check', { n }) : t('pending.paste')}</b><small>{[c?.name, r.kind === 'explain' ? t('explain') : r.kind === 'check' ? t('checkNotes') : r.kind === 'project' ? t('lab.project') : r.kind === 'grade' ? t('grade') : ago(r.created_at)].filter(Boolean).join(', ')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>)}</>;
 }
 
 /** Ciò che viene da un'AI si riconosce finché la persona non dice di averlo controllato. */
