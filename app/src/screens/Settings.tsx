@@ -1,12 +1,14 @@
-import { ArchiveIcon, ArrowsClockwiseIcon, CaretRightIcon, CloudIcon, FileArrowDownIcon, GraduationCapIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { ArchiveIcon, ArrowsClockwiseIcon, CardsIcon, CaretRightIcon, CloudIcon, FileArrowDownIcon, GraduationCapIcon, PaletteIcon, PlusIcon, ScrollIcon, SparkleIcon, StackIcon, TrashIcon, type Icon } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
 import { app, cats, close, open, say, useLive, type Cat } from '../app';
 import { jobError, setLang, t, useLang, type Lang } from '../i18n';
 import licenses from '../licenses.json';
 import { theme, type Theme } from '../theme';
-import { Bullet, Button, Empty, NoteRow, Segmented, Top } from '../ui';
+import { planReminders, remindSetting, type RemindSetting } from '../remind';
+import { Bullet, Button, Empty, NoteRow, Segmented, Switch, Top } from '../ui';
 import { AiPage } from './AiPage';
 import { Backup } from './Backup';
+import { Cards } from './Cards';
 import { Import } from './Import';
 import { SyncPage } from './SyncPage';
 import { CategoryEditor } from './Sheets';
@@ -25,6 +27,7 @@ function Main() {
     <Item icon={StackIcon} label={t('categories')} hint={t('n.categories', { n: cats.use().length })} onClick={() => go('categories')} />
     <Item icon={GraduationCapIcon} label={t('study')} hint={t('study.hint')} onClick={() => go('study')} />
     <Item icon={FileArrowDownIcon} label={t('import')} hint={t('import.hint')} onClick={() => go('import')} />
+    <Item icon={CardsIcon} label={t('cards')} hint={t('cards.hint')} onClick={() => go('cards')} />
     <Item icon={SparkleIcon} label={t('ai')} hint={ai?.on ? t('ai.onHint') : t('ai.offHint')} onClick={() => go('ai')} />
     <Item icon={ArchiveIcon} label={t('backup')} hint={t('backup.hint')} onClick={() => go('backup')} />
     <Item icon={CloudIcon} label={t('sync')} hint={sync?.on ? t('ai.onHint') : t('sync.offHint')} onClick={() => go('sync')} />
@@ -63,12 +66,22 @@ function QueuePage() {
 const Licenses = () => <><p className="p">{t('licenses.text')}</p>{licenses.map((l) => <div key={l.name} className="log"><span>{l.name}<small>{l.license}</small></span></div>)}</>;
 
 function StudyPage() {
-  const n = useLive(() => app.a.study.daily(), []);
+  const n = useLive(() => app.a.study.daily(), []), r = useLive(remindSetting, []), [no, setNo] = useState(false);
+  // Il permesso si può togliere anche dopo, dalle impostazioni del telefono: allora il promemoria è acceso ma muto, e va detto.
+  useEffect(() => { if (r?.on) void app.p.canNotify(false).then((ok) => setNo(!ok)); }, [r?.on]);
+  const set = async (x: RemindSetting) => {
+    if (x.on && !(await app.p.canNotify(true))) { setNo(true); x = { ...x, on: false }; } else if (x.on) setNo(false);
+    await app.a.setSetting('remind', x); app.a.store.notify(); await planReminders().catch((e: Error) => { console.warn('promemoria', e.message); });
+  };
   return <><p className="p">{t('study.text')}</p><h2 className="sec-h">{t('study.daily')}</h2>
     <div className="chips wrap" role="radiogroup" aria-label={t('study.daily')}>{[5, 10, 15, 20, 30, 50, 80].map((x) => <button key={x} type="button" role="radio" aria-checked={x === n} className={`chip text${x === n ? ' on' : ''}`} onClick={() => void app.a.study.setDaily(x)}>{x}</button>)}</div>
-    <p className="p">{t('study.dailyText')}</p><h2 className="sec-h">{t('study.how')}</h2><p className="p">{t('study.howText')}</p></>;
+    <p className="p">{t('study.dailyText')}</p>
+    {r && <><h2 className="sec-h">{t('remind')}</h2><Switch label={t('remind.on')} hint={t('remind.hint')} on={r.on} onChange={(on) => void set({ ...r, on })} />
+      {r.on && <label className="field"><span>{t('remind.time')}</span><input className="input" type="time" value={r.time} onChange={(e) => { if (e.target.value) void set({ ...r, time: e.target.value }); }} /></label>}
+      {no && <div className="notice bad" role="alert"><span>{t('remind.denied')}</span><button type="button" onClick={() => app.p.appSettings()}>{t('settings')}</button></div>}
+      {r.on && <p className="p">{t('remind.phone')}</p>}</>}<h2 className="sec-h">{t('study.how')}</h2><p className="p">{t('study.howText')}</p></>;
 }
-const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, sync: SyncPage, study: StudyPage, import: Import, licenses: Licenses };
+const PAGES: Record<string, () => React.ReactNode> = { ai: AiPage, backup: Backup, categories: Categories, trash: Trash, queue: QueuePage, sync: SyncPage, study: StudyPage, import: Import, cards: Cards, licenses: Licenses };
 export function Settings({ page }: { page?: string }) {
   useLang();
   const P = page ? PAGES[page]! : Main;

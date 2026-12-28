@@ -60,8 +60,8 @@ jobs:
         run: |
           export NODARIO_KEYSTORE="$RUNNER_TEMP/prova.p12" NODARIO_KEYSTORE_PASSWORD=solo-per-la-prova
           keytool -genkeypair -keystore "$NODARIO_KEYSTORE" -storetype PKCS12 -storepass "$NODARIO_KEYSTORE_PASSWORD" -alias nodario -keyalg RSA -keysize 2048 -validity 30 -dname CN=prova
-          # La 0.2.0 com'era, con la stessa chiave: serve a provare l'aggiornamento.
-          git fetch --depth 1 origin tag v0.2.0 && git worktree add "$RUNNER_TEMP/vecchia" v0.2.0
+          # La versione pubblicata prima di questa, con la stessa chiave: serve a provare l'aggiornamento. Quello dalla 0.2.0 si prova nel nucleo, con un archivio vero.
+          git fetch --depth 1 origin tag v0.3.0 && git worktree add "$RUNNER_TEMP/vecchia" v0.3.0
           (cd "$RUNNER_TEMP/vecchia" && npm ci && cd app && npx vite build --mode test && NODARIO_PROVA=1 npx cap sync android && cd android && ./gradlew :app:assembleRelease -PtutteAbi --console=plain)
           cp "$RUNNER_TEMP/vecchia/app/android/app/build/outputs/apk/release/app-release.apk" app/android/app/build/vecchia.apk
           (cd app/android && ./gradlew :app:assembleRelease -PtutteAbi --console=plain && cp app/build/outputs/apk/release/app-release.apk app/build/prova-release.apk)

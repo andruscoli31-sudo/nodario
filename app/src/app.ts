@@ -38,7 +38,8 @@ export const catOf = (id: string | null | undefined): Cat | undefined => cats.va
 export type Tab = 'today' | 'courses' | 'home' | 'search' | 'network';
 export type View =
   | { name: 'capture'; topic?: { id: string; name: string } } | { name: 'note'; id: string; at?: [number, number] } | { name: 'settings'; page?: string } | { name: 'ask'; q?: string }
-  | { name: 'sort' } | { name: 'check' } | { name: 'course'; id: string } | { name: 'topic'; id: string } | { name: 'session'; size: number; course?: string; topic?: string; ahead?: boolean };
+  | { name: 'sort' } | { name: 'check' } | { name: 'course'; id: string } | { name: 'topic'; id: string } | { name: 'session'; size: number; course?: string; topic?: string; ahead?: boolean; ids?: string[] }
+  | { name: 'exam' } | { name: 'result'; id: string } | { name: 'progress'; course?: string } | { name: 'hard'; course?: string };
 export const tab = new Observable<Tab>('today');
 export const stack = new Observable<View[]>([]);
 export const open = (v: View): void => stack.set([...stack.value, v]);

@@ -1,5 +1,5 @@
 import { CheckIcon, ExclamationMarkIcon } from '@phosphor-icons/react';
-import type { Asked, Range, TopicState, Vote } from '@nodario/core';
+import { daysTo, type Asked, type Range, type TopicState, type Vote } from '@nodario/core';
 import { useEffect } from 'react';
 import { lang, t } from './i18n';
 import { lineOf } from './palette';
@@ -18,6 +18,8 @@ export function until(ms: number): string {
 export const minutes = (n: number, ms: number): number => Math.max(1, Math.round((n * ms) / 60_000));
 export const VOTES: [Vote, string][] = [[1, 'vote.1'], [2, 'vote.2'], [3, 'vote.3'], [4, 'vote.4']];
 
+/** «Esame tra 8 giorni», contando le giornate. */
+export const examIn = (at: number): string => { const n = daysTo(at, Date.now()); return n <= 0 ? t('exam.today') : n === 1 ? t('exam.tomorrow') : t('exam.in', { n }); };
 /** Dove sta oggi nella nota il passaggio da cui nasce la domanda. */
 export const spot = (q: Asked): Range | undefined => (q.passage && q.passage.state !== 'lost' ? [q.passage.start, q.passage.end] : undefined);
 

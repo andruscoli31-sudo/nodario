@@ -1,3 +1,4 @@
+import { compose, readExtra, type Draft } from './kinds.ts';
 import { makeAnchor, reblock, resolveAnchor, type Anchor, type Block, type Resolved } from './blocks.ts';
 import type { SqlDriver, SqlValue, Stmt } from './driver.ts';
 import { Clock, uuid } from './ids.ts';
@@ -407,7 +408,11 @@ export class Archive {
     const c = (await this.db.query<Conflict>(`SELECT * FROM conflicts WHERE id = ?`, [id]))[0];
     if (!c) return;
     const value = choice === 'lost' ? c.lost : choice === 'both' ? `${(c.entity === 'notes' && c.field === 'body' ? (await this.note(c.entity_id))?.body : null) ?? c.kept ?? ''}\n\n———\n\n${c.lost ?? ''}` : c.kept;
-    if (choice !== 'kept') {
+    if (c.entity === 'questions' && c.field === 'extra') {
+      // I dettagli di una domanda sono dati, non testo: due versioni non si uniscono, e domanda e risposta li seguono.
+      const q = await this.store.get<{ kind: Draft['kind']; prompt: string; answer: string }>('questions', c.entity_id);
+      if (q && choice === 'lost') await this.store.mutate([{ entity: 'questions', id: c.entity_id, patch: compose({ kind: q.kind, prompt: q.prompt, answer: q.answer, extra: readExtra(c.lost) }) ?? { extra: c.lost } }]);
+    } else if (choice !== 'kept') {
       if (c.entity === 'notes') await this.updateNote(c.entity_id, c.field === 'body' ? { body: value ?? '' } : { title: value });
       else await this.store.mutate([{ entity: c.entity as 'derived', id: c.entity_id, patch: { [c.field]: value } }]);
     }

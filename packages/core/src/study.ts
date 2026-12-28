@@ -3,6 +3,7 @@ import type { Archive, Card } from './archive.ts';
 import { makeAnchor, resolveAnchor, type Anchor, type Block, type Resolved } from './blocks.ts';
 import type { SqlValue, Stmt } from './driver.ts';
 import { uuid } from './ids.ts';
+import { compose, type Draft, type Kind } from './kinds.ts';
 import { inlineQuestions } from './markdown.ts';
 import type { Change } from './store.ts';
 import { groupBy } from './text.ts';
@@ -12,7 +13,7 @@ export interface Course extends Meta { name: string; goal: string | null; color:
 export interface Topic extends Meta { course_id: string; name: string; position: number }
 export type Stale = 'changed' | 'lost';
 export interface Question extends Meta {
-  note_id: string; topic_id: string | null; kind: 'open'; prompt: string; answer: string; extra: string | null; origin: 'manual' | 'inline'; block: string | null; anchor: string | null; stale: Stale | null; suspended: 0 | 1;
+  note_id: string; topic_id: string | null; kind: Kind; prompt: string; answer: string; extra: string | null; origin: 'manual' | 'inline'; block: string | null; anchor: string | null; stale: Stale | null; suspended: 0 | 1;
 }
 export interface Memory { question_id: string; due: number; stability: number; difficulty: number; state: State; steps: number; reps: number; lapses: number; days: number; last_at: number }
 /** Non la sapevo, a fatica, bene, facile. */
@@ -22,12 +23,16 @@ export interface TopicCard extends Topic { state: TopicState; questions: number;
 export interface CourseCard extends Course { topics: number; solid: number; slipping: number; questions: number; due: number }
 export interface Asked extends Question { topic: string; course_id: string; course: string; color: string; icon: string; note_title: string; memory: Memory | null; passage: (Resolved & { quote: string }) | null }
 /** Che cosa si può fare oggi. `few`, `right` e `many` sono le tre misure tra cui scegliere. */
-export interface Plan { due: number; fresh: number; done: number; daily: number; few: number; right: number; many: number; ahead: number; ms: number; lines: { course_id: string; name: string; color: string; n: number }[] }
+export interface Plan { due: number; fresh: number; done: number; daily: number; few: number; right: number; many: number; ahead: number; ms: number; news: number; lines: { course_id: string; name: string; color: string; n: number }[] }
 
 const DAY = 86_400_000;
+/** Quante volte bisogna averla dimenticata perché una domanda possa essere difficile. */
+export const LAPSES = 3;
 // Una sola tappa di dieci minuti: ciò che non si sapeva torna nella stessa sessione, il resto va subito ai giorni.
 const P = generatorParameters({ enable_fuzz: true, learning_steps: ['10m'], relearning_steps: ['10m'] });
 const F = fsrs(P);
+/** Quanti giorni mancano a una data, contando le giornate di studio. */
+export const daysTo = (at: number, now: number): number => Math.round((dayStart(at) - dayStart(now)) / DAY);
 export const DAILY = 15, FEW = 5;
 /** Quanto prima della scadenza una domanda può tornare nella stessa sessione. */
 export const SOON = 20 * 60_000;
@@ -53,7 +58,7 @@ export function preview(m: Memory | null, now: number): Record<Vote, number> {
 /** Probabilità di ricordare adesso, da 0 a 1. */
 export const recall = (m: Pick<Memory, 'stability' | 'last_at'>, now: number): number => forgetting_curve(P.w, Math.max(0, (now - m.last_at) / DAY), m.stability);
 
-type Light = { id: string; topic_id: string; course_id: string; due: number | null; stability: number; state: State; reps: number; lapses: number; last_at: number; place: number; born: number };
+export type Light = { id: string; topic_id: string; course_id: string; exam: number | null; due: number | null; stability: number; state: State; reps: number; lapses: number; last_at: number; place: number; born: number };
 export function topicState(list: Pick<Light, 'due' | 'stability' | 'state' | 'reps' | 'lapses' | 'last_at'>[], now: number): { state: TopicState; seen: number; risk: number } {
   const seen = list.filter((q) => q.due !== null), learnt = seen.filter((q) => q.reps > 1);
   const risk = learnt.filter((q) => q.state === State.Relearning || recall(q, now) < 0.8).length;
@@ -89,13 +94,13 @@ export class Study {
   private get now() { return this.a.now(); }
 
   // ---------- corsi e argomenti
-  async createCourse(c: { name: string; color: string; icon: string; goal?: string; category_id?: string | null; topics?: string[] }, source?: string): Promise<string> {
+  async createCourse(c: { name: string; color: string; icon: string; goal?: string; category_id?: string | null; topics?: string[]; exam_at?: number | null }, source?: string): Promise<string> {
     const id = uuid(), pos = (await this.db.query<{ p: number | null }>(`SELECT max(position) AS p FROM courses`))[0]?.p ?? -1;
-    await this.a.store.mutate([{ entity: 'courses', id, create: true, patch: { name: c.name.trim(), goal: c.goal?.trim() || null, color: c.color, icon: c.icon, category_id: c.category_id ?? null, position: pos + 1, archived: 0 } },
+    await this.a.store.mutate([{ entity: 'courses', id, create: true, patch: { name: c.name.trim(), goal: c.goal?.trim() || null, color: c.color, icon: c.icon, category_id: c.category_id ?? null, position: pos + 1, archived: 0, exam_at: c.exam_at ?? null } },
       ...(c.topics ?? []).map((name, position): Change => ({ entity: 'topics', patch: { course_id: id, name, position } }))], { kind: 'user', id: 'me', source });
     return id;
   }
-  updateCourse(id: string, patch: { name?: string; goal?: string | null; color?: string; icon?: string; category_id?: string | null; archived?: 0 | 1 }) { return this.a.store.mutate([{ entity: 'courses', id, patch }]); }
+  updateCourse(id: string, patch: { name?: string; goal?: string | null; color?: string; icon?: string; category_id?: string | null; archived?: 0 | 1; exam_at?: number | null }) { return this.a.store.mutate([{ entity: 'courses', id, patch }]); }
   /** Il corso si toglie, le note e le domande restano: rimettendolo tutto torna com'era. */
   async removeCourse(id: string): Promise<void> {
     const topics = await this.db.query<{ id: string }>(`SELECT id FROM topics WHERE course_id = ? AND deleted_at IS NULL`, [id]);
@@ -121,9 +126,9 @@ export class Study {
   restoreTopic(id: string) { return this.a.store.mutate([{ entity: 'topics', id, patch: { deleted_at: null } }]); }
   orderTopics(ids: string[]) { return this.a.store.mutate(ids.map((id, position): Change => ({ entity: 'topics', id, patch: { position } }))); }
 
-  private async light(where = '', params: SqlValue[] = []): Promise<Light[]> {
+  async light(where = '', params: SqlValue[] = []): Promise<Light[]> {
     await this.flush();
-    return this.db.query<Light>(`SELECT q.id, q.topic_id, t.course_id, m.due, m.stability, m.state, m.reps, m.lapses, m.last_at, t.position AS place, q.created_at AS born FROM ${LIVE} WHERE ${ACTIVE} AND c.archived = 0 ${where}`, params);
+    return this.db.query<Light>(`SELECT q.id, q.topic_id, t.course_id, c.exam_at AS exam, m.due, m.stability, m.state, m.reps, m.lapses, m.last_at, t.position AS place, q.created_at AS born FROM ${LIVE} WHERE ${ACTIVE} AND c.archived = 0 ${where}`, params);
   }
   private isDue = (q: Light, end: number) => q.due !== null && q.due < end;
   async courses(archived = false): Promise<CourseCard[]> {
@@ -218,18 +223,31 @@ export class Study {
     for (const x of list) await this.align(x.id);
   }
   /** Una domanda nasce sempre da una nota e sta in un argomento; se la nota non c'è ancora, ci entra. */
-  async addQuestion(q: { note_id: string; topic_id: string; prompt: string; answer: string; range?: [number, number] }): Promise<string> {
+  async addQuestion(q: { note_id: string; topic_id: string; prompt: string; answer: string; range?: [number, number]; kind?: Kind; extra?: Draft['extra'] }): Promise<string> {
+    const c = compose({ kind: q.kind ?? 'open', prompt: q.prompt, answer: q.answer, extra: q.extra });
+    if (!c) throw new Error('QUESTION_INCOMPLETE');
     const n = (await this.a.note(q.note_id))!;
     const anchor = q.range ? JSON.stringify(makeAnchor(n.body, JSON.parse(n.blocks) as Block[], q.range[0], q.range[1])) : null;
     if (!(await this.topicsOf(q.note_id)).some((t) => t.id === q.topic_id)) await this.putNotes(q.topic_id, [q.note_id]);
-    return (await this.a.store.mutate([{ entity: 'questions', patch: { note_id: q.note_id, topic_id: q.topic_id, kind: 'open', prompt: q.prompt.trim(), answer: q.answer.trim(), origin: 'manual', anchor, suspended: 0 } }]))[0]!;
+    return (await this.a.store.mutate([{ entity: 'questions', patch: { note_id: q.note_id, topic_id: q.topic_id, ...c, origin: 'manual', anchor, suspended: 0 } }]))[0]!;
   }
   /** Se cambia argomento, ci entra anche la sua nota: senza, la domanda non si studierebbe più. */
-  async updateQuestion(id: string, patch: { prompt?: string; answer?: string; topic_id?: string; suspended?: 0 | 1 }): Promise<void> {
+  async updateQuestion(id: string, patch: { draft?: Draft; topic_id?: string; suspended?: 0 | 1 }): Promise<void> {
     const q = patch.topic_id ? await this.a.store.get<Question>('questions', id) : undefined;
     if (q && !(await this.topicsOf(q.note_id)).some((t) => t.id === patch.topic_id)) await this.putNotes(patch.topic_id!, [q.note_id]);
-    await this.a.store.mutate([{ entity: 'questions', id, patch }]);
+    const { draft, ...rest } = patch;
+    let c: ReturnType<typeof compose> | undefined;
+    if (draft) {
+      c = compose(draft);
+      if (!c) throw new Error('QUESTION_INCOMPLETE');
+    }
+    await this.a.store.mutate([{ entity: 'questions', id, patch: { ...rest, ...c } }]);
+    // Riscrivere una domanda che sfuggiva spesso le dà una nuova possibilità.
+    if (draft && ((await this.db.query<{ lapses: number }>(`SELECT lapses FROM memory WHERE question_id = ?`, [id]))[0]?.lapses ?? 0) >= LAPSES) await this.calm(id);
   }
+  /** «Va bene così»: gli errori fatti finora non la fanno più contare tra le difficili. Resta fuori dalla domanda, che non cambia. */
+  async calm(id: string): Promise<void> { await this.a.setSetting('calm', { ...(await this.calmed()), [id]: this.now }); this.a.store.notify(); }
+  calmed(): Promise<Record<string, number>> { return this.a.setting<Record<string, number>>('calm', {}); }
   removeQuestion(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { deleted_at: this.now } }]); }
   restoreQuestion(id: string) { return this.a.store.mutate([{ entity: 'questions', id, patch: { deleted_at: null } }]); }
   /** «Va bene così»: la domanda si aggancia al passaggio com'è adesso. */
@@ -239,7 +257,7 @@ export class Study {
     const blocks = JSON.parse(n.blocks) as Block[], r = q.anchor ? resolveAnchor(n.body, blocks, JSON.parse(q.anchor) as Anchor) : null;
     await this.a.store.mutate([{ entity: 'questions', id, patch: { stale: null, anchor: r && r.state !== 'lost' ? JSON.stringify(makeAnchor(n.body, blocks, r.start, r.end)) : null } }]);
   }
-  private async read(where: string, params: SqlValue[] = [], order = 'q.created_at, q.id'): Promise<Asked[]> {
+  async read(where: string, params: SqlValue[] = [], order = 'q.created_at, q.id'): Promise<Asked[]> {
     await this.flush();
     type Row = Question & { topic: string | null; course_id: string | null; course: string | null; color: string | null; icon: string | null; body: string; blocks: string; m_due: number | null; stability: number; difficulty: number; state: State; steps: number; reps: number; lapses: number; days: number; last_at: number };
     const rows = await this.db.query<Row>(`SELECT q.*, t.name AS topic, c.id AS course_id, c.name AS course, c.color, c.icon, n.body, n.blocks, m.due AS m_due, m.stability, m.difficulty, m.state, m.steps, m.reps, m.lapses, m.days, m.last_at
@@ -294,31 +312,35 @@ export class Study {
     // A parità (a gruppi di cinque punti) si alternano gli argomenti, così anche una sessione corta tocca cose diverse.
     const rank = (q: Light) => (q.state === State.Review ? Math.ceil((1 - recall(q, now)) * 20) + 1 : 0);
     const due = [...groupBy(all.filter((q) => this.isDue(q, end)).sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1)), rank).values()].flatMap(mix);
-    const fresh = all.filter((q) => q.due === null).sort((a, b) => a.place - b.place || a.born - b.born || (a.id < b.id ? -1 : 1));
+    // Con un esame vicino le domande mai viste passano avanti, a un ritmo che le fa vedere tutte due giorni prima.
+    const soon = (q: Light) => (q.exam && q.exam > now ? q.exam : Infinity);
+    const fresh = all.filter((q) => q.due === null).sort((a, b) => (soon(a) === soon(b) ? 0 : soon(a) - soon(b)) || a.place - b.place || a.born - b.born || (a.id < b.id ? -1 : 1));
     const ahead = all.filter((q) => q.due !== null && q.due >= end).sort((a, b) => recall(a, now) - recall(b, now));
     const t = (await this.db.query<{ done: number; first: number }>(`SELECT count(DISTINCT question_id) AS done, count(DISTINCT CASE WHEN NOT EXISTS (SELECT 1 FROM reviews o WHERE o.question_id = r.question_id AND o.deleted_at IS NULL AND o.created_at < ?1) THEN question_id END) AS first FROM reviews r WHERE r.deleted_at IS NULL AND r.created_at >= ?1`, [start]))[0]!;
-    const daily = await this.daily();
-    return { all, due, fresh, ahead, daily, done: t.done, news: Math.max(0, Math.max(3, Math.ceil(daily / 2)) - t.first) };
+    const daily = await this.daily(), rush = [...groupBy(fresh.filter((q) => soon(q) < Infinity), soon)].reduce((n, [at, l]) => n + Math.ceil(l.length / Math.max(1, daysTo(at, now) - 2)), 0);
+    return { all, due, fresh, ahead, daily, done: t.done, rush: rush > 0, news: Math.max(0, Math.max(3, Math.ceil(daily / 2), rush) - t.first) };
   }
   async plan(courseId?: string): Promise<Plan> {
     const p = await this.pool(courseId), avail = p.due.length + p.fresh.length;
     const right = Math.max(0, Math.min(p.daily - p.done, p.due.length + Math.min(p.fresh.length, p.news)));
-    const times = (await this.db.query<{ ms: number }>(`SELECT ms FROM reviews WHERE deleted_at IS NULL AND ms IS NOT NULL ORDER BY created_at DESC LIMIT 100`)).map((r) => Math.min(r.ms, 120_000)).sort((a, b) => a - b);
+    const times = (await this.db.query<{ ms: number }>(`SELECT ms FROM reviews WHERE deleted_at IS NULL AND ms IS NOT NULL AND mode IN ('review','ahead') ORDER BY created_at DESC LIMIT 100`)).map((r) => Math.min(r.ms, 120_000)).sort((a, b) => a - b);
     const chosen = this.pick(p, right || Math.min(FEW, avail)), names = new Map((await this.db.query<{ id: string; name: string; color: string }>(`SELECT id, name, color FROM courses`)).map((c) => [c.id, c]));
     return {
+      news: p.news,
       due: p.due.length, fresh: p.fresh.length, done: p.done, daily: p.daily, few: Math.min(FEW, avail), right, many: Math.min(avail, Math.max(p.daily * 2, FEW * 4)), ahead: p.ahead.length,
       ms: times.length >= 5 ? Math.max(8000, times[times.length >> 1]!) : 30_000,
       lines: [...groupBy(chosen, (q) => q.course_id)].map(([id, l]) => ({ course_id: id, name: names.get(id)!.name, color: names.get(id)!.color, n: l.length })).sort((a, b) => b.n - a.n),
     };
   }
   /** Tra le scadute e le nuove: le nuove prendono al massimo un terzo dei posti, o quelli che avanzano. */
-  private pick(p: { due: Light[]; fresh: Light[]; news: number; daily: number }, size: number): Light[] {
+  private pick(p: { due: Light[]; fresh: Light[]; news: number; daily: number; rush: boolean }, size: number): Light[] {
     const cap = size > p.daily ? size : Math.max(p.news, size <= FEW ? FEW : 0);
-    const room = Math.max(0, size - p.due.length), news = Math.min(p.fresh.length, Math.max(room, Math.min(cap, Math.floor(size / 3))));
+    const room = Math.max(0, size - p.due.length), news = Math.min(p.fresh.length, Math.max(room, Math.min(cap, Math.floor(size / (p.rush ? 2 : 3)))));
     return mix([...p.due.slice(0, size - news), ...p.fresh.slice(0, news)]);
   }
   /** Le domande di una sessione, già mescolate. `ahead` anticipa quelle dei prossimi giorni, dalle più deboli. */
-  async session(size: number, o: { course?: string; topic?: string; ahead?: boolean; not?: string[] } = {}): Promise<Asked[]> {
+  async session(size: number, o: { course?: string; topic?: string; ahead?: boolean; not?: string[]; ids?: string[] } = {}): Promise<Asked[]> {
+    if (o.ids) { const all = new Map((await this.read(`q.id IN (SELECT value FROM json_each(?)) AND q.suspended = 0`, [JSON.stringify(o.ids)])).map((q) => [q.id, q])); return o.ids.flatMap((id) => all.get(id) ?? []).slice(0, size); }
     const p = await this.pool(o.course), ok = (q: Light) => (!o.topic || q.topic_id === o.topic) && !o.not?.includes(q.id);
     const chosen = o.ahead ? mix(p.ahead.filter(ok).slice(0, size)) : this.pick({ ...p, due: p.due.filter(ok), fresh: p.fresh.filter(ok) }, size);
     const full = new Map((await this.read(`q.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(chosen.map((q) => q.id))])).map((q) => [q.id, q]));

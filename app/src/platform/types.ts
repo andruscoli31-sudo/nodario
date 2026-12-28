@@ -48,6 +48,10 @@ export interface Platform {
     /** Torna al Diario, da dove si era arrivati. */
     back(): void;
   };
+  /** Avvisi già pronti, dal più vicino: sostituiscono quelli di prima. */
+  remind(list: { at: number; title: string; text: string }[], channel: string): Promise<void>;
+  /** Se il telefono lascia mostrare avvisi; con `ask` lo chiede. */
+  canNotify(ask: boolean): Promise<boolean>;
   onResume(fn: () => void): void;
   appSettings(): void;
 }

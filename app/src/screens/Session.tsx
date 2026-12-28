@@ -1,52 +1,53 @@
-import { ArrowCounterClockwiseIcon, CaretRightIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
-import { plain, preview, SOON, type Asked, type Vote } from '@nodario/core';
+import { ApproximateEqualsIcon, ArrowCounterClockwiseIcon, CaretRightIcon, CheckIcon, PencilSimpleIcon, XIcon } from '@phosphor-icons/react';
+import { kindOf, mark, plain, preview, readExtra, replyText, SOON, type Asked, type Reply, type Vote } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { app, close, open, say, useLive } from '../app';
 import { t } from '../i18n';
-import { Markdown } from '../Markdown';
 import { spot, until, useHeader, VOTES } from '../study';
 import { Button, cx, IconButton, lineStyle } from '../ui';
+import { Answer, Given, Text } from './Answer';
 import { QuestionSheet } from './StudySheets';
 
 interface Step { q: Asked; again: boolean }
-interface Done { step: Step; review: string; rating: Vote; answer: string; queue: Step[]; count: number }
+interface Done { step: Step; review: string; rating: Vote; reply: Reply | null; queue: Step[]; count: number }
 /** Prima si risponde, poi si vede la soluzione. Ogni giudizio è già salvato: uscire a metà non perde nulla. */
-export function Session({ size, course, topic, ahead }: { size: number; course?: string; topic?: string; ahead?: boolean }) {
+export function Session({ size, course, topic, ahead, ids }: { size: number; course?: string; topic?: string; ahead?: boolean; ids?: string[] }) {
   const [queue, setQueue] = useState<Step[] | null>(null), [total, setTotal] = useState(0), [count, setCount] = useState(0), [log, setLog] = useState<Done[]>([]);
-  const [open_, setOpen] = useState(false), [edit, setEdit] = useState(false), [wrote, setWrote] = useState(''), [first, setFirst] = useState('');
-  const started = useRef(Date.now()), field = useRef<HTMLTextAreaElement>(null), busy = useRef(false), sheet = useRef<HTMLDivElement>(null);
-  const load = async (n: number, o: { ahead?: boolean } = { ahead }) => { const l = await app.a.study.session(n, { course, topic, ...o }); setLog([]); setCount(0); setTotal(l.length); setQueue(l.map((q) => ({ q, again: false }))); setOpen(false); started.current = Date.now(); };
+  const [open_, setOpen] = useState(false), [edit, setEdit] = useState(false), [reply, setReply] = useState<Reply | null>(null);
+  const started = useRef(Date.now()), busy = useRef(false), sheet = useRef<HTMLDivElement>(null);
+  const load = async (n: number, o: { ahead?: boolean; ids?: string[] } = { ahead, ids }) => { const l = await app.a.study.session(n, { course, topic, ...o }); setLog([]); setCount(0); setTotal(l.length); setQueue(l.map((q) => ({ q, again: false }))); setOpen(false); started.current = Date.now(); };
   useEffect(() => { void load(size); }, []);
   const step = queue?.[0];
   // Se intanto la nota è stata corretta, si vede subito il testo nuovo.
   const now_ = useLive(async () => (step ? await app.a.study.question(step.q.id) : undefined), [step?.q.id]);
   const q = step && now_?.id === step.q.id ? { ...now_, color: now_.color || step.q.color, topic: now_.topic || step.q.topic, memory: step.q.memory } : step?.q;
   useHeader(q ? q.color : queue ? 'done' : undefined, q ? undefined : '#fff');
-  const show = () => { setWrote(field.current?.value.trim() ?? ''); field.current?.blur(); setOpen(true); };
+  const show = () => { (document.activeElement as HTMLElement | null)?.blur(); setOpen(true); };
   useEffect(() => { if (open_) sheet.current?.focus({ preventScroll: true }); }, [open_]);
   const vote = async (rating: Vote) => {
     if (busy.current || !queue || !step) return;
     busy.current = true;
     app.p.haptic('light');
     try {
-    const now = Date.now(), { review, memory } = await app.a.study.grade(step.q, rating, { answer: wrote, ms: Math.min(now - started.current, 600_000), mode: ahead ? 'ahead' : 'review' });
+    const now = Date.now(), { review, memory } = await app.a.study.grade(step.q, rating, { answer: replyText(reply), ms: Math.min(now - started.current, 600_000), mode: ahead ? 'ahead' : 'review' });
     const rest = queue.slice(1);
     // Ciò che non si sapeva torna tra poco, ma non subito: qualche domanda più in là, o in fondo.
     if (memory.due - now < SOON) rest.splice(Math.min(rest.length, 4), 0, { q: { ...step.q, memory }, again: true });
-    setLog([...log, { step, review, rating, answer: wrote, queue, count }]);
-    setCount(count + (step.again ? 0 : 1)); setQueue(rest); setOpen(false); setWrote(''); setFirst(''); started.current = Date.now();
+    setLog([...log, { step, review, rating, reply, queue, count }]);
+    setCount(count + (step.again ? 0 : 1)); setQueue(rest); setOpen(false); setReply(null); started.current = Date.now();
     } catch (e) { console.warn('voto', (e as Error).message); say(t('saveError')); } finally { busy.current = false; }
   };
   const undo = async () => {
     const d = log.at(-1);
     if (!d || busy.current) return;
     busy.current = true;
-    await app.a.study.ungrade(d.review);
-    setLog(log.slice(0, -1)); setCount(d.count); setQueue(d.queue); setWrote(d.answer); setFirst(d.answer); setOpen(true); busy.current = false;
+    try { await app.a.study.ungrade(d.review); setLog(log.slice(0, -1)); setCount(d.count); setQueue(d.queue); setReply(d.reply); setOpen(true); }
+    catch (e) { console.warn('annulla', (e as Error).message); say(t('saveError')); } finally { busy.current = false; }
   };
-  const refresh = async () => { setEdit(false); if (!queue || !q) return; const x = await app.a.study.question(q.id); setQueue(x && !x.suspended ? [{ ...queue[0]!, q: x }, ...queue.slice(1)] : queue.slice(1)); if (!x || x.suspended) setTotal((n) => n - (step!.again ? 0 : 1)); };
+  const refresh = async () => { setEdit(false); if (!queue || !q) return; const x = await app.a.study.question(q.id); setQueue(x && !x.suspended ? [{ ...queue[0]!, q: x }, ...queue.slice(1)] : queue.slice(1)); if (!x || x.suspended) { setTotal((n) => n - (step!.again ? 0 : 1)); setOpen(false); setReply(null); started.current = Date.now(); } };
   if (!queue) return <main className="screen over session" />;
   if (!q) return <End log={log} course={course} topic={topic} more={(n) => void load(n, { ahead: false })} />;
+  const kind = kindOf(q), seed = String(log.length), marked = open_ ? mark(q, reply) : null, extra = readExtra(q.extra), hint = marked ? (marked.score === 1 ? 3 : marked.score ? 2 : 1) : 0;
   const next = preview(q.memory, Date.now()), done = total ? count / total : 0;
   return (
     <main className={cx('screen over session', open_ && 'open')} style={lineStyle(q.color)}>
@@ -54,17 +55,18 @@ export function Session({ size, course, topic, ahead }: { size: number; course?:
       <div className="ride" role="progressbar" aria-label={t('session.progress')} aria-valuenow={count} aria-valuemax={total}><i style={{ width: `${done * 100}%` }} /><b style={{ left: `${done * 100}%` }} /></div>
       <div className="ask-side">
         <small>{q.topic}</small>
-        <div className="prompt md"><Markdown src={q.prompt} /></div>
-        {!open_ && <textarea key={`${q.id}${log.length}`} ref={field} defaultValue={first} placeholder={t('session.write')} aria-label={t('session.write')} autoCapitalize="sentences" />}
+        <div className="prompt md"><Text q={q} src={q.prompt} /></div>
+        {!open_ && <Answer key={`${q.id}${log.length}${queue.length}`} q={q} seed={seed} reply={reply} onReply={setReply} />}
       </div>
-      {!open_ ? <div className="foot"><Button className="show wide" onClick={show}>{t('session.show')}</Button></div> : <>
+      {!open_ ? <div className="foot"><Button className="show wide" onClick={show}>{t(kind !== 'open' && reply ? 'session.check' : 'session.show')}</Button></div> : <>
         <div className="solution" ref={sheet} tabIndex={-1} aria-label={t('session.solution')} role="region">
-          {wrote && <p className="wrote"><b>{t('session.wrote')}</b> {wrote}</p>}
-          <div className="md body"><Markdown src={q.answer} /></div>
+          {marked && <p className={`outcome m${marked.score * 2}`} role="status">{marked.score === 1 ? <CheckIcon size={22} weight="bold" aria-hidden /> : marked.score ? <ApproximateEqualsIcon size={22} weight="bold" aria-hidden /> : <XIcon size={22} weight="bold" aria-hidden />}{t(`mark.${marked.score}`)}</p>}
+          <Given reply={reply} parts={marked?.parts} />
+          <div className="md body"><Text q={q} src={q.answer} />{extra.note && <div className="why"><Text q={q} src={extra.note} /></div>}</div>
           <button type="button" className="from" onClick={() => open({ name: 'note', id: q.note_id, at: spot(q) })}><span><b>{t('session.from', { name: q.note_title })}</b>{q.passage?.quote && <q>{plain(q.passage.quote).slice(0, 180)}</q>}</span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>
           <Button kind="ghost" icon={PencilSimpleIcon} onClick={() => setEdit(true)}>{t('q.edit')}</Button>
         </div>
-        <div className="votes" role="group" aria-label={t('session.vote')}>{VOTES.map(([v, k]) => <button key={v} type="button" className={`v${v}`} onClick={() => void vote(v)}><b>{t(k)}</b><small>{until(next[v] - Date.now())}</small></button>)}</div>
+        <div className="votes" role="group" aria-label={t('session.vote')}>{VOTES.map(([v, k]) => <button key={v} type="button" className={cx(`v${v}`, v === hint && 'hint')} aria-describedby={v === hint ? 'hint' : undefined} onClick={() => void vote(v)}><b>{t(k)}</b><small>{until(next[v] - Date.now())}</small></button>)}{hint > 0 && <span id="hint" hidden>{t('session.hint')}</span>}</div>
       </>}
       {edit && <QuestionSheet q={q} onClose={() => void refresh()} />}
     </main>

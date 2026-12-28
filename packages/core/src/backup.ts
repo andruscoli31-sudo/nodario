@@ -25,12 +25,12 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const PIECE = 1 << 20;
 const LIMIT = 3.9 * 2 ** 30;
 /** Impostazioni legate a questo telefono: non si copiano su un altro. */
-const LOCAL = /^(device_id|sync|backup|agent|ai_|inbox_done|draft|recent_searches|last_|draft_)/;
+const LOCAL = /^(device_id|sync|backup|agent|ai_|inbox_done|draft|recent_searches|last_|draft_|exam_draft|remind$)/;
 const TABLES = [...ENTITIES, 'events', 'clocks', 'conflicts', 'jobs', 'positions', 'settings'] as const;
 type Table = (typeof TABLES)[number];
 
 // ---------- scrittura
-class ZipOut {
+export class ZipOut {
   private chain: Promise<void> = Promise.resolve();
   private failed: unknown = null;
   private end!: () => void;

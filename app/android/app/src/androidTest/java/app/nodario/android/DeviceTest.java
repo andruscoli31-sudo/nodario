@@ -3,6 +3,8 @@ package app.nodario.android;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -10,6 +12,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.net.Uri;
+import android.os.Build;
+import android.service.notification.StatusBarNotification;
 import androidx.core.content.FileProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -47,6 +51,28 @@ public class DeviceTest {
         assertEquals("Titolo", o.getString("subject"));
         Inbox.done(c, o.getString("box"));
         assertEquals(0, Inbox.list(c).length());
+    }
+
+    private Notification shown() {
+        for (StatusBarNotification n : c.getSystemService(NotificationManager.class).getActiveNotifications()) if (n.getId() == Reminder.ID) return n.getNotification();
+        return null;
+    }
+    @Test public void reminder() throws Exception {
+        if (Build.VERSION.SDK_INT >= 33) InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(c.getPackageName(), "android.permission.POST_NOTIFICATIONS");
+        long now = System.currentTimeMillis();
+        JSONArray l = new JSONArray().put(new JSONObject().put("at", now + 60_000).put("title", "8 domande").put("text", "x")).put(new JSONObject().put("at", now + 86_400_000).put("title", "9 domande").put("text", "y"));
+        Reminder.set(c, l, "Ripasso");
+        assertEquals(null, shown());
+        // Quando suona si vede l'avviso e resta in attesa il prossimo.
+        assertEquals(now + 86_400_000, Reminder.next(c, now + 61_000));
+        for (int k = 0; k < 50 && shown() == null; k++) Thread.sleep(100);
+        assertEquals("8 domande", shown().extras.getString(Notification.EXTRA_TITLE));
+        // Telefono rimasto spento per giorni: niente avvisi vecchi.
+        Reminder.set(c, l, "Ripasso");
+        assertEquals(0, Reminder.next(c, now + 3 * 86_400_000L));
+        Thread.sleep(500);
+        assertEquals(null, shown());
+        Reminder.set(c, new JSONArray(), "Ripasso");
     }
 
     @Test public void ownPrivateFilesAreRefused() throws Exception {

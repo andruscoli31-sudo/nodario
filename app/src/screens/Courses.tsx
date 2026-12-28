@@ -1,11 +1,12 @@
-import { ArchiveIcon, ArrowsDownUpIcon, CaretRightIcon, CheckIcon, DotsSixVerticalIcon, MinusCircleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
-import { plain, type Asked, type TopicCard } from '@nodario/core';
+import { ArchiveIcon, ArrowsClockwiseIcon, ArrowsDownUpIcon, CaretRightIcon, ChartBarIcon, ExamIcon, CheckIcon, DotsSixVerticalIcon, MinusCircleIcon, PencilSimpleIcon, PlayIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { exams, hardQuestions, plain, type Asked, type TopicCard } from '@nodario/core';
 import { useRef, useState } from 'react';
 import { app, cats, close, open, say, useBack, useLive } from '../app';
-import { t } from '../i18n';
+import { ago, t } from '../i18n';
 import { iconOf } from '../palette';
-import { minutes, Stop, until, useHeader } from '../study';
+import { examIn, minutes, Stop, until, useHeader } from '../study';
 import { Button, Empty, IconButton, lineStyle, NoteRow, Sheet, Top } from '../ui';
+import { ExamSheet, percent } from './Exam';
 import { CourseSheet, NotesSheet, QuestionSheet } from './StudySheets';
 
 const stateText = (x: Pick<TopicCard, 'state' | 'questions'>) => (x.state === 'none' ? t('state.none') : t('state.with', { state: t(`state.${x.state}`), n: x.questions }));
@@ -44,15 +45,15 @@ function StudyButton({ course, topic }: { course: string; topic?: string }) {
 }
 
 export function Course({ id }: { id: string }) {
-  const d = useLive(async () => { const c = await app.a.study.course(id); if (!c || c.deleted_at) return null; return { c, topics: await app.a.study.topics(id), plan: await app.a.study.plan(id), gone: await app.a.study.removedTopics(id) }; }, [id]);
-  const [edit, setEdit] = useState(false), [order, setOrder] = useState<TopicCard[] | null>(null), [name, setName] = useState(''), [bin, setBin] = useState(false);
+  const d = useLive(async () => { const c = await app.a.study.course(id); if (!c || c.deleted_at) return null; return { c, topics: await app.a.study.topics(id), plan: await app.a.study.plan(id), gone: await app.a.study.removedTopics(id), tests: await exams(app.a, id), hard: (await hardQuestions(app.a, id)).length }; }, [id]);
+  const [edit, setEdit] = useState(false), [order, setOrder] = useState<TopicCard[] | null>(null), [name, setName] = useState(''), [bin, setBin] = useState(false), [test, setTest] = useState(false);
   const settle = () => { if (order) void app.a.study.orderTopics(order.map((x) => x.id)); setOrder(null); };
   useHeader(d ? d.c.color : undefined);
   useBack(!!order, settle);
   const drag = useRef<{ i: number; y: number } | null>(null), box = useRef<HTMLOListElement>(null);
   if (d === undefined) return <main className="screen over"><Top onBack={close} /></main>;
   if (d === null) return <main className="screen over"><Top onBack={close} /><div className="scroll"><p className="p">{t('course.gone')}</p></div></main>;
-  const { c, topics, plan, gone } = d, solid = topics.filter((x) => x.state === 'solid').length, list = order ?? topics;
+  const { c, topics, plan, gone, tests, hard } = d, solid = topics.filter((x) => x.state === 'solid').length, list = order ?? topics;
   const move = (from: number, to: number) => { if (to < 0 || to >= list.length || from === to) return; const x = [...list]; x.splice(to, 0, x.splice(from, 1)[0]!); setOrder(x); };
   const add = () => { const names = name.split('\n').filter((x) => x.trim()); if (!names.length) return; setName(''); void app.a.study.addTopics(id, names); };
   return (
@@ -64,7 +65,7 @@ export function Course({ id }: { id: string }) {
               {topics.length > 1 && <IconButton icon={ArrowsDownUpIcon} label={t('topic.order')} onClick={() => setOrder(topics)} />}
               <IconButton icon={PencilSimpleIcon} label={t('course.edit')} onClick={() => setEdit(true)} /></>}
           </Top>
-          <h1>{c.name}</h1>{c.goal && <p>{c.goal}</p>}
+          <h1>{c.name}</h1>{c.goal && <p>{c.goal}</p>}{!!c.exam_at && c.exam_at > Date.now() && <p className="exam-day">{examIn(c.exam_at)}</p>}
           {topics.length > 0 && <dl><div><dt>{t('course.solidOf')}</dt><dd>{t('of', { n: solid, m: topics.length })}</dd></div><div><dt>{t('course.today')}</dt><dd>{plan.due + plan.fresh > 0 ? plan.right || plan.few : 0}</dd></div></dl>}
           {!order && <StudyButton course={id} />}
         </header>
@@ -81,9 +82,15 @@ export function Course({ id }: { id: string }) {
         {!order && <div className="pad">
           {!topics.length && <p className="p">{t('course.topicsEmpty')}</p>}
           <form className="add-row" onSubmit={(e) => { e.preventDefault(); add(); }}><input className="input" value={name} placeholder={t('topic.new')} aria-label={t('topic.new')} autoCapitalize="sentences" enterKeyHint="done" onChange={(e) => setName(e.target.value)} /><IconButton icon={PlusIcon} label={t('add')} type="submit" disabled={!name.trim()} /></form>
+          {topics.some((x) => x.questions > 0) && <><h2 className="sec-h" style={{ marginTop: 20 }}>{t('course.more')}</h2>
+            <button type="button" className="item" onClick={() => setTest(true)}><ExamIcon size={24} weight="bold" aria-hidden /><span>{t('exam.do')}<small>{t('exam.doHint')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>
+            <button type="button" className="item" onClick={() => open({ name: 'progress', course: id })}><ChartBarIcon size={24} weight="bold" aria-hidden /><span>{t('progress')}<small>{t('progress.hint')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>
+            {hard > 0 && <button type="button" className="item" onClick={() => open({ name: 'hard', course: id })}><ArrowsClockwiseIcon size={24} weight="bold" aria-hidden /><span>{t('hard')}<small>{t('today.hard', { n: hard })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}</>}
+          {tests.length > 0 && <><h2 className="sec-h">{t('exam.past')}</h2>{tests.slice(0, 10).map((x) => <button key={x.id} type="button" className="item" onClick={() => open({ name: 'result', id: x.id })}><span>{percent(x.score)}<small>{ago(x.at)}, {t('n.cards', { n: x.n })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>)}</>}
           {gone.length > 0 && <><Button kind="ghost" icon={TrashIcon} onClick={() => setBin(!bin)}>{t('topics.removed', { n: gone.length })}</Button>{bin && gone.map((x) => <div key={x.id} className="item"><span>{x.name}</span><Button kind="ghost" onClick={() => void app.a.study.restoreTopic(x.id)}>{t('restore')}</Button></div>)}</>}
         </div>}
       </div>
+      {test && <ExamSheet course={id} name={c.name} onClose={() => setTest(false)} />}
       {edit && <CourseSheet course={c} onClose={() => setEdit(false)} />}
     </main>
   );

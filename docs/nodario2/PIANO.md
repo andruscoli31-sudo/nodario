@@ -16,7 +16,7 @@ Regole che valgono in ogni fase:
 | Fase | Contenuto | Stato |
 | --- | --- | --- |
 | 1 | Design, Oggi, Corsi, note formattate, domande a mano, ripasso FSRS, importazione | Fatta, versione 0.3.0 |
-| 2 | Tipi di domanda, modalità esame, progressi, carte difficili, promemoria, import ed export delle carte | |
+| 2 | Tipi di domanda, modalità esame, progressi, carte difficili, promemoria, import ed export delle carte | Fatta, versione 0.4.0 |
 | 3 | AI facoltativa: domande proposte, correzione delle risposte, Spiegalo tu, tutor, controllo delle note, proposte da agenti esterni | |
 | 4 | Laboratorio: codice eseguibile in riquadro isolato, simulatori, strumenti su misura, progetti pratici | |
 | 5 | Mappa di padronanza, prerequisiti, collegamenti tra concetti | |
@@ -33,6 +33,15 @@ Lo schema dei dati si progetta nella fase 1 pensando a tutte. Si realizza una fa
 - **Sessione**: FSRS con una libreria libera, risposta scrivibile, soluzione e fonte, quattro giudizi, argomenti mescolati, limite quotidiano, niente valanga di arretrati, annulla ultimo voto.
 - **Importazione** da .txt, .md e .zip: anteprima, doppioni segnalati, annullabile in blocco.
 - **Backup, ripristino, esportazione e sincronizzazione** estesi ai nuovi dati.
+
+## Fase 2 (versione 0.4.0): che cosa deve esserci
+- **Tipi di domanda**: aperta, risposta breve, spazi, scelta, ordine. L'app controlla e propone il giudizio, la persona decide. Spiegazione facoltativa.
+- **Esame**: argomenti, numero e tempo a scelta; soluzioni solo alla fine; si riprende dopo una chiusura; le aperte si correggono da soli; risultato per argomento e ripasso di ciò che è sbagliato. Le risposte contano anche per il ripasso.
+- **Giorno dell'esame** nel corso: le domande nuove si distribuiscono in tempo.
+- **Progressi**: giorni di studio, percentuale ricordata, domande salde, carico dei prossimi giorni. Niente serie da non interrompere.
+- **Domande difficili**: riscrivere, mettere a riposo o lasciare così.
+- **Promemoria**: spento finché non lo si accende, uno al giorno, mai a chi ha già studiato.
+- **Carte**: da Anki (.apkg vecchi e nuovi) e da tabelle, con anteprima, doppioni e annulla; verso Anki e verso una tabella.
 
 ## Vincoli
 - Non si perde mai un dato. Migrazioni solo in coda, backup automatico prima di migrare, aggiornamento provato da un archivio 0.2.0 con dati dentro.

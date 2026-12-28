@@ -196,6 +196,10 @@
   "license": "Apache-2.0"
  },
  {
+  "name": "fzstd",
+  "license": "MIT"
+ },
+ {
   "name": "guid-typescript",
   "license": "ISC"
  },

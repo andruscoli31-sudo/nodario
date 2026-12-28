@@ -75,6 +75,7 @@ export async function webPlatform(): Promise<Platform> {
     haptic: () => undefined, widget: () => undefined,
     onBack: () => undefined,
     onLaunch: (fn) => { if (location.hash.length > 1) fn(location.hash.slice(1), location.hash.includes('/')); },
+    remind: async (list) => { localStorage.setItem('promemoria', JSON.stringify(list)); }, canNotify: async () => localStorage.getItem('avvisi') !== 'no',
     onResume: (fn) => document.addEventListener('visibilitychange', () => { if (!document.hidden) fn(); }),
     appSettings: () => undefined,
   };

@@ -1,10 +1,12 @@
-import { ArrowRightIcon, CaretRightIcon, GearSixIcon, GraduationCapIcon, NotePencilIcon, PlayIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react';
+import { ArrowRightIcon, ArrowsClockwiseIcon, CalendarDotsIcon, CaretRightIcon, ChartBarIcon, GearSixIcon, GraduationCapIcon, NotePencilIcon, PlayIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react';
+import { daysTo, hardQuestions } from '@nodario/core';
 import { useState } from 'react';
 import { app, cats, open, tab, useLive } from '../app';
 import { ago, lang, t } from '../i18n';
 import { lineOf } from '../palette';
-import { minutes, useHeader } from '../study';
+import { examIn, minutes, useHeader } from '../study';
 import { Button, IconButton, lineStyle, NoteRow } from '../ui';
+import { ExamPlace } from './Exam';
 import { CourseSheet } from './StudySheets';
 
 const date = () => { const s = new Intl.DateTimeFormat(lang(), { weekday: 'long', day: 'numeric', month: 'long' }).format(Date.now()); return s[0]!.toUpperCase() + s.slice(1); };
@@ -33,6 +35,8 @@ export function Today() {
   const sort = useLive(() => app.a.counts().then((c) => c.review), []) ?? 0, stale = useLive(() => app.a.study.stale(), []) ?? 0;
   const recent = useLive(() => app.a.list({}, 5), []);
   const last = useLive(async () => { const l = await app.a.setting<LastPlace | null>('last_place', null), card = l && (await app.a.card(l.note)); if (!card || card.deleted_at) return null; return { card, at: l.at, topic: (await app.a.study.topicsOf(l.note))[0] }; }, []);
+  const hard = useLive(async () => (await hardQuestions(app.a)).length, []) ?? 0;
+  const soon = courses?.filter((c) => c.exam_at && c.exam_at > Date.now() && daysTo(c.exam_at, Date.now()) <= 14).sort((a, b) => a.exam_at! - b.exam_at!)[0];
   if (!plan || !courses || !recent) return <main className="screen tabbed"><div className="hero" /></main>;
   const left = plan.due + plan.fresh, enough = plan.right === 0 && left > 0;
   // Le tre misure compaiono solo se sono davvero diverse.
@@ -46,7 +50,7 @@ export function Today() {
       <div className="scroll">
         <section className="hero">
           {left > 0 && !enough && <Lines colors={colors} />}
-          <header><div><h1>{t('today')}</h1><p>{date()}</p></div><IconButton icon={GearSixIcon} label={t('settings')} onClick={() => open({ name: 'settings' })} /></header>
+          <header><div><h1>{t('today')}</h1><p>{date()}</p></div>{!none && <IconButton icon={ChartBarIcon} label={t('progress')} onClick={() => open({ name: 'progress' })} />}<IconButton icon={GearSixIcon} label={t('settings')} onClick={() => open({ name: 'settings' })} /></header>
           {(!left || enough) && <Band colors={colors} />}
           {none ? <div className="hero-main"><h2>{t('today.none')}</h2><p>{t('today.noneText')}</p><Button className="go" icon={GraduationCapIcon} onClick={() => setMake(true)}>{t('course.first')}</Button></div>
             : empty ? <div className="hero-main"><h2>{t('today.empty')}</h2><p>{t('today.emptyText')}</p><Button className="go" icon={ArrowRightIcon} onClick={() => tab.set('courses')}>{t('today.toCourses')}</Button></div>
@@ -56,10 +60,13 @@ export function Today() {
               {sizes.length > 1 && <div className="sizes" role="radiogroup" aria-label={t('today.size')}>{sizes.map(([k, x]) => <button key={k} type="button" role="radio" aria-checked={x === n} onClick={() => setSize(k)}>{t(`size.${k}`)}<small>{x}</small></button>)}</div>}
               <Button className="go" icon={PlayIcon} onClick={() => go({ size: n })}>{t('today.start')}</Button></div>}
         </section>
+        <ExamPlace />
+        {soon && <button type="button" className="place to-day" style={lineStyle(soon.color)} onClick={() => open({ name: 'course', id: soon.id })}><i><CalendarDotsIcon size={24} weight="fill" /></i><span><b>{soon.name}</b><small>{examIn(soon.exam_at!)}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
         {last && <><h2 className="sec-h">{t('today.last')}</h2><button type="button" className="place" style={lineStyle(last.topic?.color ?? cats.value.find((c) => c.id === last.card.category_id)?.color)} onClick={() => open({ name: 'note', id: last.card.id })}><i><NotePencilIcon size={24} weight="fill" /></i><span><b>{last.card.title || t(`kind.${last.card.kind}`)}</b><small>{last.topic ? `${last.topic.course}, ${last.topic.name}` : t('today.opened', { when: ago(last.at) })}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button></>}
-        {sort + stale > 0 && <><h2 className="sec-h">{t('sort')}</h2>
+        {sort + stale + hard > 0 && <><h2 className="sec-h">{t('sort')}</h2>
           {sort > 0 && <button type="button" className="place to-sort" style={lineStyle('yellow')} onClick={() => open({ name: 'sort' })}><i><TrayIcon size={24} weight="fill" /></i><span><b>{t('today.sort', { n: sort })}</b><small>{t('today.sortText')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
-          {stale > 0 && <button type="button" className="place to-check" style={lineStyle('orange')} onClick={() => open({ name: 'check' })}><i><QuestionIcon size={24} weight="bold" /></i><span><b>{t('today.check', { n: stale })}</b><small>{t('today.checkText')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}</>}
+          {stale > 0 && <button type="button" className="place to-check" style={lineStyle('orange')} onClick={() => open({ name: 'check' })}><i><QuestionIcon size={24} weight="bold" /></i><span><b>{t('today.check', { n: stale })}</b><small>{t('today.checkText')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}
+          {hard > 0 && <button type="button" className="place to-hard" style={lineStyle('red')} onClick={() => open({ name: 'hard' })}><i><ArrowsClockwiseIcon size={24} weight="bold" /></i><span><b>{t('today.hard', { n: hard })}</b><small>{t('today.hardText')}</small></span><CaretRightIcon size={20} weight="bold" aria-hidden /></button>}</>}
         <h2 className="sec-h">{t('today.recent')}{recent.length > 0 && <Button kind="ghost" onClick={() => tab.set('home')}>{t('today.all')}</Button>}</h2>
         {recent.length ? <div className="track">{recent.map((c) => <NoteRow key={c.id} card={c} onOpen={() => open({ name: 'note', id: c.id })} />)}</div>
           : <><p className="p">{t('home.emptyText')}</p><Button onClick={() => open({ name: 'capture' })}>{t('home.first')}</Button></>}

@@ -1,5 +1,5 @@
 import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon, CalendarPlusIcon, CheckIcon, EyeIcon, FolderSimpleIcon, GraduationCapIcon, HashIcon, LinkSimpleIcon, LockSimpleIcon, LockSimpleOpenIcon, PaperclipIcon, PencilSimpleIcon, PlusIcon, PushPinIcon, QuestionIcon, ShareNetworkIcon, TrashIcon, XIcon } from '@phosphor-icons/react';
-import { noteLinks, resolveAnchor, wikiLinks, type Anchor, type Asked, type Attachment, type Block, type ChangeEvent, type Derived, type Range } from '@nodario/core';
+import { noteLinks, readExtra, resolveAnchor, wikiLinks, type Anchor, type Asked, type Attachment, type Block, type ChangeEvent, type Conflict, type Derived, type Range } from '@nodario/core';
 import { useEffect, useRef, useState } from 'react';
 import { FormatBar, useEditor } from '../editor';
 import { fileFor, leadOf, Markdown, selected } from '../Markdown';
@@ -73,6 +73,8 @@ function Edit({ id, title, body, files, names, onClose }: { id: string; title: s
   </main>;
 }
 
+/** Di una domanda si mostra ciò che la persona aveva scritto, non come è conservato. */
+const lostText = (c: Conflict): string | null => { if (c.field !== 'extra') return c.lost; const e = readExtra(c.lost); return [e.text ?? e.steps?.join('\n') ?? e.wrong?.join('\n') ?? e.accept?.join('\n'), e.note].filter(Boolean).join('\n\n') || '…'; };
 export function NoteView({ id, at }: { id: string; at?: Range }) {
   cats.use();
   const data = useLive(async () => {
@@ -138,7 +140,7 @@ export function NoteView({ id, at }: { id: string; at?: Range }) {
             {topics.length ? topics.map((x) => <button key={x.id} type="button" className="chip" style={lineStyle(x.color)} onClick={() => open({ name: 'topic', id: x.id })}><Bullet cat={{ color: x.color, icon: 'school' }} size={24} />{x.name}</button>) : null}
             <button type="button" className="chip text" aria-label={t('place')} onClick={() => setSheet('place')}><GraduationCapIcon weight="bold" />{topics.length ? '' : t('place.short')}</button>
           </div>
-          {conflicts.map((c) => <div key={c.id} className="derived"><header><span><b>{t('conflict')}</b></span></header><p className="p">{t('conflictText')}</p><p className="cut">{c.lost}</p><div className="row-btns"><Button onClick={() => void app.a.resolveConflict(c.id, 'both')}>{t('keepBoth')}</Button><Button kind="ghost" onClick={() => void app.a.resolveConflict(c.id, 'lost')}>{t('useThis')}</Button><Button kind="ghost" onClick={() => void app.a.resolveConflict(c.id, 'kept')}>{t('discard')}</Button></div></div>)}
+          {conflicts.map((c) => <div key={c.id} className="derived"><header><span><b>{t('conflict')}</b></span></header><p className="p">{t('conflictText')}</p><p className="cut">{lostText(c)}</p><div className="row-btns">{c.field !== 'extra' && <Button onClick={() => void app.a.resolveConflict(c.id, 'both')}>{t('keepBoth')}</Button>}<Button kind="ghost" onClick={() => void app.a.resolveConflict(c.id, 'lost')}>{t('useThis')}</Button><Button kind="ghost" onClick={() => void app.a.resolveConflict(c.id, 'kept')}>{t('discard')}</Button></div></div>)}
           {pageImage && <div className="media"><img src={app.p.fileUrl(pageImage.value)} alt="" onError={(e) => { e.currentTarget.hidden = true; }} /></div>}
           {!redundant && n.body && <div className="body md" ref={body}><Markdown src={n.body} marks={marks} lead={lead} names={names} files={files} onNote={goTo} onCheck={n.deleted_at ? undefined : check} /></div>}
           {n.source_url && <a className="file" href={n.source_url} target="_blank" rel="noreferrer" style={{ textDecoration: 'none', color: 'inherit', marginTop: 12 }}><ArrowSquareOutIcon size={22} weight="bold" /><span>{t('openPage')}<small>{n.source_url}</small></span></a>}
