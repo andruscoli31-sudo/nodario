@@ -1,0 +1,9 @@
+# Design di Nodario 2
+
+Tre direzioni sulle stesse tre schermate (Oggi, Corso, Ripasso), con gli stessi dati inventati. Si rifanno con `node docs/nodario2/design/direzioni.mjs <cartella>`.
+
+- **A. Linee** (`direzione-a-linee.png`): il corso è una linea della metropolitana e gli argomenti sono fermate. Continua Nodario e la Rete.
+- **B. Giardino** (`direzione-b-giardino.png`): ogni argomento è una pianta che cresce, fiorisce o ha sete.
+- **C. A tutto colore** (`direzione-c-tutto-colore.png`): ogni corso ha un colore che riempie lo schermo; la striscia piena dice quanto è saldo.
+
+Scelta: da fare.
